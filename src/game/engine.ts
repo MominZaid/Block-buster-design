@@ -1076,14 +1076,6 @@ export class Engine {
         for(const p of this.projectiles){ if(p.dead||p.reflected||p.player) continue; const ddx=p.x-ball.x, ddy=p.y-ball.y; const rad=BALL_R+p.r; if(ddx*ddx+ddy*ddy <= rad*rad){ p.dead=true; this.projectilesBlocked++; this.score+=5; this.sparks(p.x,p.y,"#ffd23e",8); this.sfx.block();
                const ang=Math.atan2(ball.vy,ball.vx)+ rand(-0.25,0.25); const sp=this.ballSpeed()*1.02; ball.vx=Math.cos(ang)*sp; ball.vy=Math.sin(ang)*sp;
                if(this.fireball) {} else ball.dead=false; } }
-        // reflected projectiles can damage bricks
-        for(const p of this.projectiles){
-          if(p.dead||!p.reflected) continue;
-          // reflected vs brick
-          for(const b of this.bricks){
-            if(b.dead||b.armor) continue; const cx=clamp(p.x,b.x,b.x+b.w); const cy=clamp(p.y,b.y,b.y+b.h); const dx=p.x-cx, dy=p.y-cy; if(dx*dx+dy*dy> (p.r+3)*(p.r+3)) continue; p.dead=true; this.projectilesBlocked++; this.score+=5; this.sparks(p.x,p.y,"#3ef2ff",6); if(b.kind==="boss") this.damageBoss(b,2); else { b.hp-=1; b.flash=0.2; if(b.hp<=0) this.destroyBrick(b,false); else this.sfx.brick(1); } break;
-          }
-        }
         // Push ball out of any brick it might have clipped through this step
         for(const b of this.bricks){
           if(b.dead) continue;
