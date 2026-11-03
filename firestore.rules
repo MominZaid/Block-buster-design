@@ -1,0 +1,32 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) { return request.auth != null && request.auth.uid == uid; }
+    function validSave() {
+      let s = request.resource.data.snapshot;
+      let l = s.loadout;
+      let h = s.highScores;
+      return request.resource.data.keys().hasOnly(['schemaVersion', 'snapshot', 'updatedAt'])
+        && request.resource.data.schemaVersion == 1
+        && s is map
+        && s.keys().hasOnly(['schemaVersion', 'loadout', 'highScores'])
+        && s.schemaVersion == 1
+        && l is map
+        && l.keys().hasOnly(['bp','unlockedPaddles','unlockedBalls','paddle','ball','shields','duelDifficulty'])
+        && l.bp is int && l.bp >= 0 && l.bp <= 10000000
+        && l.unlockedPaddles is list && l.unlockedPaddles.size() <= 100
+        && l.unlockedBalls is list && l.unlockedBalls.size() <= 100
+        && l.paddle is string && l.ball is string
+        && l.shields is int && l.shields >= 0 && l.shields <= 10
+        && h is map
+        && h.keys().hasOnly(['c','s','sp','d','w','v'])
+        && h.c is int && h.s is int && h.sp is int;
+    }
+    match /users/{uid}/gameSaves/{saveId} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validSave();
+      allow delete: if isOwner(uid);
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

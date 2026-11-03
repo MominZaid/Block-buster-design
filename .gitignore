@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+!.env.*.example
+.firebase/
+android/.gradle/
+android/local.properties
+*.jks
+*.keystore

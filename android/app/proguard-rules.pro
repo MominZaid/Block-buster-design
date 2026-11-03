@@ -1,0 +1,67 @@
+# Add project specific ProGuard rules here.
+# You can control the set of applied configuration files using the
+# proguardFiles setting in build.gradle.
+#
+# For more details, see
+#   http://developer.android.com/guide/developing/tools/proguard.html
+
+# If your project uses WebView with JS, uncomment the following
+# and specify the fully qualified class name to the JavaScript interface
+# class:
+#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
+#   public *;
+#}
+
+# Uncomment this to preserve the line number information for
+# debugging stack traces.
+#-keepattributes SourceFile,LineNumberTable
+
+# If you keep the line number information, uncomment this to
+# hide the original source file name.
+#-renamesourcefileattribute SourceFile
+
+# Capacitor plugins
+-keep class com.getcapacitor.** { *; }
+-keep class com.mominzaid.blockbuster.plugins.** { *; }
+
+# AdMob
+-keep class com.google.android.gms.ads.** { *; }
+-keep class com.google.android.gms.ads.identifier.** { *; }
+
+# Google Play Billing
+-keep class com.android.billingclient.** { *; }
+
+# Firebase
+-keep class com.google.firebase.** { *; }
+-keep class com.google.android.gms.tasks.** { *; }
+
+# Stripe
+-keep class com.stripe.** { *; }
+-keep class com.stripe.android.** { *; }
+-keep class com.stripe.android.paymentsheet.** { *; }
+
+# WorkManager
+-keep class androidx.work.** { *; }
+
+# MultiDex
+-keep class androidx.multidex.** { *; }
+
+# Keep Capacitor annotations
+-keep @com.getcapacitor.annotation.CapacitorPlugin class *
+-keep @com.getcapacitor.annotation.PluginMethod class *
+-keep @com.getcapacitor.annotation.Plugin class *
+
+# Keep JavaScript interface classes
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface public *;
+}
+
+# Gson (used by Firebase)
+-keep class com.google.gson.** { *; }
+-keepattributes Signature
+-keepattributes *Annotation*
+
+# Keep names of classes that are serialized/deserialized
+-keepclassmembers class * {
+    @com.google.gson.annotations.SerializedName <fields>;
+}

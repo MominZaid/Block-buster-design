@@ -1,0 +1,515 @@
+{
+  "scriptCompleted": true,
+  "contentDigest": "033cd209c013c6f007bbe45a0f0d8091a57fedca3f089524c28d8b61b28af905",
+  "files": [
+    {
+      "path": ".env.example",
+      "language": "config",
+      "sizeLines": 6,
+      "fileCategory": "config"
+    },
+    {
+      "path": ".firebaserc.example",
+      "language": "example",
+      "sizeLines": 5,
+      "fileCategory": "code"
+    },
+    {
+      "path": "ACCOUNT_ADS_DEPLOYMENT_PLAN.md",
+      "language": "markdown",
+      "sizeLines": 40,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "IMPLEMENTATION_PLAN.md",
+      "language": "markdown",
+      "sizeLines": 47,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "README.md",
+      "language": "markdown",
+      "sizeLines": 89,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "android/.gradle/8.14.3/checksums/md5-checksums.bin",
+      "language": "bin",
+      "sizeLines": 31,
+      "fileCategory": "code"
+    },
+    {
+      "path": "android/.gradle/8.14.3/checksums/sha1-checksums.bin",
+      "language": "bin",
+      "sizeLines": 90,
+      "fileCategory": "code"
+    },
+    {
+      "path": "android/.gradle/8.14.3/fileChanges/last-build.bin",
+      "language": "bin",
+      "sizeLines": 0,
+      "fileCategory": "code"
+    },
+    {
+      "path": "android/.gradle/8.14.3/gc.properties",
+      "language": "properties",
+      "sizeLines": 0,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/.gradle/buildOutputCleanup/cache.properties",
+      "language": "properties",
+      "sizeLines": 2,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/.gradle/vcs-1/gc.properties",
+      "language": "properties",
+      "sizeLines": 0,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/app/build.gradle",
+      "language": "gradle",
+      "sizeLines": 102,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/app/capacitor.build.gradle",
+      "language": "gradle",
+      "sizeLines": 19,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/app/debug.keystore",
+      "language": "keystore",
+      "sizeLines": 12,
+      "fileCategory": "code"
+    },
+    {
+      "path": "android/app/proguard-rules.pro",
+      "language": "pro",
+      "sizeLines": 66,
+      "fileCategory": "code"
+    },
+    {
+      "path": "android/app/src/androidTest/java/com/getcapacitor/myapp/ExampleInstrumentedTest.java",
+      "language": "java",
+      "sizeLines": 26,
+      "fileCategory": "code"
+    },
+    {
+      "path": "android/app/src/main/AndroidManifest.xml",
+      "language": "xml",
+      "sizeLines": 86,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/app/src/main/assets/capacitor.config.json",
+      "language": "json",
+      "sizeLines": 8,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/app/src/main/assets/capacitor.plugins.json",
+      "language": "json",
+      "sizeLines": 1,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/app/src/main/assets/public/cordova.js",
+      "language": "javascript",
+      "sizeLines": 0,
+      "fileCategory": "code"
+    },
+    {
+      "path": "android/app/src/main/assets/public/cordova_plugins.js",
+      "language": "javascript",
+      "sizeLines": 0,
+      "fileCategory": "code"
+    },
+    {
+      "path": "android/app/src/main/assets/public/index.html",
+      "language": "html",
+      "sizeLines": 64,
+      "fileCategory": "markup"
+    },
+    {
+      "path": "android/app/src/main/java/com/mominzaid/blockbuster/MainActivity.java",
+      "language": "java",
+      "sizeLines": 37,
+      "fileCategory": "code"
+    },
+    {
+      "path": "android/app/src/main/java/com/mominzaid/blockbuster/plugins/AdMobPlugin.java",
+      "language": "java",
+      "sizeLines": 209,
+      "fileCategory": "code"
+    },
+    {
+      "path": "android/app/src/main/java/com/mominzaid/blockbuster/plugins/PlayBillingPlugin.java",
+      "language": "java",
+      "sizeLines": 244,
+      "fileCategory": "code"
+    },
+    {
+      "path": "android/app/src/main/java/com/mominzaid/blockbuster/plugins/StripePlugin.java",
+      "language": "java",
+      "sizeLines": 124,
+      "fileCategory": "code"
+    },
+    {
+      "path": "android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml",
+      "language": "xml",
+      "sizeLines": 34,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/app/src/main/res/drawable/ic_launcher_background.xml",
+      "language": "xml",
+      "sizeLines": 170,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/app/src/main/res/layout/activity_main.xml",
+      "language": "xml",
+      "sizeLines": 12,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
+      "language": "xml",
+      "sizeLines": 4,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml",
+      "language": "xml",
+      "sizeLines": 4,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/app/src/main/res/values/ic_launcher_background.xml",
+      "language": "xml",
+      "sizeLines": 3,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/app/src/main/res/values/strings.xml",
+      "language": "xml",
+      "sizeLines": 11,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/app/src/main/res/values/styles.xml",
+      "language": "xml",
+      "sizeLines": 21,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/app/src/main/res/xml/config.xml",
+      "language": "xml",
+      "sizeLines": 5,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/app/src/main/res/xml/file_paths.xml",
+      "language": "xml",
+      "sizeLines": 6,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/app/src/main/res/xml/network_security_config.xml",
+      "language": "xml",
+      "sizeLines": 18,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/app/src/test/java/com/getcapacitor/myapp/ExampleUnitTest.java",
+      "language": "java",
+      "sizeLines": 18,
+      "fileCategory": "code"
+    },
+    {
+      "path": "android/build.gradle",
+      "language": "gradle",
+      "sizeLines": 29,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/capacitor-cordova-android-plugins/build.gradle",
+      "language": "gradle",
+      "sizeLines": 58,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/capacitor-cordova-android-plugins/cordova.variables.gradle",
+      "language": "gradle",
+      "sizeLines": 6,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/capacitor-cordova-android-plugins/src/main/AndroidManifest.xml",
+      "language": "xml",
+      "sizeLines": 7,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/capacitor-cordova-android-plugins/src/main/java/.gitkeep",
+      "language": "unknown",
+      "sizeLines": 0,
+      "fileCategory": "code"
+    },
+    {
+      "path": "android/capacitor-cordova-android-plugins/src/main/res/.gitkeep",
+      "language": "unknown",
+      "sizeLines": 1,
+      "fileCategory": "code"
+    },
+    {
+      "path": "android/capacitor.settings.gradle",
+      "language": "gradle",
+      "sizeLines": 3,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/gradle.properties",
+      "language": "properties",
+      "sizeLines": 22,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/gradle/wrapper/gradle-wrapper.jar",
+      "language": "jar",
+      "sizeLines": 157,
+      "fileCategory": "code"
+    },
+    {
+      "path": "android/gradle/wrapper/gradle-wrapper.properties",
+      "language": "properties",
+      "sizeLines": 7,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/gradlew",
+      "language": "unknown",
+      "sizeLines": 251,
+      "fileCategory": "code"
+    },
+    {
+      "path": "android/gradlew.bat",
+      "language": "batch",
+      "sizeLines": 94,
+      "fileCategory": "script"
+    },
+    {
+      "path": "android/settings.gradle",
+      "language": "gradle",
+      "sizeLines": 4,
+      "fileCategory": "config"
+    },
+    {
+      "path": "android/variables.gradle",
+      "language": "gradle",
+      "sizeLines": 15,
+      "fileCategory": "config"
+    },
+    {
+      "path": "capacitor.config.ts",
+      "language": "typescript",
+      "sizeLines": 10,
+      "fileCategory": "code"
+    },
+    {
+      "path": "firebase.json",
+      "language": "json",
+      "sizeLines": 20,
+      "fileCategory": "config"
+    },
+    {
+      "path": "firestore.rules",
+      "language": "rules",
+      "sizeLines": 32,
+      "fileCategory": "code"
+    },
+    {
+      "path": "index.html",
+      "language": "html",
+      "sizeLines": 18,
+      "fileCategory": "markup"
+    },
+    {
+      "path": "package.json",
+      "language": "json",
+      "sizeLines": 35,
+      "fileCategory": "config"
+    },
+    {
+      "path": "src/App.tsx",
+      "language": "typescript",
+      "sizeLines": 1233,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/CloudAccountPanel.tsx",
+      "language": "typescript",
+      "sizeLines": 81,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/Settings.tsx",
+      "language": "typescript",
+      "sizeLines": 112,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/ads/index.ts",
+      "language": "typescript",
+      "sizeLines": 139,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/ads/rewarded.ts",
+      "language": "typescript",
+      "sizeLines": 8,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/firebaseClient.ts",
+      "language": "typescript",
+      "sizeLines": 107,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/game/audio.ts",
+      "language": "typescript",
+      "sizeLines": 146,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/game/balance.ts",
+      "language": "typescript",
+      "sizeLines": 29,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/game/core.ts",
+      "language": "typescript",
+      "sizeLines": 463,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/game/draw.ts",
+      "language": "typescript",
+      "sizeLines": 1269,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/game/engine.ts",
+      "language": "typescript",
+      "sizeLines": 1338,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/game/gems.ts",
+      "language": "typescript",
+      "sizeLines": 15,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/game/levels.ts",
+      "language": "typescript",
+      "sizeLines": 490,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/game/skins.ts",
+      "language": "typescript",
+      "sizeLines": 2610,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/game/versus.ts",
+      "language": "typescript",
+      "sizeLines": 958,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/index.css",
+      "language": "css",
+      "sizeLines": 144,
+      "fileCategory": "markup"
+    },
+    {
+      "path": "src/main.tsx",
+      "language": "typescript",
+      "sizeLines": 10,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/utils/cn.ts",
+      "language": "typescript",
+      "sizeLines": 6,
+      "fileCategory": "code"
+    },
+    {
+      "path": "src/vite-env.d.ts",
+      "language": "typescript",
+      "sizeLines": 1,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tests/run-tests.cjs",
+      "language": "javascript",
+      "sizeLines": 224,
+      "fileCategory": "code"
+    },
+    {
+      "path": "tsconfig.json",
+      "language": "json",
+      "sizeLines": 31,
+      "fileCategory": "config"
+    },
+    {
+      "path": "vite.config.ts",
+      "language": "typescript",
+      "sizeLines": 19,
+      "fileCategory": "code"
+    }
+  ],
+  "totalFiles": 79,
+  "filteredByIgnore": 0,
+  "estimatedComplexity": "moderate",
+  "failures": [],
+  "stats": {
+    "filesScanned": 79,
+    "byCategory": {
+      "config": 32,
+      "code": 40,
+      "docs": 3,
+      "markup": 3,
+      "script": 1
+    },
+    "byLanguage": {
+      "config": 1,
+      "example": 1,
+      "markdown": 3,
+      "bin": 3,
+      "properties": 5,
+      "gradle": 8,
+      "keystore": 1,
+      "pro": 1,
+      "java": 6,
+      "xml": 13,
+      "json": 5,
+      "javascript": 3,
+      "html": 2,
+      "unknown": 3,
+      "jar": 1,
+      "batch": 1,
+      "typescript": 20,
+      "rules": 1,
+      "css": 1
+    }
+  }
+}

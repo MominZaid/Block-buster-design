@@ -1,0 +1,463 @@
+// ---------------------------------------------------------------------------
+// Block Buster — core types, constants and data
+// ---------------------------------------------------------------------------
+
+export const W = 960;
+export const H = 620;
+export const PADDLE_Y = H - 54;
+export const SHIELD_Y = H - 54 - 30; // barrier line ABOVE the paddle so it intercepts incoming fire
+export const HELPER_Y = H - 108; // rescue paddle sits above the main paddle
+export const PADDLE_H = 16;
+export const PADDLE_BASE_W = 110;
+export const PADDLE_SPEED = 660;
+export const BALL_R = 7;
+export const MAX_HEAT = 7;
+export const FIRE_DURATION = 10;
+/** Magma Ball: auto-activates after 30 seconds of play without losing a life. */
+export const MAGMA_CHARGE_TIME = 30;
+export const MAGMA_DURATION = 10;
+export const BOSS_LASER_DURATION = 1.2; // Boss laser attack duration before vanishing
+export const BOSS_MOCK_DURATION = 1.5; // How long boss mock shows
+export const MAX_BALLS = 14;
+export const MAX_PARTICLES = 420;
+
+export type Mode = "campaign" | "survival" | "daily" | "weekly" | "custom" | "versus";
+export type Screen = "menu" | "playing" | "paused" | "levelclear" | "gameover" | "victory" | "builder";
+export type DuelDifficulty = "noob" | "rookie" | "ace" | "pro" | "elite";
+export interface LoadoutState {
+  bp: number; unlockedPaddles: string[]; unlockedBalls: string[];
+  paddle: string; ball: string;
+  /** Premium gem currency — earned from boss defeats and rewarded ads, or bought. */
+  gems: number;
+  /** Purchased paddle shields. Stacks and is consumed across all modes. */
+  shields: number;
+  /** Skill charges purchased in Loadout — available in all challenge modes. */
+  skillCharges: Record<string, number>;
+  duelDifficulty?: DuelDifficulty;
+}
+export const SKILL_DEFS: {id:string;name:string;desc:string;color:string;cost:number;tag:string;costGems?:number}[] = [
+  {id:"shield", name:"SHIELD", desc:"Absorbs one enemy shot. Blocks bullets and laser walls.", color:"#58c9ff", cost:120, tag:"SD"},
+  {id:"homing", name:"HOMING BALL", desc:"Ball steers toward enemies for 12s. Tracks spitters & bosses.", color:"#ff5ad1", cost:150, tag:"HM"},
+  {id:"cannon", name:"CANNON BALL", desc:"Fire an explosive shell from your paddle. Damages bricks and bosses.", color:"#ffb02e", cost:100, tag:"CN"},
+  {id:"burst", name:"BURST WAVE", desc:"Expanding ring clears nearby enemy projectiles and damages bricks.", color:"#3ef2ff", cost:130, tag:"BW"},
+  {id:"beam", name:"LASER BEAM", desc:"Vertical beam vaporizes everything in a column. Destroys reinforced blocks.", color:"#ff5ad1", cost:140, tag:"LZ"},
+];
+
+export type BrickKind =
+  | "normal"
+  | "poison"
+  | "armor"
+  | "boss"
+  | "spitter"
+  | "sniper"
+  | "shielder"
+  | "suicide"
+  | "healer";
+
+export type BossId = "titan" | "viper" | "matriarch" | "colossus" | "eclipse" | "prism" | "glitch";
+
+export type MapId = "void" | "volcano" | "nebula" | "ice" | "crystal" | "factory" | "organic" | "abyss";
+
+export const MAPS: Record<MapId, {name:string; subtitle:string; colors:[string,string]; particles:string}> = {
+  void:     {name:"EVENT HORIZON", subtitle:"Near a Black Hole", colors:["#0a001f","#1a0033"], particles:"stardust"},
+  volcano:  {name:"MAGMA CORE", subtitle:"Active Volcano", colors:["#2a0a00","#4a1000"], particles:"ember"},
+  nebula:   {name:"NEBULA DRIFT", subtitle:"Cosmic Cloud", colors:["#0d1a2e","#1a2e4a"], particles:"gas"},
+  ice:      {name:"FROZEN WASTES", subtitle:"Eternal Winter", colors:["#001a2e","#002e4a"], particles:"ice"},
+  crystal:  {name:"CRYSTAL CAVERN", subtitle:"Geode Interior", colors:["#1a002e","#2e004a"], particles:"shard"},
+  factory:  {name:"AUTOMATED FOUNDRY", subtitle:"Industrial Zone", colors:["#1a1a1a","#2a2a2a"], particles:"spark"},
+  organic:  {name:"LIVING HIVE", subtitle:"Biological Sector", colors:["#1a0a00","#2e1a00"], particles:"spore"},
+  abyss:    {name:"THE ABYSS", subtitle:"Deep Space Void", colors:["#00000a","#00001a"], particles:"void"},
+};
+
+export interface Brick {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  hp: number;
+  maxHp: number;
+  kind: BrickKind;
+  bossId?: BossId;
+  armor: boolean;
+  cursed: boolean;
+  dead: boolean;
+  row: number;
+  col: number;
+  flash: number;
+  seed: number;
+  cool: number;
+  move: { baseY: number; amp: number; speed: number; ph: number } | null;
+  color: string;
+  edge: string;
+}
+
+export interface Ball {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  stuck: boolean;
+  stickyT: number;
+  dead: boolean;
+  trail: { x: number; y: number }[];
+}
+
+export type PowerKind =
+  | "wide"
+  | "multi"
+  | "slow"
+  | "magnet"
+  | "freeze"
+  | "ghost"
+  | "life"
+  | "bomb"
+  | "split"
+  | "sticky"
+  | "fast"
+  | "shrink"
+  | "poison"
+  | "chaos"
+  | "gravity"
+  | "invisible"
+  | "blind"
+  | "invert"
+  | "frag"
+  | "shield"
+  | "nova"
+  | "dilate"
+  | "homing"
+  | "toxic"
+  | "burst"
+  | "cannon"
+  | "beam"
+  | "drill"
+  | "acid"
+  | "chain"
+  | "meteor"
+  | "bbomb"
+  | "tag"
+  | "golden"
+  | "shrinkray"
+  | "igniter"
+  | "hammer"
+  | "helper"
+  | "grease"
+  | "tiny"
+  | "twopaddle"
+  | "stickybad"
+  | "heavy"
+  | "ballshrink";
+
+export type Rarity = "common" | "rare" | "epic";
+
+export interface PowerUp {
+  x: number;
+  y: number;
+  vy: number;
+  kind: PowerKind;
+  dead: boolean;
+  sway: number;
+}
+
+export interface Projectile {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  kind: "spit" | "snipe" | "boss";
+  reflected?: boolean;
+  player?: boolean;
+  explosive?: boolean;
+  grease?: boolean;
+  stun?: boolean;
+  dead: boolean;
+  age?: number; // seconds since spawn
+  maxAge?: number; // maximum lifetime
+}
+
+export interface Beam { x: number; w: number; t: number; max: number; dead: boolean; }
+export interface Arc { x1: number; y1: number; x2: number; y2: number; t: number; dead: boolean; grease?: boolean; }
+export interface Meteor { x: number; y: number; warn: number; dead: boolean; }
+export interface Mark { brick: Brick; t: number; }
+
+export interface Fragment {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  rot: number;
+  vr: number;
+  dead: boolean;
+}
+
+export interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  max: number;
+  size: number;
+  color: string;
+  grav: number;
+  kind: "rect" | "dot";
+  dead: boolean;
+}
+
+export interface Cloud {
+  x: number;
+  y: number;
+  r: number;
+  t: number;
+  acid?: boolean;
+  dead: boolean;
+}
+
+export interface Wave {
+  x: number;
+  y: number;
+  r: number;
+  maxR: number;
+  t: number;
+  maxT: number;
+  dead: boolean;
+}
+
+export interface Laser {
+  x: number;
+  w: number;
+  t: number;       // total remaining time
+  warn: number;    // warning phase time
+  active: boolean; // whether the laser is actively firing
+  dead: boolean;
+  duration?: number; // custom duration for boss lasers (defaults to t when active)
+}
+
+export interface Star {
+  x: number;
+  y: number;
+  s: number;
+  ph: number;
+}
+
+export interface PowerMeta {
+  name: string;
+  tag: string;
+  color: string;
+  good: boolean;
+  duration?: number; // seconds, default 7
+}
+
+export const POWERS: Record<PowerKind, PowerMeta> = {
+  wide: { name: "WIDE PADDLE", tag: "W", color: "#3ef2ff", good: true, duration: 7 },
+  multi: { name: "MULTI-BALL", tag: "M3", color: "#ff4d6d", good: true, duration: 7 },
+  slow: { name: "SLOW-MO", tag: "SL", color: "#58ff9b", good: true, duration: 7 },
+  magnet: { name: "MAGNET", tag: "MG", color: "#ffd23e", good: true, duration: 7 },
+  freeze: { name: "FREEZE", tag: "FZ", color: "#b96bff", good: true, duration: 7 },
+  life: { name: "EXTRA LIFE", tag: "+1", color: "#7cff4d", good: true, duration: 7 },
+  bomb: { name: "SCORE BOMB", tag: "SB", color: "#4d9dff", good: true, duration: 7 },
+  split: { name: "SPLIT BALL", tag: "SP", color: "#ff5ad1", good: true, duration: 7 },
+  sticky: { name: "PRANK BALL", tag: "ST", color: "#9be8ff", good: true, duration: 7 },
+  fast: { name: "FAST BALL", tag: "F!", color: "#ff7a2e", good: false, duration: 7 },
+  shrink: { name: "SHRINK", tag: "SH", color: "#ff4d4d", good: false, duration: 7 },
+  poison: { name: "POISON", tag: "PO", color: "#4dff7c", good: false, duration: 7 },
+  chaos: { name: "CHAOS", tag: "CH", color: "#ff2ea6", good: false, duration: 7 },
+  gravity: { name: "GRAVITY", tag: "GV", color: "#ffa02e", good: false, duration: 7 },
+  invisible: { name: "INVISIBLE", tag: "IV", color: "#9aa7ff", good: false, duration: 7 },
+  blind: { name: "BLIND SPOT", tag: "BD", color: "#8a93a8", good: false, duration: 7 },
+  invert: { name: "INVERTED", tag: "IN", color: "#ff8833", good: false, duration: 7 },
+  frag: { name: "FRAGMENTED", tag: "FR", color: "#c46bff", good: false, duration: 7 },
+  shield: { name: "SHIELD", tag: "SD", color: "#58c9ff", good: true, duration: 7 },
+  nova: { name: "NOVA BLAST", tag: "NB", color: "#ffd23e", good: true, duration: 7 },
+  dilate: { name: "TIME DILATE", tag: "TD", color: "#7ef0ff", good: true, duration: 7 },
+  homing: { name: "HOMING BALL", tag: "HM", color: "#ff5ad1", good: true, duration: 7 },
+  toxic: { name: "TOXIC CLOUD", tag: "TX", color: "#8dff4d", good: true, duration: 7 },
+  burst: { name: "BURST WAVE", tag: "BW", color: "#3ef2ff", good: true, duration: 7 },
+  cannon: { name: "CANNONBALL", tag: "CN", color: "#ffb02e", good: true, duration: 7 },
+  beam: { name: "LASER BEAM", tag: "LZ", color: "#ff5ad1", good: true, duration: 7 },
+  drill: { name: "DRILL BIT", tag: "DR", color: "#b0bcd8", good: true, duration: 7 },
+  acid: { name: "ACID BLOB", tag: "AC", color: "#9dff3e", good: true, duration: 7 },
+  chain: { name: "CHAIN LIGHTNING", tag: "CL", color: "#7ef0ff", good: true, duration: 7 },
+  meteor: { name: "METEOR STRIKE", tag: "MT", color: "#ff6a1f", good: true, duration: 7 },
+  bbomb: { name: "BOUNCING BOMB", tag: "BB", color: "#ff4d6d", good: true, duration: 7 },
+  tag: { name: "TAG & MARK", tag: "TG", color: "#ffd23e", good: true, duration: 7 },
+  golden: { name: "GOLDEN TOUCH", tag: "GT", color: "#ffcf4d", good: true, duration: 7 },
+  shrinkray: { name: "SHRINK RAY", tag: "SR", color: "#58c9ff", good: true, duration: 7 },
+  igniter: { name: "COMBO IGNITER", tag: "CI", color: "#ff9d2e", good: true, duration: 7 },
+  hammer: { name: "HAMMER SMASH", tag: "HM", color: "#e8ecff", good: true, duration: 7 },
+  helper: { name: "HELPER PADDLE", tag: "HP", color: "#7cff4d", good: true, duration: 7 },
+  grease: { name: "GREASED PADDLE", tag: "GR", color: "#ffd23e", good: false, duration: 7 },
+  tiny: { name: "TINY PADDLE", tag: "TY", color: "#ff9d2e", good: false, duration: 7 },
+  twopaddle: { name: "SPLIT PADDLE", tag: "2P", color: "#ff4d6d", good: false, duration: 7 },
+  stickybad: { name: "PRANK BALL CURSE", tag: "SB", color: "#c44dff", good: false, duration: 7 },
+  heavy: { name: "HEAVY BALL", tag: "HV", color: "#8a93a8", good: false, duration: 7 },
+  ballshrink: { name: "SHRINKING BALL", tag: "SB2", color: "#7ef0ff", good: false, duration: 7 },
+};
+
+export const RARITY: Partial<Record<PowerKind, Rarity>> = {
+  hammer: "common", cannon: "common", drill: "common", tag: "common", golden: "common", helper: "common",
+  beam: "rare", chain: "rare", acid: "rare", bbomb: "rare", igniter: "rare", shrinkray: "rare",
+  meteor: "epic", freeze: "epic", nova: "epic",
+};
+export const RARITY_COLOR: Record<Rarity, string> = { common: "#8fa3cc", rare: "#3ef2ff", epic: "#ffd23e" };
+
+export const GOOD_POOL: PowerKind[] = [
+  "wide","multi","slow","magnet","bomb","split","sticky","shield","dilate","homing","toxic","burst","helper",
+  "hammer","cannon","drill","tag","golden",
+  "beam","chain","acid","bbomb","igniter","shrinkray",
+  "meteor","freeze","nova",
+];
+// weighted draw by rarity
+export function rollGoodPower(): PowerKind {
+  const r = Math.random();
+  const tier: Rarity = r < 0.58 ? "common" : r < 0.88 ? "rare" : "epic";
+  const pool = GOOD_POOL.filter((k) => (RARITY[k] ?? "common") === tier);
+  const use = pool.length ? pool : GOOD_POOL;
+  return use[Math.floor(Math.random() * use.length)];
+}
+/** Every negative power-up is available in every challenge. */
+export const BAD_POOL: PowerKind[] = [
+  "fast","shrink","poison","chaos","gravity","invisible","blind","invert","frag",
+  "grease","tiny","twopaddle","stickybad","heavy","ballshrink",
+];
+export const DUEL_CURSES: PowerKind[] = [
+  "grease","tiny","twopaddle","stickybad","heavy","ballshrink","invert","poison","chaos","frag","fast","shrink","gravity","invisible","blind",
+];
+
+export interface FxState {
+  wide: number; slow: number; magnet: number; freeze: number; fast: number; shrink: number; poison: number; chaos: number; chaosTick: number; gravity: number; invisible: number; dilate: number; homing: number; blind: number; invert: number; frag: number;
+  /** helper: extra rescue paddle for a limited window. */
+  helper: number;
+  /** grease: momentum sliding — the paddle keeps drifting. */
+  grease: number;
+  /** stun: paddle frozen briefly after a lightning hit. */
+  stun: number;
+  /** teleport: ball randomly teleports instead of bouncing off walls. */
+  teleport: number;
+  /** tiny: paddle shrinks to 40% width. */
+  tiny: number;
+  /** twopaddle: paddle splits into two mini paddles that cannot overlap. */
+  twopaddle: number;
+  /** stickybad: ball sticks to the paddle and launches in a random direction. */
+  stickybad: number;
+  /** heavy: ball falls faster and ignores shallow bounce angles. */
+  heavy: number;
+  /** ballshrink: the ball itself shrinks and is harder to track. */
+  ballshrink: number;
+}
+export const emptyFx = (): FxState => ({
+  wide:0,slow:0,magnet:0,freeze:0,fast:0,shrink:0,poison:0,chaos:0,chaosTick:0,gravity:0,invisible:0,dilate:0,homing:0,blind:0,invert:0,frag:0,
+  helper:0,grease:0,stun:0,teleport:0,tiny:0,twopaddle:0,stickybad:0,heavy:0,ballshrink:0,
+});
+
+export interface Stats {
+  score: number; mode: Mode; level: number; phase: number; time: number; bricks: number; maxCombo: number;
+  challengeId?: string;
+  questsDone?: string[];
+}
+
+// Challenge spec
+export interface ChallengeSpec {
+  id: string;
+  title: string;
+  subtitle: string;
+  seed: number;
+  lives: number;
+  timeLimit?: number; // seconds, undefined = clear-to-win
+  brickCode?: string;
+  baseLevel?: number;
+  quests: Quest[];
+}
+
+export type QuestType = "clear" | "survive" | "score" | "bricks" | "combo";
+
+export interface Quest {
+  id: string;
+  label: string;
+  type: QuestType;
+  target: number;
+  reward: number;
+}
+
+// Builder brick spec for share codes
+export interface BuilderCell {
+  kind: BrickKind | "empty";
+  hp: number;
+  armor?: boolean;
+  cursed?: boolean;
+  bossId?: BossId;
+}
+
+// Boss definitions
+export interface BossDef {
+  id: BossId;
+  name: string;
+  color: string;
+  edge: string;
+  baseHp: number;
+  attacks: string[];
+  subtitle: string;
+}
+export const BOSSES: Record<BossId, BossDef> = {
+  titan:     { id:"titan",     name:"THE TITAN",      color:"#ff3d3d", edge:"#7a1220", baseHp:120, attacks:["titanBurst"], subtitle:"BURST CANNONADE" },
+  viper:     { id:"viper",     name:"VIPER PRIME",    color:"#c44dff", edge:"#5e1a8f", baseHp:150, attacks:["viperRain"], subtitle:"METEOR RAIN" },
+  matriarch: { id:"matriarch", name:"THE MATRIARCH",  color:"#58ff9b", edge:"#1f8f4f", baseHp:170, attacks:["closingLasers"], subtitle:"CENTER LANE SQUEEZE" },
+  colossus:  { id:"colossus",  name:"COLOSSUS",       color:"#ff9d2e", edge:"#8f5a12", baseHp:190, attacks:["lightning"], subtitle:"CHAIN LIGHTNING" },
+  eclipse:   { id:"eclipse",   name:"ECLIPSE CORE",   color:"#3ef2ff", edge:"#0a4a66", baseHp:220, attacks:["eclipse"], subtitle:"TOTAL ECLIPSE" },
+  prism:     { id:"prism",     name:"PRISM SENTINEL", color:"#7ef0ff", edge:"#15607a", baseHp:150, attacks:["prismBeams"], subtitle:"MULTI-BEAM ARRAY" },
+  glitch:    { id:"glitch",    name:"THE GLITCH KING",color:"#ff2ea6", edge:"#5e0a38", baseHp:260, attacks:["glitchTeleport"], subtitle:"BALL DESYNC" },
+};
+export const BOSS_ORDER: BossId[] = ["prism","glitch"];
+
+// Campaign is 100 levels — bosses every 5 levels (5,10,15...100).
+export function bossForLevel(lvl: number): BossDef {
+  if (lvl <= 5) return BOSSES.prism;
+  return BOSSES.glitch;
+}
+
+// helpers
+export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
+export const rand = (a: number, b: number) => a + Math.random() * (b - a);
+export const randi = (a: number, b: number) => Math.floor(rand(a, b + 1));
+export const chance = (p: number) => Math.random() < p;
+export const pick = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
+
+// seeded RNG for daily/weekly deterministic levels
+export function seededRng(seed: number) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+export function hexA(hex: string, a: number): string {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+export function fmtTime(t: number): string {
+  const s = Math.floor(t);
+  const m = Math.floor(s / 60);
+  return `${m}:${(s % 60).toString().padStart(2, "0")}`;
+}
+
+// Builder encode/decode
+export function encodeBuilder(cells: BuilderCell[], w:number, h:number): string {
+  try {
+    const json = JSON.stringify({w,h,cells});
+    return btoa(unescape(encodeURIComponent(json))).replace(/=+$/,"").replace(/\+/g,"-").replace(/\//g,"_");
+  } catch { return ""; }
+}
+export function decodeBuilder(code: string): {w:number,h:number,cells:BuilderCell[]} | null {
+  try {
+    let s = code.replace(/-/g,"+").replace(/_/g,"/");
+    const pad = s.length % 4; if (pad) s += "=".repeat(4-pad);
+    const json = decodeURIComponent(escape(atob(s)));
+    const obj = JSON.parse(json);
+    if (!obj.cells || !obj.w || !obj.h) return null;
+    return obj;
+  } catch { return null; }
+}

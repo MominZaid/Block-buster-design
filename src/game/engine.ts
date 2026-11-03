@@ -1,0 +1,1345 @@
+import {
+  W, H, PADDLE_Y, SHIELD_Y, HELPER_Y, PADDLE_H, PADDLE_BASE_W, PADDLE_SPEED, BALL_R, MAX_HEAT, MAGMA_CHARGE_TIME, MAGMA_DURATION, MAX_BALLS, MAX_PARTICLES, BOSS_MOCK_DURATION, BOSS_LASER_DURATION,
+  clamp, rand, pick, chance, emptyFx, BAD_POOL, POWERS, SKILL_DEFS,
+} from "./core";
+import type { Mode, Screen, Brick, Ball, PowerUp, Projectile, Fragment, Particle, Cloud, Wave, Laser, Beam, Arc, Meteor, Mark, Star, PowerKind, FxState, Stats, BrickKind, ChallengeSpec, BossId, MapId } from "./core";
+import { rollGoodPower } from "./core";
+import { SiegeGrid, timeSpeedMultiplier } from "./balance";
+import { Sfx } from "./audio";
+import { buildLevel, buildChallengeLevel, buildFromCode, buildFromBuilderCells, phaseName, survivalWeights, standardHp, makeSurvivalBrick, SURV_COLS, B } from "./levels";
+import { draw } from "./draw";
+import { paddleDef } from "./skins";
+
+const FX_KEYS: (keyof FxState)[] = ["wide","slow","magnet","freeze","fast","shrink","poison","chaos","chaosTick","gravity","invisible","dilate","homing","blind","invert","frag","helper","grease","stun","teleport","tiny","twopaddle","stickybad","heavy","ballshrink"];
+
+export class Engine {
+  canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; onScreen: (s: Screen, stats?: Stats) => void; onBP: (amount:number)=>void; onGems: (amount:number)=>void; sfx = new Sfx();
+  screen: Screen = "menu"; mode: Mode = "campaign"; level = 1; t=0; runT=0; timeSurvived=0; paused=false;
+  bricks: Brick[]=[]; balls: Ball[]=[]; powerups: PowerUp[]=[]; projectiles: Projectile[]=[]; fragments: Fragment[]=[]; particles: Particle[]=[]; clouds: Cloud[]=[]; waves: Wave[]=[]; lasers: Laser[]=[]; stars: Star[]=[];
+  paddle = { x: W/2, w: PADDLE_BASE_W, vx: 0 }; segX: number[] = [W/2-70,W/2,W/2+70];
+  /** Helper paddle (rescue power-up): a second paddle above the main one. */
+  helper = { x: W/2, w: 96, active: false, life: 0 };
+  /** Cosmetic loadout — set from the app so Campaign/Siege match the Loadout screen. */
+  paddleSkinId = "classic"; ballSkinId = "classic"; mapId: MapId = "void";
+  paddleFlash = 0;
+  score=0; lives=3; chain=0; maxChain=0; bricksDestroyed=0; projectilesBlocked=0;
+  /** Seconds since the last life was lost — at 30s the ball becomes Magma. */
+  magmaChargeT=0; heat=0; fireball=false; fireT=0;
+  fx: FxState = emptyFx(); shieldCharges=0; pendingSticky=false;
+  /** Shields purchased in Loadout, applied at the start of every mode. */
+  startingShields = 0;
+  /** Skill charges purchased in Loadout — available in all challenge modes. */
+  skillCharges: Record<string, number> = {};
+  /** Challenge quest ids already completed this run. */
+  questsDone: string[] = [];
+  /** Elapsed challenge time (used by clear/survive quests). */
+  challengeElapsed = 0;
+  phase=1; phaseT=0; spawnT=0;
+  private siegeGrid = new SiegeGrid<Brick>();
+  private siegeRow = 0;
+  private soloDropMisses = 0;
+  shake=0; flash=0; lifeFlash=0; invuln=0; respawnT=0;
+  // boss telegraph -> attack -> vulnerable loop
+  bossTelegraph: string|null = null; bossTelegraphT = 0; bossVulnerable = 0; bossPhase = 1;
+  bossDarkT = 0;
+  bossGlitchT = 0;
+  bossGlitchNext = 0;
+  bossGlitchFlash = 0;
+  bossId: BossId | null = null;
+  bossViperRainT = 0;
+  bossViperRainNext = 0;
+  /** Transient on-screen toast (boss callouts, power-ups, etc.). */
+  toast: { text: string; color: string; t: number } | null = null;
+  /** Transient stage banner shown at level/challenge start. */
+  banner: { title: string; sub: string; t: number } | null = null;
+  /** Sniper aim reticle shown by the Sniper brick. */
+  sniperAim: { x: number; y: number; tx: number; ty: number; t: number } | null = null;
+  bossAttackIdx = 0;
+  bossLaserWarnT = 0;
+  // Boss HP display & mock/taunt on life loss
+  bossMock: {text:string, t:number, x:number, y:number}|null = null;
+  // Damage numbers on boss
+  bossDamageNumbers: {x:number, y:number, damage:number, t:number, vy:number}[] = [];
+  // Boss stun visual effect (from Magma ball hit)
+  bossStunFlash = 0;
+  // Siege mode scale factor
+  siegeScale = 1;
+  // new power-up state
+  beams: Beam[] = []; arcs: Arc[] = []; meteors: Meteor[] = []; marks: Mark[] = [];
+  goldenHits = 0; drillCharges = 0; shieldFlash = 0;
+  challenge?: ChallengeSpec; challengeTimeLeft?: number; challengeId?: string;
+  customCode?: string;
+  /** Destructible bricks the level started with — the clear objective. */
+  levelBrickTotal = 0;
+  /** Builder preview mode: return to menu on clear instead of advancing levels. */
+  builderPreview = false;
+
+  private keys={left:false,right:false}; private mouseX:number|null=null; private lastInput:"keys"|"mouse"="keys";
+  private raf=0; private last=0; private destroyed=false;
+  private hKeyDown=(e:KeyboardEvent)=>this.onKeyDown(e); private hKeyUp=(e:KeyboardEvent)=>this.onKeyUp(e);
+  private hMouseMove=(e:MouseEvent)=>this.onPointer(e.clientX);
+  private hMouseDown=(e:MouseEvent)=>{ this.onPointer(e.clientX); this.tryLaunch(); };
+  private hMouseClick=()=>this.tryLaunch();
+  private hTouchMove=(e:TouchEvent)=>{ e.preventDefault(); if(e.touches.length>0) this.onPointer(e.touches[0].clientX); };
+  private hTouchStart=(e:TouchEvent)=>{ if(e.touches.length>0) this.onPointer(e.touches[0].clientX); this.tryLaunch(); };
+
+  constructor(canvas:HTMLCanvasElement, onScreen:(s:Screen,stats?:Stats)=>void, onBP:(amount:number)=>void=()=>{}, onGems:(amount:number)=>void=()=>{}){
+    this.canvas=canvas; this.onScreen=onScreen; this.onBP=onBP; this.onGems=onGems;
+    const ctx=canvas.getContext("2d"); if(!ctx) throw new Error("no 2d"); this.ctx=ctx; this.resize();
+    for(let i=0;i<90;i++) this.stars.push({x:Math.random()*W,y:Math.random()*H,s:rand(0.6,2.2),ph:rand(0,7)});
+    try{ const fonts=(document as Document & {fonts?:FontFaceSet}).fonts; void fonts?.load('10px "Press Start 2P"'); void fonts?.load('12px "Chakra Petch"'); }catch{}
+    window.addEventListener("keydown",this.hKeyDown); window.addEventListener("keyup",this.hKeyUp);
+    window.addEventListener("mousemove",this.hMouseMove); canvas.addEventListener("mousedown",this.hMouseDown); canvas.addEventListener("click",this.hMouseClick);
+    canvas.addEventListener("touchmove",this.hTouchMove,{passive:false}); canvas.addEventListener("touchstart",this.hTouchStart,{passive:true});
+    this.last=performance.now();
+    const tick=(now:number)=>{
+      if(this.destroyed) return;
+      const dt=clamp((now-this.last)/1000,0,0.033); this.last=now;
+      if(this.screen==="playing"&&!this.paused) this.update(dt);
+      draw(this);
+      this.raf=requestAnimationFrame(tick);
+    };
+    this.raf=requestAnimationFrame(tick);
+  }
+  destroy(){ this.destroyed=true; cancelAnimationFrame(this.raf); window.removeEventListener("keydown",this.hKeyDown); window.removeEventListener("keyup",this.hKeyUp); window.removeEventListener("mousemove",this.hMouseMove); this.canvas.removeEventListener("mousedown",this.hMouseDown); this.canvas.removeEventListener("click",this.hMouseClick); this.canvas.removeEventListener("touchmove",this.hTouchMove); this.canvas.removeEventListener("touchstart",this.hTouchStart); }
+  resize(){ const dpr=Math.min(window.devicePixelRatio||1,2); this.canvas.width=W*dpr; this.canvas.height=H*dpr; this.ctx.setTransform(dpr,0,0,dpr,0,0); }
+
+  private onKeyDown(e:KeyboardEvent){ const c=e.code; if(c==="ArrowLeft"||c==="KeyA"){this.keys.left=true; this.lastInput="keys";} if(c==="ArrowRight"||c==="KeyD"){this.keys.right=true; this.lastInput="keys";} if(c==="ArrowLeft"||c==="ArrowRight"||c==="Space") e.preventDefault(); if(c==="Space") this.tryLaunch(); if(c==="KeyP"||c==="Escape") this.togglePause(); if(c==="KeyM"){this.sfx.ensure(); this.sfx.setMuted(!this.sfx.muted);} }
+  private onKeyUp(e:KeyboardEvent){ const c=e.code; if(c==="ArrowLeft"||c==="KeyA") this.keys.left=false; if(c==="ArrowRight"||c==="KeyD") this.keys.right=false; }
+  private onPointer(clientX:number){ const rect=this.canvas.getBoundingClientRect(); if(rect.width<=0) return; this.mouseX=((clientX-rect.left)/rect.width)*W; this.lastInput="mouse"; }
+  /** Apply the Loadout selection so skins show up in Campaign and Siege too. */
+  setSkins(paddleId:string, ballId:string){
+    this.paddleSkinId = paddleId; this.ballSkinId = ballId;
+  }
+  /** Purchased paddle shields persist across restarts and are consumed in play. */
+  setShields(count:number){
+    this.startingShields = clamp(Math.floor(count), 0, 10);
+    this.shieldCharges = this.startingShields;
+  }
+  /** Apply purchased skill charges from Loadout. */
+  applySkillCharges(charges: Record<string, number>){
+    this.skillCharges = {...charges};
+  }
+  togglePause(){ if(this.screen!=="playing") return; this.paused=!this.paused; if(!this.paused) this.sfx.ensure(); this.onScreen(this.paused?"paused":"playing"); }
+  private tryLaunch(){ if(this.screen!=="playing"||this.paused) return; this.sfx.ensure(); let launched=false; const targetX = this.mouseX ?? undefined; for(const b of this.balls) if(b.stuck){this.launchFromPaddle(b, targetX); launched=true;} if(launched) this.sfx.launch(); }
+
+  // modes
+  startCampaign(){ this.sfx.ensure(); this.mode="campaign"; this.level=1; this.lives=10; this.score=0; this.runT=0; this.bricksDestroyed=0; this.projectilesBlocked=0; this.challenge=undefined; this.customCode=undefined; this.resetField(); this.loadLevel(); this.screen="playing"; this.paused=false; this.onScreen("playing"); }
+  startSurvival(){ this.sfx.ensure(); this.mode="survival"; this.lives=5; this.score=0; this.runT=0; this.timeSurvived=0; this.phase=1; this.phaseT=0; this.spawnT=1.4; this.bricksDestroyed=0; this.projectilesBlocked=0; this.challenge=undefined; this.customCode=undefined; this.resetField(); this.setBricks([]); this.siegeScale = 0.7; for(let row=0;row<4;row++) this.spawnRow(86+row*28); this.balls=[this.stuckBall()]; this.banner={title:"SIEGE",sub:`PHASE 1 — ${phaseName(1)}`,t:2.4}; this.screen="playing"; this.paused=false; this.onScreen("playing"); }
+  startChallenge(spec:ChallengeSpec){ this.sfx.ensure(); this.mode=spec.id.startsWith("daily")?"daily":"weekly"; this.challenge=spec; this.challengeId=spec.id; this.lives=spec.lives; this.score=0; this.runT=0; this.challengeTimeLeft=spec.timeLimit; this.bricksDestroyed=0; this.projectilesBlocked=0; this.resetField(); const def=buildChallengeLevel(spec); this.setBricks(def.bricks); this.balls=[this.stuckBall()]; this.banner={title: spec.title.split("—")[0].trim(), sub: spec.subtitle, t:2.6}; this.screen="playing"; this.paused=false; this.onScreen("playing"); }
+  startCustom(code:string){ this.sfx.ensure(); this.mode="custom"; this.customCode=code; this.lives=3; this.score=0; this.runT=0; this.bricksDestroyed=0; this.projectilesBlocked=0; this.resetField(); const def=buildFromCode(code); if(!def){ this.setBricks([]); this.banner={title:"INVALID CODE", sub:"COULD NOT DECODE MAP", t:2}; } else { this.setBricks(def.bricks); this.banner={title:"CUSTOM MAP", sub: `${def.bricks.length} BRICKS`, t:2}; } this.balls=[this.stuckBall()]; this.screen="playing"; this.paused=false; this.onScreen("playing"); }
+  // builder play helper
+  startBuilderPreview(cells: import("./core").BuilderCell[], w:number,h:number){
+    this.sfx.ensure(); this.mode="custom"; this.lives=3; this.score=0; this.runT=0; this.bricksDestroyed=0; this.projectilesBlocked=0; this.resetField();
+    this.builderPreview = true;
+    try{ this.setBricks(buildFromBuilderCells(cells,w,h).bricks); } catch{ this.setBricks([]); }
+    this.balls=[this.stuckBall()]; this.banner={title:"BUILDER PREVIEW",sub:`${w}x${h} · TEST YOUR MAP`,t:1.8}; this.screen="playing"; this.paused=false; this.onScreen("playing");
+  }
+
+  nextLevel(){
+    this.level++;
+    if(this.level>100){ this.win(); return; } // campaign is 100 levels, bosses every 5 levels
+    this.balls=[this.stuckBall()]; this.powerups=[]; this.projectiles=[]; this.fragments=[]; this.lasers=[]; this.waves=[];
+    this.loadLevel(); this.screen="playing"; this.paused=false; this.onScreen("playing");
+  }
+  retry(){
+    if(this.mode==="campaign") this.startCampaign();
+    else if(this.mode==="survival") this.startSurvival();
+    else if(this.mode==="daily"||this.mode==="weekly"){ if(this.challenge) this.startChallenge(this.challenge); else this.startCampaign(); }
+    else if(this.mode==="custom"&&this.customCode) this.startCustom(this.customCode);
+    else this.toMenu();
+  }
+  toMenu(){ this.screen="menu"; this.paused=false; this.onScreen("menu"); }
+
+  private resetField(){
+    this.siegeGrid.reset(); this.siegeRow=0; this.soloDropMisses=0;
+    this.balls=[this.stuckBall()]; this.powerups=[]; this.projectiles=[]; this.fragments=[]; this.clouds=[]; this.waves=[]; this.lasers=[]; this.particles=[];
+    this.magmaChargeT=0; this.heat=0; this.fireball=false; this.fireT=0; this.fx=emptyFx();
+    this.shieldCharges=this.startingShields; this.pendingSticky=false;
+    this.skillCharges = {};
+    this.questsDone=[]; this.challengeElapsed=0;
+    this.chain=0; this.maxChain=0; this.shake=0; this.flash=0; this.lifeFlash=0; this.invuln=0; this.respawnT=0; this.toast=null; this.bossAttackIdx=0; this.bossLaserWarnT=0;
+    this.beams=[]; this.arcs=[]; this.meteors=[]; this.marks=[]; this.goldenHits=0; this.drillCharges=0; this.shieldFlash=0;
+    this.bossTelegraph=null; this.bossTelegraphT=0; this.bossVulnerable=0; this.bossPhase=1;
+    this.bossDarkT=0; this.bossGlitchT=0; this.bossGlitchNext=0; this.bossGlitchFlash=0; this.bossId=null;
+    this.bossViperRainT=0; this.bossViperRainNext=0;
+    this.levelBrickTotal=0;
+    this.paddle.x=W/2; this.paddle.w=PADDLE_BASE_W;
+  }
+  private setBricks(bricks: Brick[]){
+    this.bricks = bricks;
+    this.levelBrickTotal = bricks.filter((b)=>!b.armor).length;
+  }
+  private loadLevel(){
+    const def=buildLevel(this.level); this.mapId=def.map??"void"; this.setBricks(def.bricks); this.balls=[this.stuckBall()]; this.banner={title:`LEVEL ${this.level}`,sub:def.name,t:2.4};
+    const levelBoss=this.bricks.find(b=>b.kind==="boss");
+    this.bossId=(levelBoss as unknown as {bossId?:BossId}|undefined)?.bossId ?? null;
+    this.bossPhase=1; this.bossTelegraph=null; this.bossTelegraphT=0; this.bossVulnerable=0;
+    this.bossDarkT=0; this.bossGlitchT=0; this.bossGlitchNext=0; this.bossGlitchFlash=0;
+    this.bossViperRainT=0; this.bossViperRainNext=0;
+    // boss level hint
+    if(this.level%5===0) this.toast={text:def.name, color:"#ff3d3d", t:1.4};
+  }
+  private win(){ this.screen="victory"; this.sfx.clear(); this.onScreen("victory", this.stats()); }
+  private gameOver(){ if(this.screen==="gameover") return; this.screen="gameover"; this.sfx.over(); this.onScreen("gameover", this.stats()); }
+  stats(): Stats { return { score:Math.floor(this.score), mode:this.mode, level:this.level, phase:this.phase, time:this.mode==="survival"||this.mode==="daily"||this.mode==="weekly"? (this.challengeTimeLeft!=null? (this.challenge?.timeLimit ?? 0) - (this.challengeTimeLeft ?? 0) : this.timeSurvived || this.runT) : this.runT, bricks:this.bricksDestroyed, maxCombo: Math.min(1+this.maxChain*0.1,5), challengeId: this.challengeId, questsDone: [...this.questsDone] }; }
+
+  /** Evaluate Daily/Weekly quest goals, awarding BP and a toast as each lands. */
+  private checkChallengeQuests(){
+    if(this.mode!=="daily"&&this.mode!=="weekly") return;
+    const spec=this.challenge; if(!spec?.quests?.length) return;
+    const boardCleared=this.bricks.length>0 && this.bricks.filter(b=>!b.armor).every(b=>b.dead);
+    for(const q of spec.quests){
+      if(this.questsDone.includes(q.id)) continue;
+      const done =
+        q.type==="survive" ? this.challengeElapsed >= q.target :
+        q.type==="bricks" ? this.bricksDestroyed >= q.target :
+        q.type==="score" ? this.score >= q.target :
+        q.type==="combo" ? Math.min(1+this.maxChain*0.1,5) >= q.target :
+        q.type==="clear" ? boardCleared && this.challengeElapsed <= q.target :
+        false;
+      if(!done) continue;
+      this.questsDone.push(q.id);
+      this.score += 100;
+      this.onBP(q.reward);
+      this.toast = { text:`QUEST COMPLETE: ${q.label} +${q.reward} BP`, color:"#ffcf4d", t:2.2 };
+      this.banner = { title:"QUEST COMPLETE", sub:q.label, t:1.5 };
+      this.sfx.powerGood();
+    }
+  }
+
+  private stuckBall(): Ball { return { x:this.paddle.x, y:PADDLE_Y-BALL_R-1, vx:0,vy:0, stuck:true, stickyT:0, dead:false, trail:[] }; }
+  ballSpeed(): number {
+    const baseLevel=this.mode==="campaign"?this.level:(this.challenge?.baseLevel??1);
+    let sp=this.mode==="survival"?340+(this.phase-1)*14:330+(baseLevel-1)*12;
+    sp*=timeSpeedMultiplier(this.runT);
+    if(this.fx.slow>0) sp*=0.7;
+    if(this.fx.fast>0) sp*=1.85;
+    return Math.min(sp,860);
+  }
+  getSegs(): {x:number,w:number}[] {
+    if(this.fx.twopaddle>0){
+      const mini=PADDLE_BASE_W*0.36; const off=mini/2+16;
+      return [{x:this.paddle.x-off,w:mini},{x:this.paddle.x+off,w:mini}];
+    }
+    if(this.fx.frag>0){ const gap=12; const sw=(this.paddle.w-2*gap)/3; return [0,1,2].map(i=>({x:this.segX[i],w:sw})); }
+    return [{x:this.paddle.x,w:this.paddle.w}];
+  }
+  comboMult():number{ return Math.min(1+this.chain*0.1,5); }
+  private launchFromPaddle(ball:Ball, targetX?: number){ ball.stuck=false; const launchX = targetX ?? ball.x; const rel=clamp((launchX-this.paddle.x)/(this.paddle.w/2),-1,1); const ang=-Math.PI/2 + rel*1.05 + rand(-0.08,0.08); const sp=this.ballSpeed(); ball.vx=Math.cos(ang)*sp; ball.vy=Math.sin(ang)*sp; }
+  private ignite(){ this.fireball=true; this.fireT+=MAGMA_DURATION; this.magmaChargeT=0; this.heat=MAX_HEAT; this.shake=Math.max(this.shake,10); this.toast={text:"MAGMA BALL!",color:"#ff6a1f",t:1.6}; for(const b of this.balls) this.burst(b.x,b.y,"#ff6a1f",28,true); this.sfx.ignite(); }
+  private consumeFire(){ this.fireball=false; this.fireT=0; this.heat=0; }
+  private loseLife(src:"ball"|"projectile"|"brick"){ if(this.screen!=="playing") return; if(src!=="ball"&&this.invuln>0) return; this.lives--; this.magmaChargeT=0; this.invuln=0.8; this.lifeFlash=0.55; this.shake=Math.max(this.shake,12); this.sfx.lifeLost();
+    // Boss mock/taunt when losing a life during boss battle
+    const boss = this.bricks.find(b => b.kind === "boss" && !b.dead);
+    if(boss) {
+      const mocks = [
+        "😈 TOO SLOW!", "🤣 PATHETIC!", "😏 IS THAT IT?", "😎 WEAK!", "😝 CRY MORE!",
+        "☠️ YOU'RE MINE!", "🤡 CLOWN!", "😈 COME BACK WHEN YOU'RE GOOD!"
+      ];
+      this.bossMock = {
+        text: pick(mocks),
+        t: BOSS_MOCK_DURATION,
+        x: boss.x + boss.w/2,
+        y: boss.y - 20
+      };
+    }
+    if(this.lives<=0){ this.lives=0; this.gameOver(); } }
+
+  private pushP(p:Particle){ if(this.particles.length>=MAX_PARTICLES) this.particles.splice(0,40); this.particles.push(p); }
+  burst(x:number,y:number,color:string,n:number,fire:boolean){
+    for(let i=0;i<n;i++){ const a=Math.random()*Math.PI*2; const sp=rand(50,fire?380:260); const col=fire? pick(["#ffd23e","#ff9d2e","#ff5a1f",color]):color; const life=rand(0.3,0.75); this.pushP({x,y,vx:Math.cos(a)*sp, vy:Math.sin(a)*sp-60, life,max:life,size:rand(2,fire?7:5),color:col,grav:320,kind:"rect",dead:false}); }
+  }
+  sparks(x:number,y:number,color:string,n:number){ for(let i=0;i<n;i++){ const a=Math.random()*Math.PI*2; const sp=rand(30,160); const life=rand(0.15,0.35); this.pushP({x,y,vx:Math.cos(a)*sp, vy:Math.sin(a)*sp, life,max:life,size:rand(1.5,3),color,grav:120,kind:"dot",dead:false}); } }
+  ember(x:number,y:number){ const life=rand(0.25,0.5); this.pushP({x:x+rand(-5,5),y:y+rand(-5,5),vx:rand(-40,40),vy:rand(30,100),life,max:life,size:rand(2,4.5),color:pick(["#ffd23e","#ff9d2e","#ff5a1f"]),grav:-60,kind:"dot",dead:false}); }
+  ring(x:number,y:number,color:string){ for(let i=0;i<12;i++){ const a=(i/12)*Math.PI*2; const life=0.5; this.pushP({x,y,vx:Math.cos(a)*130, vy:Math.sin(a)*130, life,max:life,size:3,color,grav:0,kind:"dot",dead:false}); } }
+
+  private dropPower(b:Brick){
+    let kind:PowerKind|null=null;
+    if(b.cursed||b.kind==="poison") kind=pick(BAD_POOL);
+    else {
+      const solo=this.balls.filter(ball=>!ball.dead).length<=1;
+      if(!solo) this.soloDropMisses=0;
+      // Helpful pickups are less frequent; solo players still get more multiball chances.
+      // After twelve eligible solo breaks, guarantee an opportunity (not a catch).
+      const multiChance=solo?0.20:0.08;
+      const roll=Math.random();
+      if(solo && ++this.soloDropMisses>=12) kind="split";
+      else if(roll<multiChance) kind=roll<multiChance*0.65?"split":"multi";
+      const r=(roll-multiChance)/(1-multiChance);
+      if(!kind && this.mode==="survival"){
+        if(r<0.02) kind="life";
+        else if(r<0.15) kind=rollGoodPower();
+        else if(r<0.25) kind=pick(BAD_POOL);
+      } else if(!kind) {
+        if(r<0.03) kind="life";
+        else if(r<0.12) kind=rollGoodPower();
+        else if(r<0.20) kind=pick(BAD_POOL);
+      }
+    }
+    if(kind==="multi"||kind==="split") this.soloDropMisses=0;
+    if(!kind) return; this.powerups.push({x:b.x+b.w/2,y:b.y+b.h/2,vy:110,kind,dead:false,sway:Math.random()*6});
+  }
+  applyPower(kind:PowerKind){
+    const meta=POWERS[kind]; if(meta.good) this.sfx.powerGood(); else this.sfx.powerBad(); this.toast={text:meta.name,color:meta.color,t:1.1}; const fx=this.fx;
+    const dur = meta.duration ?? 7;
+    switch(kind){
+      case "wide": fx.wide += dur; break;
+      case "multi": this.spawnExtra(3); break;
+      case "slow": fx.slow += dur; break;
+      case "magnet": fx.magnet += dur; break;
+      case "freeze": fx.freeze += dur; break;
+      case "life": this.lives = Math.min(9, this.lives + 1); break;
+      case "bomb":{ this.score+=500; for(const b of [...this.bricks]) if(!b.dead&&!b.armor) this.destroyBrick(b,false); this.flash=Math.max(this.flash,0.5); this.shake=Math.max(this.shake,10); this.sfx.explosion(); break; }
+      case "split": this.spawnExtra(2); break;
+      case "sticky": this.pendingSticky = true; break;
+      case "fast": fx.fast += dur; break;
+      case "shrink": fx.shrink += dur; break;
+      case "poison": fx.poison += dur; break;
+      case "chaos": fx.chaos += dur; fx.chaosTick = 0.01; break;
+      case "gravity": fx.gravity += dur; break;
+      case "invisible": fx.invisible += dur; break;
+      case "blind": fx.blind += dur; break;
+      case "invert": fx.invert += dur; this.shake = Math.max(this.shake, 9); break;
+      case "frag": fx.frag += dur; break;
+      case "grease": fx.grease += dur; break;
+      case "tiny": fx.tiny += dur; break;
+      case "twopaddle": fx.twopaddle += dur; break;
+      case "stickybad": fx.stickybad += dur; break;
+      case "heavy": fx.heavy += dur; break;
+      case "ballshrink": fx.ballshrink += dur; break;
+      case "shield": this.shieldCharges += 3; break;
+      case "nova":{ for(const b of [...this.bricks]) if(!b.dead&&!b.armor&&b.hp<5) this.destroyBrick(b,false); this.flash=Math.max(this.flash,0.8); this.shake=Math.max(this.shake,16); this.sfx.explosion(); break; }
+      case "dilate": fx.dilate += 15; break;
+      case "homing": fx.homing += 12; break;
+      case "toxic":{
+        // Spawn toxic cloud at a random position BETWEEN active bricks
+        const alive = this.bricks.filter(b=>!b.dead && !b.armor);
+        let x = this.paddle.x, y = PADDLE_Y - 90;
+        if(alive.length >= 2){
+          const b1 = pick(alive);
+          const b2 = pick(alive.filter(b=>b!==b1));
+          x = (b1.x + b1.w/2 + b2.x + b2.w/2) / 2;
+          y = (b1.y + b1.h/2 + b2.y + b2.h/2) / 2;
+        } else if(alive.length === 1){
+          const b = alive[0];
+          x = b.x + b.w/2;
+          y = b.y + b.h/2;
+        }
+        this.clouds.push({x,y,r:130,t:10,dead:false});
+        this.toast = {text:"TOXIC CLOUD SPAWNED!", color:"#8dff4d", t:1.2};
+        break; }
+      case "burst":{ this.waves.push({x:this.paddle.x,y:PADDLE_Y+2,r:0,maxR:360,t:0.65,maxT:0.65,dead:false} as any); (this.waves[this.waves.length-1] as any).hit=new Set<Brick>(); this.shake=Math.max(this.shake,9); this.flash=Math.max(this.flash,0.2); this.sfx.burstWave(); break; }
+      case "helper":{
+        this.helper.active = true;
+        this.helper.life += 12;
+        this.helper.x = this.paddle.x;
+        this.helper.w = Math.max(72, this.paddle.w * 0.85);
+        this.toast = { text:`HELPER +12s (${Math.ceil(this.helper.life)}s)`, color:"#7cff4d", t:1.4 };
+        this.sfx.powerGood();
+        break;
+      }
+      // ---------- NEW OFFENSIVE ----------
+      case "hammer":{ // shatter the 3 toughest bricks instantly
+        const targets=this.bricks.filter(b=>!b.dead&&!b.armor).sort((a,b)=> (b.hp-a.hp) || (b.y-a.y)).slice(0,3);
+        for(const b of targets){ this.destroyBrick(b,false); this.sparks(b.x+b.w/2,b.y+b.h/2,"#e8ecff",14); }
+        this.shake=Math.max(this.shake,8); this.sfx.explosion(); break;
+      }
+      case "cannon":{ // explosive shell from the paddle
+        this.projectiles.push({x:this.paddle.x,y:PADDLE_Y-10,vx:0,vy:-460,r:7,kind:"boss",player:true,explosive:true,dead:false});
+        this.sfx.shoot(); this.shake=Math.max(this.shake,4); break;
+      }
+      case "beam":{ // vertical laser column from the paddle
+        this.beams.push({x:this.paddle.x-26,w:52,t:0.5,max:0.5,dead:false});
+        for(const b of [...this.bricks]){ if(b.dead||b.armor) continue; if(b.x+b.w>this.paddle.x-26 && b.x<this.paddle.x+26){ if(b.kind==="boss") this.damageBoss(b,6); else this.destroyBrick(b,false); } }
+        this.flash=Math.max(this.flash,0.3); this.shake=Math.max(this.shake,9); this.sfx.laserFire(); break;
+      }
+      case "drill":{ this.drillCharges += 6; break; }
+      case "acid":{ const bb=this.balls.find(b=>!b.stuck); this.clouds.push({x:bb?bb.x:this.paddle.x, y:bb?bb.y:PADDLE_Y-120, r:95, t:6, acid:true, dead:false}); this.sfx.powerGood(); break; }
+      case "chain":{ // arc between up to 6 nearest bricks
+        const alive=this.bricks.filter(b=>!b.dead&&!b.armor);
+        if(alive.length){
+          let cur = alive.reduce((best,b)=> (b.y>best.y? b:best), alive[0]);
+          const used=new Set<Brick>([cur]); let prev=cur;
+          this.damageOrKill(cur,2);
+          for(let i=0;i<5;i++){
+            let next:Brick|null=null; let bd=Infinity;
+            for(const b of this.bricks){ if(b.dead||b.armor||used.has(b)) continue; const d=(b.x-prev.x)**2+(b.y-prev.y)**2; if(d<bd){bd=d; next=b;} }
+            if(!next) break;
+            this.arcs.push({x1:prev.x+prev.w/2,y1:prev.y+prev.h/2,x2:next.x+next.w/2,y2:next.y+next.h/2,t:0.35,dead:false});
+            used.add(next); this.damageOrKill(next,2); prev=next;
+          }
+        }
+        this.sfx.laserWarn(); break;
+      }
+      case "meteor":{ // telegraphed screen-wide strike
+        for(let i=0;i<6;i++) this.meteors.push({x:rand(80,W-80), y:rand(110,360), warn:2.0, dead:false});
+        this.toast={text:"METEOR INBOUND",color:"#ff6a1f",t:1.6}; this.sfx.laserWarn(); break;
+      }
+      case "bbomb":{ this.fireball=true; this.fireT += 5; this.heat=MAX_HEAT; this.sfx.ignite(); break; }
+      case "tag":{ // mark 5 bricks, they detonate together
+        const alive=this.bricks.filter(b=>!b.dead&&!b.armor).sort(()=>Math.random()-0.5).slice(0,5);
+        for(const b of alive) this.marks.push({brick:b,t:1.6});
+        if(alive.length) this.toast={text:`TAGGED x${alive.length}`,color:"#ffd23e",t:1.1};
+        this.sfx.lock(); break;
+      }
+      case "golden":{ this.goldenHits += 10; break; }
+      case "shrinkray":{ // halve boss / toughest structure HP
+        const boss=this.bricks.find(b=>b.kind==="boss"&&!b.dead);
+        if(boss){ boss.hp=Math.max(1,Math.floor(boss.hp/2)); boss.flash=0.3; this.toast={text:"BOSS HP HALVED",color:"#58c9ff",t:1.3}; this.shake=Math.max(this.shake,12); }
+        else { for(const b of this.bricks) if(!b.dead&&!b.armor&&b.hp>1) b.hp=1; this.toast={text:"ARMOR WEAKENED",color:"#58c9ff",t:1.2}; }
+        this.sfx.explosion(); break;
+      }
+      case "igniter":{ // instantly max the combo chain and pop a cluster
+        this.chain=Math.max(this.chain,40); if(this.chain>this.maxChain) this.maxChain=this.chain;
+        const bb=this.balls.find(b=>!b.stuck); const ox=bb?bb.x:this.paddle.x; const oy=bb?bb.y:PADDLE_Y-100;
+        for(const b of [...this.bricks]){ if(b.dead||b.armor) continue; if(Math.hypot(b.x+b.w/2-ox,b.y+b.h/2-oy)<150){ if(b.kind==="boss") this.damageBoss(b,4); else this.destroyBrick(b,false); } }
+        this.flash=Math.max(this.flash,0.4); this.sfx.explosion(); break;
+      }
+    }
+  }
+
+  private damageOrKill(b:Brick,n:number){
+    if(b.dead) return;
+    if(b.kind==="boss"){ this.damageBoss(b,n); return; }
+    b.hp-=n; b.flash=0.18;
+    if(b.hp<=0) this.destroyBrick(b,false); else this.sfx.brick(1);
+  }
+  private spawnExtra(n:number){
+    let active=this.balls.filter(b=>!b.dead&&!b.stuck);
+    if(active.length===0){ const stuck=this.balls.find(b=>b.stuck); if(stuck){ this.launchFromPaddle(stuck); active=[stuck]; } else { const nb=this.stuckBall(); this.balls.push(nb); this.launchFromPaddle(nb); active=[nb]; } }
+    this.balls=this.balls.filter(b=>!b.dead);
+    for(let i=0;i<n&&this.balls.length<MAX_BALLS;i++){
+      const src=active[i%active.length]; const base=this.ballSpeed();
+      const offset=(i%2===0?1:-1)*(0.35+Math.floor(i/2)*0.2);
+      const a=Math.atan2(src.vy,src.vx)+offset;
+      const nb:Ball={x:src.x,y:src.y,vx:Math.cos(a)*base,vy:Math.sin(a)*base,stuck:false,stickyT:0,dead:false,trail:[]};
+      if(Math.abs(nb.vy)<base*0.25){
+        nb.vy=(nb.vy>=0?1:-1)*base*0.25;
+        nb.vx=(nb.vx>=0?1:-1)*Math.sqrt(base*base-nb.vy*nb.vy);
+      }
+      this.balls.push(nb); this.sparks(src.x,src.y,"#ff4d6d",8);
+    }
+  }
+  private homingSteer(ball:Ball,h:number){
+    let best:Brick|null=null; let bd=Infinity; for(const b of this.bricks){ if(b.dead||(b.kind!=="spitter"&&b.kind!=="sniper"&&b.kind!=="boss")) continue; const d=(b.x-ball.x)**2+(b.y-ball.y)**2; if(d<bd){ bd=d; best=b; } } if(!best) return; const want=Math.atan2(best.y+best.h/2-ball.y, best.x+best.w/2-ball.x); const cur=Math.atan2(ball.vy,ball.vx); let diff=want-cur; while(diff>Math.PI) diff-=Math.PI*2; while(diff<-Math.PI) diff+=Math.PI*2; const turn=clamp(diff,-3.4*h,3.4*h); const sp=Math.hypot(ball.vx,ball.vy)||1; const a=cur+turn; ball.vx=Math.cos(a)*sp; ball.vy=Math.sin(a)*sp;
+  }
+  private bounceOff(ball:Ball,b:Brick,dx:number,dy:number){ if(dx===0&&dy===0){ ball.vy=-Math.abs(ball.vy); ball.y=b.y-BALL_R-1; return; } if(Math.abs(dx)>Math.abs(dy)){ ball.vx=dx>0?Math.abs(ball.vx):-Math.abs(ball.vx); ball.x=dx>0?b.x+b.w+BALL_R:b.x-BALL_R-0.5; } else { ball.vy=dy>0?Math.abs(ball.vy):-Math.abs(ball.vy); ball.y=dy>0?b.y+b.h+BALL_R:b.y-BALL_R-0.5; } }
+  private damageBoss(b:Brick,n:number){
+    if(this.bossVulnerable>0) n*=2;
+    const actualDamage = n;
+    b.hp-=n; b.flash=0.16;
+    this.shake=Math.max(this.shake,n>1?10:4);
+    this.sfx.brick(this.chain+3);
+    // Add damage number floating up from boss
+    this.bossDamageNumbers.push({
+      x: b.x + b.w/2 + rand(-15, 15),
+      y: b.y + b.h/2,
+      damage: actualDamage,
+      t: 1.0,
+      vy: -40
+    });
+    if(b.hp<=0){
+      b.dead=true;
+      this.bricksDestroyed++;
+      if(this.mode==="campaign"||this.mode==="survival") this.onBP(1);
+      this.score+=1500;
+      this.burst(b.x+b.w/2,b.y+b.h/2,"#ff3d3d",80,true);
+      this.flash=Math.max(this.flash,0.9);
+      this.shake=Math.max(this.shake,22);
+      this.sfx.explosion();
+      this.lasers=[];
+      // Boss defeated in Campaign: award 5 premium gems (levels 5,10,15,...,100)
+      if(this.mode==="campaign" && this.level%5===0) this.onGems(5);
+    }
+  }
+  private destroyBrick(b:Brick,fire:boolean){
+    if(b.dead) return; b.dead=true; this.bricksDestroyed++; this.chain++;
+    if(this.chain>this.maxChain) this.maxChain=this.chain;
+    let gain=Math.round(10*this.comboMult());
+    if(this.goldenHits>0){ gain*=2; this.goldenHits--; this.sparks(b.x+b.w/2,b.y+b.h/2,"#ffcf4d",8); }
+    this.score+=gain;
+    // Block Points are earned only in Campaign and Siege (not Duel/Daily/Builder).
+    if(this.mode==="campaign"||this.mode==="survival") this.onBP(1);
+    this.burst(b.x+b.w/2,b.y+b.h/2,b.color,fire?26:14,fire); this.sfx.brick(this.chain); this.dropPower(b);
+    // Boss fight: every destroyed brick respawns a normal brick with a random powerup
+    if(this.mode==="campaign" && this.level%5===0 && this.bricks.some(bb=>bb.kind==="boss"&&!bb.dead)){
+      this.respawnBrickWithPowerup(b);
+    }
+  }
+  private respawnBrickWithPowerup(_b:Brick){
+    const boss=this.bricks.find(bb=>bb.kind==="boss"&&!bb.dead);
+    if(!boss) return;
+    const cols=10; const w=(W-96-6*9)/cols;
+    const colX=(c:number)=>48+c*(w+6);
+    // Spawn a new normal brick at a random position below the boss
+    const c=Math.floor(Math.random()*cols);
+    const rowY=230+Math.floor(Math.random()*3)*28;
+    const hp=Math.random()<0.4?2:1;
+    const nb=B(colX(c),rowY,w,20,"normal",hp,"#ff9d2e","#7a4010");
+    this.bricks.push(nb);
+    // 70% chance the new brick drops a helpful powerup when broken
+    if(Math.random()<0.7){
+      const goodPowers:PowerKind[]=["wide","split","multi","magnet","shield","nova","dilate","homing","cannon","beam","drill","acid","chain","meteor","tag","golden","shrinkray","igniter","hammer","helper"];
+      const kind=goodPowers[Math.floor(Math.random()*goodPowers.length)];
+      this.powerups.push({x:nb.x+nb.w/2,y:nb.y+nb.h/2,vy:110,kind,dead:false,sway:Math.random()*6});
+    } else {
+      // 30% chance it drops a curse
+      const badPowers:PowerKind[]=["shrink","poison","chaos","gravity","invisible","blind","invert","frag","grease","tiny","twopaddle","stickybad","heavy","ballshrink"];
+      const kind=badPowers[Math.floor(Math.random()*badPowers.length)];
+      this.powerups.push({x:nb.x+nb.w/2,y:nb.y+nb.h/2,vy:110,kind,dead:false,sway:Math.random()*6});
+    }
+  }
+  private spawnRow(y=86){ if(this.bricks.filter(b=>!b.dead).length>90) return; const row=this.siegeRow++; let spawned=0; const weights=survivalWeights(this.phase); const total=weights.reduce((s,w)=>s+w[1],0); const hp=standardHp(this.phase); for(let c=0;c<SURV_COLS;c++){ if(!chance(0.68) && (c<SURV_COLS-1||spawned>0)) continue; let r=Math.random()*total; let kind:BrickKind="normal"; for(const [k,wgt] of weights){ r-=wgt; if(r<=0){ kind=k; break; } } const bhp=kind==="normal"? hp : kind==="spitter"?2 : kind==="shielder"?5 : kind==="healer"?3 : 1; const b=makeSurvivalBrick(c, kind as any, kind==="boss"? 35: bhp, y); // boss mini random handled inside
+              b.row=row; b.col=c; b.move=null; this.siegeGrid.add(b); this.bricks.push(b); spawned++; } }
+  private advanceSiege(){
+    if(this.mode!=="survival"||!this.siegeGrid.consumeClear()) return;
+    // One row-height step only when the player finishes an occupied row/column.
+    for(const brick of this.bricks){
+      if(brick.dead) continue;
+      brick.y+=28;
+      if(brick.move) brick.move.baseY+=28;
+    }
+    this.spawnRow(86);
+    this.toast={text:"LINE CLEAR — NEXT ROW",color:"#3ef2ff",t:1.2};
+  }
+  private onPhaseUp(){ this.banner={title:`PHASE ${this.phase}`,sub:phaseName(this.phase),t:2.4}; this.sfx.powerGood(); }
+
+  private bossPool(boss:Brick): string[] {
+    const bossId=(boss as unknown as {bossId?:BossId}).bossId ?? this.bossId;
+    const ph=this.bossPhase;
+    // First phase teaches the signature. Later phases add the same signature at much higher density.
+    if(bossId==="titan") return ["titanBurst"];
+    if(bossId==="viper") return ["viperRain"];
+    if(bossId==="matriarch") return ["closingLasers"];
+    if(bossId==="colossus") return ["lightning","summon"];
+    if(bossId==="eclipse") return ["eclipse"];
+    if(bossId==="prism") return ["prismBeams"];
+    if(bossId==="glitch") return ["glitchTeleport"];
+    // Colossus (lightning boss) gets a greasy bolt attack that curses the paddle
+    if(bossId==="colossus" && ph>=2) return ["lightning","greaseBolt"];
+    return ph===1?["titanBurst"]:ph===2?["titanBurst","closingLasers","lightning"]:["titanBurst","closingLasers","lightning","prismBeams","glitchTeleport"];
+  }
+  private pickBossAttack(boss:Brick): string { return pick(this.bossPool(boss)); }
+  private applyCurse(){
+    const curses:{k:keyof FxState,n:string,t:number}[]=[
+      {k:"blind",n:"CURSE: BLIND SPOT",t:2.5},
+      {k:"invert",n:"CURSE: INVERTED",t:7},
+      {k:"shrink",n:"CURSE: HEAVY HANDS",t:8},
+      {k:"invisible",n:"CURSE: STATIC NOISE",t:7},
+    ];
+    const c=pick(curses);
+    (this.fx[c.k] as number)+=c.t;
+    this.toast={text:c.n,color:"#b96bff",t:1.4};
+    this.sfx.powerBad();
+  }
+
+  private doBossAttack(boss:Brick, forced?:string){
+    const ratio=boss.hp/boss.maxHp; this.bossAttackIdx++;
+    const choice=forced ?? this.pickBossAttack(boss);
+    const phase=this.bossPhase;
+    const severity=phase===1?1:phase===2?1.55:2.2;
+    const cooldownScale=phase===1?1:phase===2?0.72:0.48;
+    const cx=boss.x+boss.w/2; const cy=boss.y+boss.h;
+    switch(choice){
+      case "titanBurst":{
+        // Titan phase 1 has only this tight burst pattern. Higher phases add bullets/speed.
+        const n=5+(phase-1)*4, spread=0.16+(phase-1)*0.07, sp=210*severity;
+        for(let i=0;i<n;i++){
+          const a=(i-(n-1)/2)*spread;
+          this.projectiles.push({x:cx+(i-(n-1)/2)*12,y:cy,vx:Math.sin(a)*sp,vy:Math.cos(a)*sp,r:5.5+(phase-1),kind:"boss",dead:false});
+        }
+        this.sfx.shoot(); boss.cool=2.35*cooldownScale;
+        this.toast={text:`TITAN: BURST x${n}`,color:"#ff3d3d",t:1};
+        break;
+      }
+      case "viperRain":{
+        // A visible opening burst, followed by a sustained stream of aimed sniper bolts.
+        const burst=5+(phase-1)*4, spread=0.18+(phase-1)*0.05, speed=220*severity;
+        for(let i=0;i<burst;i++){
+          const a=(i-(burst-1)/2)*spread;
+          this.projectiles.push({x:cx+(i-(burst-1)/2)*14,y:cy,vx:Math.sin(a)*speed,vy:Math.cos(a)*speed,r:5,kind:"boss",dead:false});
+        }
+        this.bossViperRainT=4.5+(phase-1)*2.25;
+        this.bossViperRainNext=0.08;
+        this.sfx.shoot(); boss.cool=(4.8+(phase-1)*1.2)*cooldownScale;
+        this.toast={text:`VIPER: BURST → SNIPER RAIN ${Math.ceil(this.bossViperRainT)}s`,color:"#c44dff",t:1.15};
+        break;
+      }
+      case "closingLasers":{
+        // Matriarch closes two vertical walls inward, leaving the player a center safe lane.
+        const width=36+(phase-1)*7, gap=190-(phase-1)*18, speed=125+phase*65;
+        const li=this.lasers.push({x:4,w:width,t:0.5,warn:0.9/phase,active:false,dead:false} as Laser)-1;
+        (this.lasers[li] as Laser & {vx:number;stopX:number;sequence?:string;nextGap:number}).vx=speed;
+        (this.lasers[li] as Laser & {vx:number;stopX:number;sequence?:string;nextGap:number}).stopX=W/2-gap/2-width;
+        (this.lasers[li] as Laser & {vx:number;stopX:number;sequence?:string;nextGap:number}).sequence="matriarch-left";
+        (this.lasers[li] as Laser & {vx:number;stopX:number;sequence?:string;nextGap:number}).nextGap=gap;
+        this.sfx.laserWarn(); boss.cool=5.3*cooldownScale;
+        this.toast={text:"MATRIARCH: LEFT WALL → CENTER → RIGHT",color:"#58ff9b",t:1.3};
+        break;
+      }
+      case "lightning":{
+        // Fast lightning volleys with a deliberate centre gap so the player can dodge.
+        // Bolts that hit the paddle STUN the player (frozen paddle) and apply a slow curse.
+        const lanes=3+(phase-1)*2, gapIndex=Math.floor(lanes/2), laneGap=96;
+        const sp=430*severity;
+        const targets:number[]=[];
+        for(let i=0;i<lanes;i++){
+          if(i===gapIndex) continue; // leave a safe centre lane
+          const offset=(i-gapIndex)*laneGap;
+          targets.push(clamp(this.paddle.x+offset+rand(-10,10),35,W-35));
+        }
+        for(const tx of targets){
+          const sx=cx+(tx-(cx))*0.18, dx=tx-sx, dy=PADDLE_Y-cy, len=Math.hypot(dx,dy)||1;
+          this.arcs.push({x1:sx,y1:cy,x2:tx,y2:PADDLE_Y,t:0.4,dead:false});
+          this.projectiles.push({x:sx,y:cy,vx:dx/len*sp,vy:dy/len*sp,r:4.2+(phase-1)*0.5,kind:"snipe",stun:true,dead:false});
+        }
+        this.sfx.beam(); boss.cool=2.3*cooldownScale;
+        this.toast={text:`COLOSSUS: FAST BOLTS — GAP CENTRE`,color:"#ffe95c",t:1};
+        break;
+      }
+      case "greaseBolt":{
+        // Lightning boss curse: a greasy bolt that strikes the paddle, making it slide.
+        // Dotted warning lines show where the bolt will land.
+        const targetX = clamp(this.paddle.x + rand(-40,40), 30, W-30);
+        // Telegraph: dotted warning lines from boss to target
+        this.arcs.push({x1:cx,y1:cy,x2:targetX,y2:PADDLE_Y,t:1.2,dead:false,grease:true} as Arc);
+        // Spawn the greasy projectile
+        const dx=targetX-cx, dy=PADDLE_Y-cy, len=Math.hypot(dx,dy)||1;
+        this.projectiles.push({x:cx,y:cy,vx:dx/len*520,vy:dy/len*520,r:5.5,kind:"boss",grease:true,dead:false});
+        this.sfx.beam(); boss.cool=3.2*cooldownScale;
+        this.toast={text:"COLOSSUS: GREASE BOLT — DODGE!",color:"#ffe95c",t:1.2};
+        break;
+      }
+      case "eclipse":{
+        const duration=5+(phase-1)*2.5;
+        this.bossDarkT+=duration; this.fx.invisible+=duration; this.fx.ballshrink+=duration;
+        // Darkness is paired with sniper probes and a burst fan so the attack is threatening, not only visual.
+        const burst=7+(phase-1)*4, spread=0.2+(phase-1)*0.045, speed=225*severity;
+        for(let i=0;i<burst;i++){
+          const a=(i-(burst-1)/2)*spread;
+          this.projectiles.push({x:cx+(i-(burst-1)/2)*11,y:cy,vx:Math.sin(a)*speed,vy:Math.cos(a)*speed,r:4.8,kind:"boss",dead:false});
+        }
+        const snipers=2+(phase-1)*2;
+        for(let i=0;i<snipers;i++){
+          const targetX=clamp(this.paddle.x+(i-(snipers-1)/2)*48+rand(-16,16),28,W-28);
+          const dx=targetX-cx, dy=PADDLE_Y-cy, len=Math.hypot(dx,dy)||1, sniperSpeed=360*severity;
+          this.projectiles.push({x:cx+(i-(snipers-1)/2)*18,y:cy,vx:dx/len*sniperSpeed,vy:dy/len*sniperSpeed,r:4.2,kind:"snipe",dead:false});
+        }
+        this.flash=Math.max(this.flash,0.28); this.shake=Math.max(this.shake,8); this.sfx.powerBad();
+        boss.cool=4.2*cooldownScale;
+        this.sfx.shoot();
+        this.toast={text:`ECLIPSE: DARKNESS + ${snipers} SNIPERS + BURST`,color:"#8f6bff",t:1.3};
+        break;
+      }
+      case "prismBeams":{
+        const n=3+(phase-1)*2, width=30+(phase-1)*7, lane=Math.max(54,180-(phase-1)*36);
+        for(let i=0;i<n;i++){
+          const offset=(i-(n-1)/2)*lane/Math.max(1,n-1), tx=clamp(this.paddle.x+offset-width/2,0,W-width);
+          this.lasers.push({x:tx,w:width,t:0.5,warn:0.75/phase,active:false,dead:false} as Laser);
+          this.arcs.push({x1:cx,y1:cy,x2:tx+width/2,y2:PADDLE_Y,t:0.55,dead:false});
+        }
+        this.sfx.laserWarn(); boss.cool=3.3*cooldownScale;
+        this.toast={text:`PRISM: ${n} BEAMS`,color:"#7ef0ff",t:1};
+        break;
+      }
+      case "glitchTeleport":{
+        const duration=5.5+(phase-1)*2;
+        this.bossGlitchT+=duration; this.bossGlitchNext=Math.min(this.bossGlitchNext||0.85,0.85/phase);
+        // Glitch opens with a fast bullet burst as the ball starts desyncing.
+        const count=4+(phase-1)*3, sp=270*severity;
+        for(let i=0;i<count;i++){
+          const angle=Math.PI/2+(i-(count-1)/2)*(0.2/phase);
+          this.projectiles.push({x:cx+(i-(count-1)/2)*13,y:cy,vx:Math.sin(angle)*sp,vy:Math.cos(angle)*sp,r:4.8,kind:"boss",dead:false});
+        }
+        // A aimed seeker is mixed into each phase so the player must dodge
+        // projectile lanes while tracking the teleporting ball.
+        const seekers=phase===1?1:phase===2?2:3;
+        for(let i=0;i<seekers;i++){
+          const tx=clamp(this.paddle.x+(i-(seekers-1)/2)*56+rand(-18,18),30,W-30);
+          const dx=tx-cx, dy=PADDLE_Y-cy, len=Math.hypot(dx,dy)||1, seekerSpeed=320*severity;
+          this.projectiles.push({x:cx+(i-(seekers-1)/2)*16,y:cy,vx:dx/len*seekerSpeed,vy:dy/len*seekerSpeed,r:4.5,kind:"snipe",dead:false});
+        }
+        this.bossGlitchFlash=0.35; this.sfx.lock(); boss.cool=3.8*cooldownScale;
+        this.sfx.shoot();
+        this.toast={text:`GLITCH: BULLETS + TELEPORT ${Math.ceil(duration)}s`,color:"#ff2ea6",t:1.2};
+        break;
+      }
+      case "fan":{
+        const n=(3+Math.floor((1-ratio)*4))+(phase-1)*3, sp=(220+(1-ratio)*80)*severity;
+        for(let i=0;i<n;i++){ const a=(i-(n-1)/2)*(0.32/phase); this.projectiles.push({x:cx+(i-(n-1)/2)*18,y:cy,vx:Math.sin(a)*sp,vy:Math.cos(a)*sp,r:5.5,kind:"boss",dead:false}); }
+        this.sfx.shoot(); boss.cool=2.4*cooldownScale; this.toast={text:"BOSS: FAN BURST",color:"#ff3d3d",t:0.9};
+        break;
+      }
+      case "rain":{
+        const n=7+Math.floor((1-ratio)*6)+(phase-1)*5;
+        for(let i=0;i<n;i++) this.projectiles.push({x:rand(80,W-80),y:cy+rand(-8,8),vx:rand(-45,45)*severity,vy:rand(180,290)*severity,r:5,kind:"boss",dead:false});
+        this.sfx.shoot(); boss.cool=2*cooldownScale; this.toast={text:"BOSS: METEOR RAIN",color:"#ff5a1f",t:0.9};
+        break;
+      }
+      case "barrage":{
+        const n=12+(phase-1)*6, sp=260*severity;
+        for(let i=0;i<n;i++){ const a=Math.PI/2+(i-(n-1)/2)*(0.18/phase); this.projectiles.push({x:cx+(i-(n-1)/2)*7,y:cy,vx:Math.sin(a)*sp,vy:Math.cos(a)*sp,r:4.5+(phase-1)*0.6,kind:"boss",dead:false}); }
+        this.sfx.shoot(); boss.cool=2.2*cooldownScale; this.toast={text:"BOSS: BARRAGE",color:"#ff2ea6",t:0.9};
+        break;
+      }
+      case "snipeVolley":{
+        const n=phase===1?3:phase===2?5:7;
+        for(let i=0;i<n;i++){ const tx=this.paddle.x+rand(-90,90), dx=tx-cx, dy=PADDLE_Y-cy, len=Math.hypot(dx,dy)||1, sp=(340+(1-ratio)*120)*severity; this.projectiles.push({x:cx+rand(-40,40),y:cy,vx:dx/len*sp,vy:dy/len*sp,r:4.8,kind:"boss",dead:false}); }
+        this.sfx.lock(); boss.cool=1.9*cooldownScale; this.toast={text:"BOSS: SEEKER VOLLEY",color:"#c44dff",t:0.9};
+        break;
+      }
+      case "laser":{
+        const targetX=chance(0.7)?this.paddle.x:rand(120,W-120), width=70+(1-ratio)*40+(phase-1)*12;
+        this.lasers.push({x:targetX-width/2,w:width,t:0.5,warn:0.85/phase,active:false,dead:false,duration:BOSS_LASER_DURATION} as Laser);
+        this.sfx.laserWarn(); boss.cool=2.8*cooldownScale; this.toast={text:"BOSS: LASER CHARGE",color:"#ffd23e",t:0.9};
+        break;
+      }
+      case "sweep":{
+        const width=48+(phase-1)*10, speed=180*severity;
+        for(let k=0;k<2;k++){ const idx=this.lasers.push({x:k===0?60:W-60-width,w:width,t:0.5,warn:0.6/phase,active:false,dead:false,duration:BOSS_LASER_DURATION} as Laser)-1; (this.lasers[idx] as Laser & {vx:number}).vx=k===0?speed:-speed; }
+        this.sfx.laserWarn(); boss.cool=3*cooldownScale; this.toast={text:"BOSS: SWEEP BEAM",color:"#ff9d2e",t:0.9};
+        break;
+      }
+      case "summon":{
+        const count=4+(phase-1)*2, cols=[1,3,5,7,9,2,4,6];
+        for(let i=0;i<count;i++){ const c=cols[i%cols.length], bx=48+c*86; if(this.bricks.some(bb=>!bb.dead&&Math.abs(bb.x-bx)<20&&bb.y>180&&bb.y<260)) continue; const nb=makeSurvivalBrick(c,chance(0.4)?"shielder":"normal",phase===1?2:3,210); nb.y=210; nb.x=bx; this.bricks.push(nb); }
+        this.sfx.block(); boss.cool=2.6*cooldownScale; this.toast={text:"BOSS: SUMMON WALL",color:"#6a7488",t:0.9};
+        break;
+      }
+      case "colossusSummon":{
+        // Colossus fires a laser that summons spitter/sniper bricks below it.
+        // Each ball hit on these bricks reflects damage back to the boss.
+        const count=3+(phase-1)*2, cols=[2,4,6,8,1,3,5,7];
+        const laneW=W/cols.length;
+        for(let i=0;i<count;i++){
+          const c=cols[i%cols.length], bx=c*laneW+laneW/2;
+          if(this.bricks.some(bb=>!bb.dead&&Math.abs(bb.x-bx)<20&&bb.y>180&&bb.y<260)) continue;
+          const kind=chance(0.5)?"spitter":"sniper";
+          const nb=makeSurvivalBrick(c,kind,phase===1?2:3,210);
+          nb.y=210; nb.x=bx; (nb as any).bossId=(boss as any).bossId;
+          this.bricks.push(nb);
+        }
+        this.sfx.laserFire(); this.shake=Math.max(this.shake,6);
+        boss.cool=3.2*cooldownScale;
+        this.toast={text:"COLOSSUS: LASER SUMMON!",color:"#ffe95c",t:1.1};
+        break;
+      }
+      case "curse":{ this.applyCurse(); boss.cool=2.4*cooldownScale; break; }
+      case "healWave":{
+        const heals=phase;
+        for(const o of this.bricks) if(!o.dead&&!o.armor&&o.kind!=="boss"&&o.hp<o.maxHp) o.hp=Math.min(o.maxHp,o.hp+heals);
+        this.ring(boss.x+boss.w/2,boss.y+boss.h/2,"#58ff9b"); this.sfx.powerGood(); boss.cool=2.5*cooldownScale; this.toast={text:"BOSS: HEAL WAVE",color:"#58ff9b",t:0.9};
+        break;
+      }
+    }
+    if(ratio<0.3) this.shake=Math.max(this.shake,6);
+  }
+
+  private update(dt:number){
+    this.t+=dt; this.runT+=dt;
+    if(this.banner){ this.banner.t-=dt; if(this.banner.t<=0) this.banner=null; }
+    if(this.toast){ this.toast.t-=dt; if(this.toast.t<=0) this.toast=null; }
+    this.shake=Math.max(0,this.shake-dt*30); this.flash=Math.max(0,this.flash-dt*2); this.lifeFlash=Math.max(0,this.lifeFlash-dt*1.4); this.invuln=Math.max(0,this.invuln-dt); this.shieldFlash=Math.max(0,this.shieldFlash-dt*2.5);
+    this.bossDarkT=Math.max(0,this.bossDarkT-dt);
+    this.bossGlitchT=Math.max(0,this.bossGlitchT-dt);
+    this.bossGlitchFlash=Math.max(0,this.bossGlitchFlash-dt*2.8);
+    this.bossStunFlash=Math.max(0,this.bossStunFlash-dt*3);
+    // Boss mock timer
+    if(this.bossMock){ this.bossMock.t -= dt; if(this.bossMock.t <= 0) this.bossMock = null; }
+    // Boss damage numbers
+    for(const dmg of this.bossDamageNumbers){ dmg.t -= dt; dmg.y += dmg.vy * dt; dmg.vy *= 0.98; }
+    this.bossDamageNumbers = this.bossDamageNumbers.filter(d => d.t > 0);
+    // Glitch King keeps teleporting the ball and fires a small aimed volley
+    // Viper's opening burst hands off into a limited continuous sniper-rain phase.
+    if(this.bossViperRainT>0){
+      this.bossViperRainT=Math.max(0,this.bossViperRainT-dt);
+      this.bossViperRainNext-=dt;
+      if(this.bossViperRainNext<=0){
+        const boss=this.bricks.find(brick=>brick.kind==="boss"&&!brick.dead);
+        if(boss){
+          const phase=this.bossPhase;
+          const severity=phase===1?1:phase===2?1.55:2.2;
+          const n=phase===1?1:phase===2?2:3;
+          const cx=boss.x+boss.w/2, cy=boss.y+boss.h;
+          for(let i=0;i<n;i++){
+            const targetX=clamp(this.paddle.x+(i-(n-1)/2)*42+rand(-14,14),30,W-30);
+            const dx=targetX-cx, dy=PADDLE_Y-cy, len=Math.hypot(dx,dy)||1, speed=330*severity;
+            this.projectiles.push({x:cx+(i-(n-1)/2)*14,y:cy,vx:dx/len*speed,vy:dy/len*speed,r:4.6,kind:"snipe",dead:false});
+          }
+          this.sfx.lock();
+        }
+        const interval=this.bossPhase===1?0.34:this.bossPhase===2?0.22:0.14;
+        this.bossViperRainNext+=interval;
+      }
+      if(this.bossViperRainT<=0){ this.toast={text:"VIPER RAIN CLEARED",color:"#c44dff",t:0.9}; }
+    }
+    const fx=this.fx; for(const k of FX_KEYS) fx[k]=Math.max(0,fx[k]-dt);
+    if(fx.chaos>0 && fx.chaosTick<=0){ const r=Math.floor(Math.random()*5); if(r===0) fx.shrink=3; else if(r===1) fx.fast=3; else if(r===2) fx.poison=3; else if(r===3) fx.gravity=3; else fx.invert=3; fx.chaosTick=3; this.toast={text:"CHAOS SURGE",color:"#ff2ea6",t:0.9}; }
+
+    // challenge timer
+    if((this.mode==="daily"||this.mode==="weekly")&&this.challengeTimeLeft!=null){
+      const limit=this.challenge?.timeLimit ?? 240;
+      this.challengeElapsed=clamp(limit-this.challengeTimeLeft,0,limit);
+      this.checkChallengeQuests();
+      this.challengeTimeLeft-=dt;
+      if(this.challengeTimeLeft<=0){
+        this.challengeTimeLeft=0;
+        this.challengeElapsed=limit;
+        // The headline clear quest allots 4:00; running out ends the run.
+        if(this.bricks.some(b=>!b.dead&&!b.armor)) this.gameOver();
+      }
+    }
+
+    const worldScale=fx.freeze>0?0.12:1; const ballScale=fx.freeze>0?0.08:1; const dilate=fx.dilate>0?0.5:1; const enemyScale=worldScale*dilate;
+
+    // paddle
+    const invert=fx.invert>0?-1:1;
+    const prevX=this.paddle.x;
+    // STUN: freeze the paddle completely
+    if(fx.stun>0){
+      this.paddle.vx=0;
+    } else if(fx.grease>0){
+      let tvx=0;
+      if(this.lastInput==="keys"){ const dir=(this.keys.right?1:0)-(this.keys.left?1:0); tvx=dir*PADDLE_SPEED*invert; }
+      else if(this.mouseX!=null){ const target=invert<0?W-this.mouseX:this.mouseX; tvx=clamp((target-this.paddle.x)*9,-PADDLE_SPEED,PADDLE_SPEED); }
+      this.paddle.vx += (tvx-this.paddle.vx)*(1-Math.exp(-10*dt));
+      this.paddle.vx *= Math.pow(0.55,dt);
+      this.paddle.x += this.paddle.vx*dt;
+    } else if(this.lastInput==="keys"){ const dir=(this.keys.right?1:0)-(this.keys.left?1:0); this.paddle.x+=dir*PADDLE_SPEED*invert*dt; this.paddle.vx=dir*PADDLE_SPEED*invert; }
+    else if(this.mouseX!=null){ const target=invert<0?W-this.mouseX:this.mouseX; this.paddle.x+=(target-this.paddle.x)*(1-Math.exp(-16*dt)); this.paddle.vx=dt>0?(this.paddle.x-prevX)/dt:0; }
+    this.paddleFlash = Math.max(0, this.paddleFlash - dt*3.2);
+    // Trail skins leave particles behind as they move.
+    const trail = paddleDef(this.paddleSkinId).trail;
+    if(trail && Math.abs(this.paddle.vx) > 190 && Math.random() < 0.7){
+      const px=this.paddle.x - Math.sign(this.paddle.vx)*this.paddle.w/2;
+      if(trail==="lava") this.pushP({x:px+rand(-8,8),y:PADDLE_Y+PADDLE_H,vx:-this.paddle.vx*0.12,vy:rand(20,70),life:rand(0.3,0.6),max:0.6,size:rand(2,4),color:pick(["#ff6a2e","#ffb02e","#8a4a20"]),grav:-40,kind:"dot",dead:false});
+      else if(trail==="spark") this.pushP({x:px+rand(-6,6),y:PADDLE_Y+rand(0,PADDLE_H),vx:-this.paddle.vx*0.2,vy:rand(-40,40),life:rand(0.12,0.3),max:0.3,size:rand(1.5,3),color:pick(["#ffe95c","#b4f0ff","#ffffff"]),grav:60,kind:"dot",dead:false});
+      else this.pushP({x:px+rand(-10,10),y:PADDLE_Y+rand(0,PADDLE_H),vx:-this.paddle.vx*0.08,vy:rand(-15,15),life:rand(0.3,0.6),max:0.6,size:rand(2,5),color:"rgba(220,232,255,0.7)",grav:-10,kind:"dot",dead:false});
+    }
+    const wideBonus = fx.wide>0 ? 1.5 + Math.min(0.6, Math.max(0, fx.wide-15)*0.02) : 1;
+    const targetW=PADDLE_BASE_W*wideBonus*(fx.tiny>0?0.4:1)*(fx.shrink>0?0.55:1);
+    if(Math.abs(targetW-this.paddle.w)>PADDLE_BASE_W*0.18) this.paddle.w=targetW;
+    else this.paddle.w+=(targetW-this.paddle.w)*(1-Math.exp(-8*dt)); const half=this.paddle.w/2; this.paddle.x=clamp(this.paddle.x,half+8,W-half-8);
+    if(fx.frag>0){ const gap=12; const sw=(this.paddle.w-2*gap)/3; const off=sw/2+gap+5; const targets=[this.paddle.x-off,this.paddle.x,this.paddle.x+off]; const rates=[2.6,10,2.1]; for(let i=0;i<3;i++) this.segX[i]+=(targets[i]-this.segX[i])*(1-Math.exp(-rates[i]*dt)); } else { this.segX[0]=this.paddle.x; this.segX[1]=this.paddle.x; this.segX[2]=this.paddle.x; }
+
+    // ---- helper paddle: tracks the lowest ball, intercepts above the main paddle
+    if(this.helper.active){
+      this.helper.life-=dt;
+      if(this.helper.life<=0){ this.helper.active=false; this.toast={text:"HELPER LEFT",color:"#7f93c8",t:0.9}; }
+      else {
+        let target=this.paddle.x;
+        let bestY=-Infinity;
+        for(const b of this.balls){ if(b.stuck||b.vy<=0) continue; if(b.y>bestY){ bestY=b.y; target=b.x; } }
+        this.helper.x+=(target-this.helper.x)*(1-Math.exp(-7*dt));
+        const hw=this.helper.w/2;
+        this.helper.x=clamp(this.helper.x,hw+8,W-hw-8);
+      }
+    }
+
+    // survival phase + endless campaign ramping
+    if(this.mode==="survival"){
+      this.phaseT+=dt; if(this.phaseT>=60){ this.phaseT-=60; this.phase++; this.onPhaseUp(); }
+      this.timeSurvived+=dt; this.score+=10*dt;
+      // No timed spawning or descent: only advanceSiege() may shift the grid.
+    }
+    // In campaign, also add subtle endless siege after level 10: occasional enemy bricks shoot more
+    // Siege vertical positions stay fixed between row/column clears.
+    // also increase attack frequency over time
+    const attackBoost = this.mode==="campaign" ? 1+ (this.level-1)*0.06 : 1+ (this.phase-1)*0.08;
+
+    // bricks
+    this.sniperAim=null;
+    const boss=this.bricks.find(b=>b.kind==="boss"&&!b.dead);
+    if(boss && this.mode!=="survival"){
+      const dmg=1-boss.hp/boss.maxHp;
+      boss.x=W/2 - boss.w/2 + Math.sin(this.t*(0.5+dmg*0.4))*(18+dmg*22);
+      boss.y=96 + Math.sin(this.t*0.7)*6;
+    }
+    for(const b of this.bricks){
+      if(b.dead) continue; if(b.flash>0) b.flash-=dt;
+      if(this.mode==="survival"){
+        // No vertical oscillation or automatic descent in Siege.
+        if(b.y+b.h > H-6){
+          const paddleHalf=this.paddle.w/2+10; const overPaddle=b.x+b.w > this.paddle.x - paddleHalf && b.x < this.paddle.x + paddleHalf;
+          this.siegeGrid.remove(b); // Falling offscreen is not a player line clear.
+          b.dead=true; this.burst(b.x+b.w/2, H-10, "#ff3d5a", 18,false);
+          if(overPaddle){
+            // ricochet instead of life loss: push ball
+            if(this.balls.some(bb=>!bb.stuck)){
+              this.sparks(b.x+b.w/2, H-10, "#ffd23e",12);
+              // impulse balls
+              for(const ball of this.balls) if(!ball.stuck){ ball.vy = -Math.abs(ball.vy)*1.05; ball.vx += rand(-60,60); }
+            } else {
+              // no balls? still gentle shake
+              this.shake=Math.max(this.shake,3);
+            }
+          } else this.sparks(b.x+b.w/2, H-10, "#ff7a1f",8);
+          continue;
+        }
+      } else if(b.move && b.kind!=="boss") b.y=b.move.baseY + Math.sin(this.t*b.move.speed + b.move.ph)*b.move.amp;
+
+      // Enemy brick attacks run in ALL modes including survival/siege
+      if(b.kind==="spitter"){ b.cool-=dt*enemyScale*attackBoost; const invisibleSlow = fx.invisible>0 ? 0.25 : 1; if(b.cool<=0){ b.cool=5/(attackBoost*invisibleSlow); this.projectiles.push({x:b.x+b.w/2,y:b.y+b.h+2,vx:0,vy:160+this.phase*22,r:5,kind:"spit",dead:false,maxAge:8}); this.sfx.shoot(); } }
+      else if(b.kind==="sniper"){ b.cool-=dt*enemyScale*attackBoost; const invisibleSlow = fx.invisible>0 ? 0.2 : 1; if(b.cool<0.8&&b.cool>0) this.sniperAim={x:b.x+b.w/2,y:b.y+b.h/2,tx:this.paddle.x,ty:PADDLE_Y,t:0.8}; if(b.cool<=0){ b.cool=(6+Math.random()*2)/invisibleSlow; const cx=b.x+b.w/2, cy=b.y+b.h/2; const dx=this.paddle.x-cx, dy=PADDLE_Y-cy; const len=Math.hypot(dx,dy)||1; const sp=380+this.phase*25; this.projectiles.push({x:cx,y:cy,vx:(dx/len)*sp,vy:(dy/len)*sp,r:4.5,kind:"snipe",dead:false,maxAge:6}); this.sfx.lock(); } }
+      else if(b.kind==="healer"){ b.cool-=dt*enemyScale; if(b.cool<=0){ b.cool=10; for(const o of this.bricks) if(!o.dead&&!o.armor&&o.hp<o.maxHp) o.hp++; this.ring(b.x+b.w/2,b.y+b.h/2,"#58ff9b"); } }
+      else if(b.kind==="boss"){
+        // phase thresholds
+        const ratio=b.hp/b.maxHp;
+        const newPhase = ratio>0.66?1: ratio>0.33?2:3;
+        if(newPhase!==this.bossPhase){
+          this.bossPhase=newPhase;
+          this.banner={title:`PHASE ${newPhase}`, sub: newPhase===3? "ENRAGE MODE":"BOSS ADAPTS", t:1.6};
+          this.shake=Math.max(this.shake,14); this.flash=Math.max(this.flash,0.3); this.sfx.ignite();
+          if(newPhase>=2) this.applyCurse();
+        }
+        if(this.bossVulnerable>0){ this.bossVulnerable-=dt; }
+        else if(this.bossTelegraph){
+          this.bossTelegraphT-=dt;
+          if(this.bossTelegraphT<=0){
+            const atk=this.bossTelegraph; this.bossTelegraph=null;
+            this.doBossAttack(b, atk);
+            if(this.bossPhase===2 && chance(0.45)) this.doBossAttack(b, atk);
+            if(this.bossPhase===3){ this.doBossAttack(b, atk); this.doBossAttack(b, atk); } // enrage: three heavy volleys
+            this.bossVulnerable=this.bossPhase===1?1.6:this.bossPhase===2?1.25:0.9;
+          }
+        } else {
+          b.cool-=dt*(this.bossPhase===3?1.35:this.bossPhase===2?1.18:1);
+          if(b.cool<=0){ this.bossTelegraph=this.pickBossAttack(b); this.bossTelegraphT=this.bossPhase===1?0.95:this.bossPhase===2?0.72:0.5; this.sfx.laserWarn(); this.shake=Math.max(this.shake,3); }
+        }
+      }
+    }
+    this.bricks=this.bricks.filter(b=>!b.dead);
+
+    // waves
+    for(const w of this.waves){
+      w.t-=dt; const p=1-w.t/w.maxT; w.r=p*w.maxR; if(w.t<=0) w.dead=true;
+      const hitSet=(w as any).hit as Set<Brick>;
+      for(const b of this.bricks){ if(b.dead||b.armor||hitSet.has(b)) continue; const dx=b.x+b.w/2-w.x, dy=b.y+b.h/2-w.y; const dist=Math.hypot(dx,dy); if(dist<=w.r){ hitSet.add(b); if(b.kind==="boss") this.damageBoss(b,8); else { b.hp-=3; if(b.hp<=0) this.destroyBrick(b,false); else { b.flash=0.2; this.sfx.brick(1); } } } }
+      for(const pr of this.projectiles){ if(pr.dead) continue; const dx=pr.x-w.x, dy=pr.y-w.y; if(dx*dx+dy*dy <= w.r*w.r){ pr.dead=true; this.projectilesBlocked++; this.score+=5; this.sparks(pr.x,pr.y,"#3ef2ff",6); } }
+      for(const ls of this.lasers){ if(ls.dead) continue; const lx=ls.x+ls.w/2; const d=Math.hypot(lx-w.x,(H/2)-w.y); if(d<w.r) ls.dead=true; }
+    }
+    this.waves=this.waves.filter(w=>!w.dead);
+
+    // lasers
+    for(const ls of this.lasers){
+      // Boss lasers have a fixed duration once active
+      if(ls.active && ls.duration !== undefined) {
+        ls.duration -= dt;
+        if(ls.duration <= 0) { ls.dead = true; continue; }
+      }
+      // Warn phase: count down before the beam activates
+      if(!ls.active && ls.warn>0){
+        ls.warn-=dt;
+        if(ls.warn<=0){ ls.active=true; this.sfx.laserFire(); this.shake=Math.max(this.shake,10); }
+      }
+      // Active lasers count down their remaining time; when it hits 0 they vanish.
+      if(ls.active) ls.t -= dt;
+      if(ls.t<=0) { ls.dead=true; continue; }
+      const laserState=ls as Laser & {vx?:number;stopX?:number;sequence?:string;nextGap?:number};
+        const vx=laserState.vx;
+        if(vx){
+          const nextX=ls.x+vx*dt*(ls.active?1:0.2);
+          // Closing Matriarch beams stop at their safe-lane boundary instead
+          // of reversing toward the screen edge.
+          if(laserState.stopX!==undefined && ((vx>0 && nextX>=laserState.stopX)||(vx<0 && nextX<=laserState.stopX))){
+            ls.x=laserState.stopX; laserState.vx=0;
+            if(laserState.sequence==="matriarch-left"){
+              // Once the left wall reaches center, telegraph a second wall
+              // that starts beside it and sweeps through the right half.
+              laserState.sequence="matriarch-stopped";
+              const boss=this.bricks.find(brick=>brick.kind==="boss"&&!brick.dead);
+              const phase=this.bossPhase;
+              const gap=laserState.nextGap??110;
+              const speed=190+phase*45;
+              const rightIndex=this.lasers.push({x:W/2+gap/2,w:ls.w,t:0.5,warn:0.55/phase,active:false,dead:false} as Laser)-1;
+              const right=this.lasers[rightIndex] as Laser & {vx:number;stopX:number;sequence?:string};
+              right.vx=speed; right.stopX=W-right.w-3; right.sequence="matriarch-right";
+              this.sfx.laserWarn();
+              if(boss) this.toast={text:"MATRIARCH: CENTER → RIGHT!",color:"#58ff9b",t:1};
+            }
+          } else {
+            ls.x=nextX;
+            if(ls.x<0){ ls.x=0; laserState.vx=-vx; }
+            if(ls.x+ls.w>W){ ls.x=W-ls.w; laserState.vx=-vx; }
+          }
+        }
+        if(ls.active){
+          // beam is blocked by the shield barrier, otherwise it costs a life
+          let inBeam=false;
+          for(const seg of this.getSegs()){
+            const segL=seg.x-seg.w/2, segR=seg.x+seg.w/2; const laserL=ls.x, laserR=ls.x+ls.w;
+            if(!(segR<laserL||segL>laserR)) inBeam=true;
+          }
+          if(inBeam){
+            if(this.shieldCharges>0){
+              this.shieldCharges--; this.shieldFlash=0.4; ls.dead=true;
+              this.sparks(ls.x+ls.w/2, SHIELD_Y, "#58c9ff", 16); this.sfx.block();
+            } else if(this.invuln<=0){
+              this.burst(this.paddle.x, PADDLE_Y, "#ffd23e", 22, true);
+              this.loseLife("projectile");
+            }
+          }
+        }
+    }
+    this.lasers=this.lasers.filter(l=>!l.dead);
+
+    // balls
+    const steps=Math.min(16,Math.max(fx.fast>0?3:2,Math.ceil(this.ballSpeed()*1.75*dt/(BALL_R*0.65)))); const h=dt/steps; let ballsLostFell=0;
+    for(const ball of this.balls){
+      if(ball.dead) continue;
+      if(ball.stuck){ ball.x=this.paddle.x; ball.y=PADDLE_Y-BALL_R-1; if(ball.trail.length) ball.trail.length=0; if(ball.stickyT>0){ ball.stickyT-=dt; if(ball.stickyT<=0){
+        if((ball as unknown as {randomRelease?:boolean}).randomRelease){
+          (ball as unknown as {randomRelease?:boolean}).randomRelease=false;
+          ball.stuck=false; const a=-Math.PI/2+rand(-1.25,1.25); const sp=this.ballSpeed();
+          ball.vx=Math.cos(a)*sp; ball.vy=Math.sin(a)*sp; this.sfx.launch();
+        } else this.launchFromPaddle(ball);
+      } } continue; }
+      let fellThisBall=false;
+      for(let s=0;s<steps;s++){
+        if(ball.dead) break;
+        if(fx.magnet>0 && ball.vy>0 && ball.y>PADDLE_Y-175 && ball.y<PADDLE_Y+10) ball.vx+=(this.paddle.x-ball.x)*3.2*h;
+        if(fx.homing>0) this.homingSteer(ball,h);
+        const spNow=this.ballSpeed(); const mag=Math.hypot(ball.vx,ball.vy)||1; const k=spNow/mag; ball.vx*=k; ball.vy*=k;
+        const minVy=spNow*0.16; if(Math.abs(ball.vy)<minVy){ ball.vy=(ball.vy===0?-1:Math.sign(ball.vy))*minVy; const rest=Math.sqrt(Math.max(0,spNow*spNow - minVy*minVy)); ball.vx=(ball.vx===0?1:Math.sign(ball.vx))*rest; }
+        if(fx.gravity>0 || fx.heavy>0) ball.vy=Math.min(ball.vy+(fx.heavy>0?460:320)*h, spNow*1.75);
+        ball.x+=ball.vx*h*ballScale; ball.y+=ball.vy*h*ballScale;
+
+        if(ball.y - BALL_R > H+10){ ball.dead=true; fellThisBall=true; this.sparks(ball.x,H-4,"#ff3d5a",10); break; }
+        if(ball.x<BALL_R){ ball.x=BALL_R; ball.vx=Math.abs(ball.vx); this.chain=0; this.sfx.wall(); this.sparks(2,ball.y,"#3ef2ff",3); }
+        if(ball.x>W-BALL_R){ ball.x=W-BALL_R; ball.vx=-Math.abs(ball.vx); this.chain=0; this.sfx.wall(); this.sparks(W-2,ball.y,"#3ef2ff",3); }
+        if(ball.y<BALL_R){ ball.y=BALL_R; ball.vy=Math.abs(ball.vy); this.chain=0; this.sfx.wall(); this.sparks(ball.x,2,"#3ef2ff",3); }
+        // Helper paddle intercepts first (it sits above the main paddle)
+        if(this.helper.active && ball.vy>0 && ball.y+BALL_R >= HELPER_Y-6 && ball.y-BALL_R <= HELPER_Y+PADDLE_H+4){
+          const hw=this.helper.w/2;
+          if(Math.abs(ball.x-this.helper.x)<=hw+BALL_R){
+            const rel=clamp((ball.x-this.helper.x)/(hw||1),-1,1);
+            const ang=rel*1.05;
+            const sp=this.ballSpeed();
+            ball.vx=Math.sin(ang)*sp;
+            ball.vy=-Math.cos(ang)*sp;
+            ball.y=HELPER_Y-BALL_R-0.5;
+            this.sfx.paddle(this.heat);
+            this.sparks(ball.x,HELPER_Y,"#7cff4d",6);
+            continue;
+          }
+        }
+        if(ball.vy>0 && ball.y+BALL_R >= PADDLE_Y && ball.y-BALL_R <= PADDLE_Y+PADDLE_H+4){
+          for(const seg of this.getSegs()){
+            const hx=seg.w/2+BALL_R; if(Math.abs(ball.x-seg.x)<=hx){
+              if(fx.poison>0){ ball.dead=true; this.burst(ball.x,PADDLE_Y,"#4dff7c",20,false); this.loseLife("ball"); break; }
+              if(this.pendingSticky || fx.stickybad>0){
+                const bad = fx.stickybad>0;
+                this.pendingSticky=false; ball.stuck=true; ball.stickyT=0.85; ball.vx=0; ball.vy=0;
+                (ball as unknown as {randomRelease?:boolean}).randomRelease = bad;
+                this.toast={text:bad?"PRANK BALL CURSE!":"PRANK BALL",color:bad?"#c44dff":"#9be8ff",t:0.9};
+                break;
+              }
+              const rel=clamp((ball.x-seg.x)/seg.w+0.5,0,1); const ang=(rel-0.5)*2*1.31; const sp=this.ballSpeed(); ball.vx=Math.sin(ang)*sp; ball.vy=-Math.cos(ang)*sp; ball.y=PADDLE_Y-BALL_R-0.5; this.chain=0; this.sfx.paddle(this.heat); this.sparks(ball.x,PADDLE_Y,"#3ef2ff",5); this.paddleFlash=1; /* 7-hit fireball removed; Magma Ball charges automatically over 30s of survival */ break;
+            }
+          }
+        }
+        for(const b of this.bricks){
+          if(b.dead) continue; const rr=BALL_R + (b.kind==="shielder"?6:0); const cx=clamp(ball.x,b.x,b.x+b.w); const cy=clamp(ball.y,b.y,b.y+b.h); const dx=ball.x-cx, dy=ball.y-cy; if(dx*dx+dy*dy> rr*rr) continue;
+          // DRILL BIT — bores straight through reinforced blocks
+          if(this.drillCharges>0 && !b.armor && b.kind!=="boss"){ this.drillCharges--; this.damageOrKill(b,3); this.sparks(ball.x,ball.y,"#b0bcd8",8); continue; }
+          // SHOOTER BRICKS — spitter/sniper/healer take normal ball damage on contact
+          if(b.kind==="spitter"||b.kind==="sniper"||b.kind==="healer"){
+            this.bounceOff(ball,b,dx,dy); this.heat=0;
+            b.hp-=1; b.flash=0.12; this.chain++; if(this.chain>this.maxChain) this.maxChain=this.chain;
+            if(b.hp<=0) this.destroyBrick(b,false); else this.sfx.armor();
+            break;
+          }
+          if(this.fireball){
+            if(b.kind==="boss"){
+              this.damageBoss(b,5);
+              // Magma ball stuns the boss with visual effect
+              this.bossDarkT = 1.5; // reuse darkness timer as stun visual
+              this.bossGlitchFlash = 1.0; // screen flash effect
+              this.bossStunFlash = 1.5; // dedicated stun visual timer
+              this.shake = Math.max(this.shake, 18);
+              this.toast = {text:"⚡ BOSS STUNNED!", color:"#ff6a1f", t:1.2};
+              this.sfx.ignite();
+              this.consumeFire();
+              this.bounceOff(ball,b,dx,dy);
+            }
+            else if(b.armor){ this.consumeFire(); this.bounceOff(ball,b,dx,dy); this.sfx.armor(); this.sparks(ball.x,ball.y,"#9aa7ff",8); this.heat=0; }
+            else this.destroyBrick(b,true);
+            continue;
+          }
+          this.bounceOff(ball,b,dx,dy); this.heat=0; if(b.armor){ this.sfx.armor(); this.sparks(ball.x,ball.y,"#9aa7ff",6); continue; }
+          if(b.kind==="boss"){ this.damageBoss(b,1); this.chain++; if(this.chain>this.maxChain) this.maxChain=this.chain; continue; }
+          if(b.kind==="suicide"){ b.dead=true; this.chain++; if(this.chain>this.maxChain) this.maxChain=this.chain; this.bricksDestroyed++; if(this.mode==="campaign"||this.mode==="survival") this.onBP(1); this.score+=Math.round(10*this.comboMult()); this.fragments.push({x:b.x+b.w/2,y:b.y+b.h/2,vx:rand(-40,40),vy:60,rot:0,vr:rand(-4,4),dead:false}); this.burst(b.x+b.w/2,b.y+b.h/2,b.color,10,false); this.sfx.brick(this.chain); continue; }
+          b.hp-=1; b.flash=0.12; this.chain++; if(this.chain>this.maxChain) this.maxChain=this.chain; if(b.hp<=0) this.destroyBrick(b,false); else this.sfx.armor(); break;
+        }
+        // ball vs projectile (enemy) - ball destroys it, no life loss
+        for(const p of this.projectiles){ if(p.dead||p.reflected||p.player) continue; const ddx=p.x-ball.x, ddy=p.y-ball.y; const rad=BALL_R+p.r; if(ddx*ddx+ddy*ddy <= rad*rad){ p.dead=true; this.projectilesBlocked++; this.score+=5; this.sparks(p.x,p.y,"#ffd23e",8); this.sfx.block();
+               const ang=Math.atan2(ball.vy,ball.vx)+ rand(-0.25,0.25); const sp=this.ballSpeed()*1.02; ball.vx=Math.cos(ang)*sp; ball.vy=Math.sin(ang)*sp;
+               if(this.fireball) {} else ball.dead=false; } }
+        // reflected projectiles can damage bricks
+        for(const p of this.projectiles){
+          if(p.dead||!p.reflected) continue;
+          // reflected vs brick
+          for(const b of this.bricks){
+            if(b.dead||b.armor) continue; const cx=clamp(p.x,b.x,b.x+b.w); const cy=clamp(p.y,b.y,b.y+b.h); const dx=p.x-cx, dy=p.y-cy; if(dx*dx+dy*dy> (p.r+3)*(p.r+3)) continue; p.dead=true; this.projectilesBlocked++; this.score+=5; this.sparks(p.x,p.y,"#3ef2ff",6); if(b.kind==="boss") this.damageBoss(b,2); else { b.hp-=1; b.flash=0.2; if(b.hp<=0) this.destroyBrick(b,false); else this.sfx.brick(1); } break;
+          }
+        }
+        // Push ball out of any brick it might have clipped through this step
+        for(const b of this.bricks){
+          if(b.dead) continue;
+          const cx=clamp(ball.x,b.x,b.x+b.w); const cy=clamp(ball.y,b.y,b.y+b.h);
+          const dx=ball.x-cx, dy=ball.y-cy;
+          if(dx*dx+dy*dy < BALL_R*BALL_R){
+            const dist=Math.hypot(dx,dy)||1;
+            ball.x=cx+(dx/dist)*BALL_R;
+            ball.y=cy+(dy/dist)*BALL_R;
+            // Apply bounce response when pushed out — prevents tunneling
+            if(Math.abs(dx)>Math.abs(dy)){
+              ball.vx = dx > 0 ? Math.abs(ball.vx) : -Math.abs(ball.vx);
+            } else {
+              ball.vy = dy > 0 ? Math.abs(ball.vy) : -Math.abs(ball.vy);
+            }
+            break;
+          }
+        }
+      }
+      if(fellThisBall) ballsLostFell++;
+      if(!ball.dead && !ball.stuck){ ball.trail.push({x:ball.x,y:ball.y}); if(ball.trail.length>9) ball.trail.shift(); }
+    }
+    const hadBalls=this.balls.length>0; this.balls=this.balls.filter(b=>!b.dead);
+    if(hadBalls && this.balls.length===0 && ballsLostFell>0){
+      this.loseLife("ball"); this.chain=0; this.heat=0;
+      if(this.screen==="playing" && this.lives>0){ this.balls.push(this.stuckBall()); this.invuln=0.5; }
+    } else if(hadBalls && this.balls.length===0 && this.lives>0){
+      if(this.fx.poison<=0) this.respawnT=0.45; else { this.balls.push(this.stuckBall()); this.chain=0; this.heat=0; }
+    }
+    if(this.respawnT>0){ this.respawnT-=dt; if(this.respawnT<=0 && this.lives>0 && this.balls.length===0 && this.screen==="playing"){ this.balls.push(this.stuckBall()); this.invuln=0.4; } }
+
+    // powerups
+    for(const p of this.powerups){ p.y+=p.vy*dt; p.vy=Math.min(p.vy+60*dt,240); p.x+=Math.sin(this.t*3+p.sway)*12*dt; if(p.y>H+24){ p.dead=true; continue; } for(const seg of this.getSegs()){ if(p.y>PADDLE_Y-12 && p.y<PADDLE_Y+PADDLE_H+16 && Math.abs(p.x-seg.x)<seg.w/2+18){ p.dead=true; this.applyPower(p.kind); break; } } }
+    this.powerups=this.powerups.filter(p=>!p.dead);
+
+    // projectiles vs paddle - RICOCHET, not life loss
+    for(const p of this.projectiles){
+      if(p.dead) continue;
+      // Track age for automatic removal
+      p.age = (p.age ?? 0) + dt;
+      if(p.maxAge !== undefined && p.age >= p.maxAge){
+        p.dead = true;
+        continue;
+      }
+      const prevY=p.y;
+      p.x+=p.vx*dt*dilate; p.y+=p.vy*dt*dilate;
+      // player cannon shell: explodes on bricks
+      if(p.player){
+        if(p.y<-20){ p.dead=true; continue; }
+        for(const b of this.bricks){
+          if(b.dead) continue;
+          const cx=clamp(p.x,b.x,b.x+b.w), cy=clamp(p.y,b.y,b.y+b.h);
+          if((p.x-cx)**2+(p.y-cy)**2 > (p.r+2)**2) continue;
+          p.dead=true;
+          if(p.explosive){
+            this.waves.push({x:p.x,y:p.y,r:0,maxR:140,t:0.4,maxT:0.4,dead:false} as Wave);
+            (this.waves[this.waves.length-1] as unknown as {hit:Set<Brick>}).hit=new Set<Brick>();
+            this.burst(p.x,p.y,"#ffb02e",26,true); this.shake=Math.max(this.shake,10); this.sfx.explosion();
+          }
+          if(b.kind==="boss") this.damageBoss(b,4); else this.damageOrKill(b,3);
+          break;
+        }
+        if(p.dead) continue;
+        continue; // player shells never harm the player
+      }
+
+      // SHIELD BARRIER — real wall under the dotted line, blocks only enemy fire
+      const crossedShield = p.vy>0 && prevY+p.r < SHIELD_Y+8 && p.y+p.r >= SHIELD_Y-4;
+      if(this.shieldCharges>0 && !p.reflected && crossedShield){
+        // SHIELD RICOCHET: bounce the shot back up toward the nearest brick!
+        p.reflected = true;
+        const sp = Math.max(340, Math.abs(p.vy)*1.25);
+        const target = this.bricks.filter(b=>!b.dead&&!b.armor).sort((a,b)=>Math.hypot(a.x+a.w/2-p.x,a.y-p.y)-Math.hypot(b.x+b.w/2-p.x,b.y-p.y))[0];
+        if(target){
+          const dx=(target.x+target.w/2)-p.x, dy=(target.y+target.h/2)-p.y;
+          const len=Math.hypot(dx,dy)||1;
+          p.vx=(dx/len)*sp; p.vy=-Math.abs((dy/len)*sp);
+        } else { p.vy=-sp; p.vx*=0.5; }
+        p.y = SHIELD_Y - p.r - 2;
+        this.shieldCharges--; this.projectilesBlocked++; this.score+=15; this.shieldFlash=0.45;
+        this.sparks(p.x,SHIELD_Y,"#58c9ff",16); this.sfx.block();
+        if(this.shieldCharges===0) this.toast={text:"SHIELD DOWN",color:"#ff4d4d",t:1.0};
+        continue;
+      }
+
+      // enemy fire hitting the paddle COSTS A LIFE (or curses the paddle if greasy/stun)
+      if(p.vy>0 && !p.reflected){
+        let hit=false;
+        for(const seg of this.getSegs()){
+          if(p.y + p.r > PADDLE_Y && p.y < PADDLE_Y+PADDLE_H && Math.abs(p.x-seg.x)<seg.w/2 + p.r){ hit=true; break; }
+        }
+        if(hit){
+          p.dead=true;
+          if(p.grease){
+            // GREASE BOLT: curses the paddle with sliding momentum instead of killing it
+            this.fx.grease += 9;
+            this.burst(p.x,PADDLE_Y,"#ffe95c",24,true);
+            this.shake=Math.max(this.shake,8);
+            this.sfx.powerBad();
+            this.toast={text:"PADDLE GREASED — SLIDE!",color:"#ffd23e",t:1.4};
+          } else if(p.stun){
+            // STUN BOLT: freezes the paddle and slows the ball for 7 seconds
+            this.fx.stun += 7;
+            this.fx.slow += 7;
+            this.burst(p.x,PADDLE_Y,"#ffe95c",28,true);
+            this.shake=Math.max(this.shake,12);
+            this.flash=Math.max(this.flash,0.5);
+            this.sfx.powerBad();
+            this.toast={text:"PADDLE STUNNED — FROZEN!",color:"#ffe95c",t:1.6};
+          } else {
+            this.burst(p.x,PADDLE_Y,"#ff4d4d",18,false);
+            this.loseLife("projectile");
+          }
+          continue;
+        }
+      }
+      // reflected projectiles fly upward and damage enemy bricks (even while the ball is stuck)
+      if(p.reflected){
+        for(const b of this.bricks){
+          if(b.dead||b.armor) continue;
+          const cx=clamp(p.x,b.x,b.x+b.w), cy=clamp(p.y,b.y,b.y+b.h);
+          if((p.x-cx)**2+(p.y-cy)**2 > (p.r+3)**2) continue;
+          p.dead=true; this.projectilesBlocked++; this.score+=10; this.sparks(p.x,p.y,"#58c9ff",8);
+          if(b.kind==="boss") this.damageBoss(b,2); else this.damageOrKill(b,1);
+          break;
+        }
+        if(p.dead) continue;
+        if(p.y + p.r < -12){ p.dead=true; continue; }
+      }
+      if(p.y + p.r < -12){ p.dead=true; continue; }
+      if(p.y + p.r > H){ p.dead=true; this.sparks(p.x,H-4,"#ff7a1f",6); continue; }
+      if(p.x < -24 || p.x > W+24) p.dead=true;
+    }
+    this.projectiles=this.projectiles.filter(p=>!p.dead);
+
+    // suicide fragments: also ricochet not life loss? keep as ricochet
+    for(const f of this.fragments){
+      if(f.dead) continue; f.vy+=700*dt; f.x+=f.vx*dt; f.y+=f.vy*dt; f.rot+=f.vr*dt; if(f.y>H){ f.dead=true; this.sparks(f.x,H-6,"#ff9d2e",8); continue; }
+      for(const seg of this.getSegs()){
+        if(f.y>PADDLE_Y-8 && f.y<PADDLE_Y+PADDLE_H+8 && Math.abs(f.x-seg.x)<seg.w/2+8){
+          // SUICIDE BRICK DESTROYS THE PADDLE — costs a life
+          f.dead=true; this.burst(f.x,PADDLE_Y,"#ff9d2e",26,true);
+          this.shake=Math.max(this.shake,14); this.sfx.explosion();
+          this.loseLife("projectile");
+          break;
+        }
+      }
+    }
+    this.fragments=this.fragments.filter(f=>!f.dead);
+
+    for(const c of this.clouds){
+      c.t-=dt; if(c.t<=0){ c.dead=true; continue; }
+      const dps = c.acid? 3.2 : 2;
+      for(const b of this.bricks){
+        if(b.dead||b.armor) continue;
+        const dx=b.x+b.w/2-c.x, dy=b.y+b.h/2-c.y;
+        if(dx*dx+dy*dy < c.r*c.r){
+          b.hp-=dps*dt; b.flash=0.06;
+          if(b.hp<=0){
+            // ACID SPREADS to touching blocks
+            if(c.acid && c.r>40 && chance(0.5)) this.clouds.push({x:b.x+b.w/2,y:b.y+b.h/2,r:c.r*0.62,t:Math.min(3,c.t),acid:true,dead:false});
+            this.destroyBrick(b,false);
+          }
+        }
+      }
+    }
+    if(this.clouds.length>26) this.clouds.splice(0,this.clouds.length-26);
+    this.clouds=this.clouds.filter(c=>!c.dead);
+
+    // ---- beams / arcs / meteors / marks
+    for(const bm of this.beams){ bm.t-=dt; if(bm.t<=0) bm.dead=true; }
+    this.beams=this.beams.filter(b=>!b.dead);
+    for(const a of this.arcs){ a.t-=dt; if(a.t<=0) a.dead=true; }
+    this.arcs=this.arcs.filter(a=>!a.dead);
+    for(const m of this.meteors){
+      m.warn-=dt;
+      if(m.warn<=0){
+        m.dead=true;
+        this.waves.push({x:m.x,y:m.y,r:0,maxR:150,t:0.45,maxT:0.45,dead:false} as Wave);
+        (this.waves[this.waves.length-1] as unknown as {hit:Set<Brick>}).hit=new Set<Brick>();
+        this.burst(m.x,m.y,"#ff6a1f",34,true); this.shake=Math.max(this.shake,16); this.flash=Math.max(this.flash,0.35); this.sfx.explosion();
+      }
+    }
+    this.meteors=this.meteors.filter(m=>!m.dead);
+    let detonate=false;
+    for(const mk of this.marks){ mk.t-=dt; if(mk.t<=0) detonate=true; }
+    if(detonate){
+      for(const mk of this.marks){
+        const b=mk.brick;
+        if(!b.dead){ this.burst(b.x+b.w/2,b.y+b.h/2,"#ffd23e",18,true); if(b.kind==="boss") this.damageBoss(b,6); else if(!b.armor) this.destroyBrick(b,false); }
+      }
+      this.marks=[]; this.shake=Math.max(this.shake,12); this.flash=Math.max(this.flash,0.3); this.sfx.explosion();
+    }
+    this.marks=this.marks.filter(m=>!m.brick.dead);
+    for(const p of this.particles){ p.life-=dt; if(p.life<=0){ p.dead=true; continue; } p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=p.grav*dt; }
+    this.particles=this.particles.filter(p=>!p.dead);
+    // Resolve all player damage paths together, including bombs and projectiles.
+    if(this.screen==="playing") this.advanceSiege();
+
+    if(this.respawnT>0){ this.respawnT-=dt; if(this.respawnT<=0 && this.lives>0 && this.balls.length===0 && this.screen==="playing"){ this.balls.push(this.stuckBall()); this.invuln=0.4; } }
+    // ---- MAGMA BALL: charges over 30s without losing a life, then burns for 10s
+    if(this.fireball){
+      this.fireT-=dt;
+      this.heat = Math.max(0, (this.fireT/MAGMA_DURATION)*MAX_HEAT);
+      if(this.fireT<=0){ this.fireball=false; this.heat=0; this.magmaChargeT=0; }
+      else if(Math.random()<0.65) for(const ball of this.balls) if(!ball.stuck) this.ember(ball.x,ball.y);
+    } else if(this.balls.some(b=>!b.stuck)){
+      this.magmaChargeT += dt;
+      this.heat = Math.min(MAX_HEAT, (this.magmaChargeT/MAGMA_CHARGE_TIME)*MAX_HEAT);
+      if(this.magmaChargeT >= MAGMA_CHARGE_TIME) this.ignite();
+    }
+
+    // Level clear — must be a real, earned completion:
+    //  · the level actually had destructible bricks (guards empty/all-armor maps,
+    //    where filter().every() would otherwise return true on an empty array)
+    //  · no destructible brick survives
+    //  · no boss survives
+    const isCampaignLike = this.mode==="campaign"||this.mode==="daily"||this.mode==="weekly"||this.mode==="custom";
+    if(isCampaignLike && this.screen==="playing"){
+      const destructibleLeft = this.bricks.some(b=>!b.dead && !b.armor);
+      const bossAlive = this.bricks.some(b=>b.kind==="boss" && !b.dead);
+      if(this.levelBrickTotal>0 && !destructibleLeft && !bossAlive){
+        // Shatter the indestructible shell as the victory beat so nothing is
+        // left standing on screen when the clear card appears.
+        const shell = this.bricks.filter(b=>!b.dead && b.armor);
+        shell.forEach((b,i)=>{
+          b.dead = true;
+          this.burst(b.x+b.w/2, b.y+b.h/2, "#9aa7ff", 9, false);
+          if(i%3===0) this.sparks(b.x+b.w/2, b.y+b.h/2, "#e8ecff", 5);
+        });
+        if(shell.length){ this.shake=Math.max(this.shake,10); this.sfx.explosion(); }
+        this.bricks = [];
+        this.score += 500;
+        if(this.mode!=="daily" && this.mode!=="weekly") this.lives = Math.min(5, this.lives+1);
+        // Capture the "Clear in 4:00" quest before leaving the playing state.
+        this.checkChallengeQuests();
+        // Ball speed increases as time goes by - reset ball on level transition
+        this.balls = [this.stuckBall()];
+        // Builder preview: return to menu instead of advancing to level 6
+        if(this.builderPreview){
+          this.sfx.clear();
+          this.builderPreview = false;
+          this.toMenu();
+        } else if(this.mode==="daily"||this.mode==="weekly"){
+          // Show a brief level-clear screen so the gem rewards
+          // (5 Gems Daily · 10 Gems Weekly) actually fire via onScreen(),
+          // then restart the challenge instead of advancing into campaign levels.
+          this.screen = "levelclear";
+          this.onScreen("levelclear", this.stats());
+          setTimeout(() => {
+            if(this.screen === "levelclear" && this.challenge) this.startChallenge(this.challenge);
+          }, 1500);
+        } else {
+          this.nextLevel();
+        }
+      }
+    }
+  }
+}
