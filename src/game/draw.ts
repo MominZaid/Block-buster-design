@@ -251,8 +251,8 @@ function drawBricks(ctx: CanvasRenderingContext2D, e: Engine) {
     if (b.kind === "boss") {
       const enrage = 1 - b.hp / b.maxHp;
       const bid = (b as any).bossId as string | undefined;
-      const bossNameMap: Record<string,string> = { titan:"B O S S", viper:"V I P E R", matriarch:"M A T R I", colossus:"C O L O S", eclipse:"E C L I P" };
-      const bossColor = bid==="viper"? "#c44dff" : bid==="matriarch"? "#58ff9b" : bid==="colossus"? "#ff9d2e" : bid==="eclipse"? "#3ef2ff" : "#ff3d3d";
+      const bossNameMap: Record<string,string> = { titan:"B O S S", viper:"V I P E R", eventhorizon:"E V E N T", colossus:"C O L O S", eclipse:"E C L I P" };
+      const bossColor = bid==="viper"? "#c44dff" : bid==="eventhorizon"? "#0a001f" : bid==="colossus"? "#ff9d2e" : bid==="eclipse"? "#3ef2ff" : "#ff3d3d";
       // outer glow
       ctx.shadowColor = enrage > 0.6 ? "#ff2ea6" : bossColor;
       ctx.shadowBlur = 12 + enrage * 18;
@@ -1107,7 +1107,7 @@ export function draw(e: Engine) {
     const bossNames: Record<string, string> = {
       titan: "TITAN",
       viper: "VIPER",
-      matriarch: "MATRIARCH",
+      eventhorizon: "EVENT HORIZON",
       colossus: "COLOSSUS",
       eclipse: "ECLIPSE",
       prism: "PRISM",

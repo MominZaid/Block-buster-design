@@ -54,7 +54,7 @@ export type BrickKind =
   | "suicide"
   | "healer";
 
-export type BossId = "titan" | "viper" | "matriarch" | "colossus" | "eclipse" | "prism" | "glitch";
+export type BossId = "titan" | "viper" | "eventhorizon" | "colossus" | "eclipse" | "prism" | "glitch";
 
 export type MapId = "void" | "volcano" | "nebula" | "ice" | "crystal" | "factory" | "organic" | "abyss";
 
@@ -174,6 +174,8 @@ export interface Projectile {
   dead: boolean;
   age?: number; // seconds since spawn
   maxAge?: number; // maximum lifetime
+  /** Fake ball decoy - looks like a ball but vanishes on paddle contact */
+  fake?: boolean;
 }
 
 export interface Beam { x: number; w: number; t: number; max: number; dead: boolean; }
@@ -402,7 +404,7 @@ export interface BossDef {
 export const BOSSES: Record<BossId, BossDef> = {
   titan:     { id:"titan",     name:"THE TITAN",      color:"#ff3d3d", edge:"#7a1220", baseHp:120, attacks:["titanBurst"], subtitle:"BURST CANNONADE" },
   viper:     { id:"viper",     name:"VIPER PRIME",    color:"#c44dff", edge:"#5e1a8f", baseHp:150, attacks:["viperRain"], subtitle:"METEOR RAIN" },
-  matriarch: { id:"matriarch", name:"THE MATRIARCH",  color:"#58ff9b", edge:"#1f8f4f", baseHp:170, attacks:["closingLasers"], subtitle:"CENTER LANE SQUEEZE" },
+  eventhorizon: { id:"eventhorizon", name:"EVENT HORIZON", color:"#0a001f", edge:"#1a0033", baseHp:200, attacks:["eventHorizonCatch"], subtitle:"SINGULARITY" },
   colossus:  { id:"colossus",  name:"COLOSSUS",       color:"#ff9d2e", edge:"#8f5a12", baseHp:190, attacks:["lightning"], subtitle:"CHAIN LIGHTNING" },
   eclipse:   { id:"eclipse",   name:"ECLIPSE CORE",   color:"#3ef2ff", edge:"#0a4a66", baseHp:220, attacks:["eclipse"], subtitle:"TOTAL ECLIPSE" },
   prism:     { id:"prism",     name:"PRISM SENTINEL", color:"#7ef0ff", edge:"#15607a", baseHp:150, attacks:["prismBeams"], subtitle:"MULTI-BEAM ARRAY" },

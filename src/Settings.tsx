@@ -47,6 +47,7 @@ export const POWER_HELP: Record<PowerKind, string> = {
   stickybad: "AVOID: purple Prank Ball Curse (SB). Balls stick on paddle contact, then launch in a random direction for 10 seconds.",
   heavy: "AVOID: adds strong downward acceleration to the ball for 10 seconds.",
   ballshrink: "AVOID: shrinks the ball for 10 seconds, making it harder to track and catch.",
+  ghost: "PASSIVE: lets you phase through bricks for 8 seconds without breaking them.",
 };
 
 export function Settings({ muted, onMute, onClose }: { muted: boolean; onMute: () => void; onClose: () => void }) {

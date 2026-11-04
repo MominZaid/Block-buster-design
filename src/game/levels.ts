@@ -31,7 +31,7 @@ const C = {
 const BOSS_COLORS: Record<BossId,[string,string]> = {
   titan: ["#ff3d3d","#7a1220"],
   viper: ["#c44dff","#4a1070"],
-  matriarch: ["#58ff9b","#1a6b3a"],
+  eventhorizon: ["#0a001f","#1a0033"],
   colossus: ["#ff9d2e","#7a4010"],
   eclipse: ["#3ef2ff","#0a4a66"],
   prism: ["#7ef0ff","#15607a"],
@@ -70,7 +70,7 @@ export const LEVEL_NAMES = [
   "MAGMA CORE",        // 22
   "FROSTBITE PEAKS",   // 23
   "TEMPEST SEA",       // 24
-  "MATRIARCH'S LAIR",  // 25 BOSS
+  "EVENT HORIZON",    // 25 BOSS
   "IRON FORTRESS",     // 26
   "SHADOW REALM",      // 27
   "PLASMA CONDUIT",    // 28
@@ -175,7 +175,7 @@ export function buildBossLevel(level:number, bossId?: BossId): LevelDef {
   if(id==="eclipse"){
     for(const c of [1,8]){ const b=B(colX(cols,c),206,w,20,"sniper",1,C.sniper[0],C.sniper[1]); bricks.push(b); }
   }
-  if(id==="matriarch"||id==="eclipse"){
+  if(id==="matriarch"||id==="eclipse"||id==="eventhorizon"){
     for(const c of [3,6]){ const b=B(colX(cols,c),212,w,18,"healer",3,C.healer[0],C.healer[1]); bricks.push(b); }
   }
   // filler normal bricks
@@ -187,6 +187,10 @@ export function buildBossLevel(level:number, bossId?: BossId): LevelDef {
   // shielder ring for matriarch
   if(id==="matriarch"){
     for(const c of [0,9]){ const b=B(colX(cols,c),110,w,36,"shielder",4,C.shielder[0],C.shielder[1]); bricks.push(b); }
+  }
+  // event horizon: armor ring (gravitational pull zone)
+  if(id==="eventhorizon"){
+    for(const c of [0,9]){ const b=B(colX(cols,c),110,w,36,"armor",10,C.armor[0],C.armor[1]); b.armor=true; bricks.push(b); }
   }
   // Helper bricks that respawn when the player hits them — they drop helpful powerups
   // to help players defeat the boss. These are separate from the boss and turrets.
@@ -311,7 +315,7 @@ export function buildLevel(n: number): LevelDef {
   if(n===10) return buildBossLevel(10, "glitch");  // BOSS 2 (final)
   if(n===15) return buildBossLevel(15, "titan");
   if(n===20) return buildBossLevel(20, "viper");
-  if(n===25) return buildBossLevel(25, "matriarch");
+  if(n===25) return buildBossLevel(25, "eventhorizon");
   if(n===30) return buildBossLevel(30, "colossus");
   if(n===35) return buildBossLevel(35, "eclipse");
   if(n===40) return buildBossLevel(40, "prism");

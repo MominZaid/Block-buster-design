@@ -48,6 +48,12 @@ export class Engine {
   bossId: BossId | null = null;
   bossViperRainT = 0;
   bossViperRainNext = 0;
+  // Event Horizon catch state
+  eventHorizonWarningT = 0;
+  eventHorizonWarningAngle = 0;
+  eventHorizonCatchSpeed = 0;
+  eventHorizonCatching = false;
+  eventHorizonFakeBalls: Projectile[] = [];
   /** Transient on-screen toast (boss callouts, power-ups, etc.). */
   toast: { text: string; color: string; t: number } | null = null;
   /** Transient stage banner shown at level/challenge start. */
@@ -168,6 +174,7 @@ export class Engine {
     this.bossTelegraph=null; this.bossTelegraphT=0; this.bossVulnerable=0; this.bossPhase=1;
     this.bossDarkT=0; this.bossGlitchT=0; this.bossGlitchNext=0; this.bossGlitchFlash=0; this.bossId=null;
     this.bossViperRainT=0; this.bossViperRainNext=0;
+    this.eventHorizonWarningT=0; this.eventHorizonWarningAngle=0; this.eventHorizonCatchSpeed=0; this.eventHorizonCatching=false; this.eventHorizonFakeBalls=[];
     this.levelBrickTotal=0;
     this.paddle.x=W/2; this.paddle.w=PADDLE_BASE_W;
   }
@@ -518,12 +525,12 @@ export class Engine {
     // First phase teaches the signature. Later phases add the same signature at much higher density.
     if(bossId==="titan") return ["titanBurst","summon"];
     if(bossId==="viper") return ["viperRain","summon"];
-    if(bossId==="matriarch") return ["closingLasers","summon"];
+    if(bossId==="eventhorizon") return ["eventHorizonCatch","summon"];
     if(bossId==="colossus") return ph>=2?["lightning","colossusSummon","summon","greaseBolt"]:["lightning","colossusSummon","summon"];
     if(bossId==="eclipse") return ["eclipse","summon"];
     if(bossId==="prism") return ["prismBeams","summon"];
     if(bossId==="glitch") return ["glitchTeleport","summon"];
-    return ph===1?["titanBurst","summon"]:ph===2?["titanBurst","closingLasers","lightning","summon"]:["titanBurst","closingLasers","lightning","prismBeams","glitchTeleport","summon"];
+    return ph===1?["titanBurst","closingLasers","summon"]:ph===2?["titanBurst","closingLasers","lightning","summon"]:["titanBurst","closingLasers","lightning","prismBeams","glitchTeleport","summon"];
   }
   private pickBossAttack(boss:Brick): string { return pick(this.bossPool(boss)); }
   private applyCurse(){
@@ -728,6 +735,45 @@ export class Engine {
         this.sfx.laserFire(); this.shake=Math.max(this.shake,6);
         boss.cool=3.2*cooldownScale;
         this.toast={text:"COLOSSUS: LASER SUMMON!",color:"#ffe95c",t:1.1};
+        break;
+      }
+      case "eventHorizonCatch":{
+        // Event Horizon sucks the ball into its gravity well, then fires it back
+        const cx = boss.x + boss.w/2;
+        const cy = boss.y + boss.h;
+        const speed = 500 * severity;
+        // Three angles: straight down, diagonal left, diagonal right
+        const angles = [
+          Math.PI/2,                    // straight down
+          Math.PI/2 + 0.5,              // diagonal right
+          Math.PI/2 - 0.5               // diagonal left
+        ];
+        this.eventHorizonWarningAngle = angles[phase-1] || angles[0];
+        this.eventHorizonWarningT = 0.8 / cooldownScale;
+        this.eventHorizonCatchSpeed = speed;
+        this.eventHorizonCatching = true;
+        // Spawn fake balls (decoys)
+        const fakeCount = phase === 3 ? 4 : phase === 2 ? 2 : 1;
+        for(let i=0; i<fakeCount; i++){
+          const angle = Math.random() * Math.PI * 2;
+          const fx = this.paddle.x + rand(-80, 80);
+          const fy = PADDLE_Y - rand(40, 120);
+          this.eventHorizonFakeBalls.push({
+            x: fx, y: fy,
+            vx: Math.cos(angle) * 260 * severity,
+            vy: Math.sin(angle) * 260 * severity,
+            r: BALL_R,
+            kind: "boss",
+            age: 0,
+            maxAge: 2,
+            fake: true
+          } as any);
+        }
+        this.sfx.beam();
+        this.flash = Math.max(this.flash, 0.3);
+        this.shake = Math.max(this.shake, 10);
+        boss.cool = 12 * cooldownScale;
+        this.toast={text:"EVENT HORIZON: GRAVITY PULL — DODGE THE RETURNED SHOT!",color:"#0a001f",t:1.3};
         break;
       }
       case "curse":{ this.applyCurse(); boss.cool=2.4*cooldownScale; break; }
@@ -1005,6 +1051,23 @@ export class Engine {
         if(ball.dead) break;
         if(fx.magnet>0 && ball.vy>0 && ball.y>PADDLE_Y-175 && ball.y<PADDLE_Y+10) ball.vx+=(this.paddle.x-ball.x)*3.2*h;
         if(fx.homing>0) this.homingSteer(ball,h);
+        // Event Horizon gravity well pull
+        if(this.bossId==="eventhorizon" && this.eventHorizonCatching){
+          const boss=this.bricks.find(b=>b.kind==="boss"&&!b.dead);
+          if(boss){
+            const cx = boss.x + boss.w/2;
+            const cy = boss.y + boss.h + 30;
+            const dist = Math.hypot(ball.x-cx, ball.y-cy);
+            if(dist < 220 && ball.vy > 0){
+              // Pull ball toward the boss
+              const pull = 300 * h * (1 - dist/220);
+              const dx = cx - ball.x, dy = cy - ball.y;
+              const len = Math.hypot(dx, dy) || 1;
+              ball.vx += (dx/len) * pull;
+              ball.vy += (dy/len) * pull;
+            }
+          }
+        }
         const spNow=this.ballSpeed(); const mag=Math.hypot(ball.vx,ball.vy)||1; const k=spNow/mag; ball.vx*=k; ball.vy*=k;
         const minVy=spNow*0.16; if(Math.abs(ball.vy)<minVy){ ball.vy=(ball.vy===0?-1:Math.sign(ball.vy))*minVy; const rest=Math.sqrt(Math.max(0,spNow*spNow - minVy*minVy)); ball.vx=(ball.vx===0?1:Math.sign(ball.vx))*rest; }
         if(fx.gravity>0 || fx.heavy>0) ball.vy=Math.min(ball.vy+(fx.heavy>0?460:320)*h, spNow*1.75);
