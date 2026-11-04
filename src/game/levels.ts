@@ -31,7 +31,7 @@ const C = {
 const BOSS_COLORS: Record<BossId,[string,string]> = {
   titan: ["#ff3d3d","#7a1220"],
   viper: ["#c44dff","#4a1070"],
-  invoker: ["#ff2ea6","#5e0a38"],
+  ballista: ["#d6bfff","#4b2c8c"],
   colossus: ["#ff9d2e","#7a4010"],
   eclipse: ["#3ef2ff","#0a4a66"],
   prism: ["#7ef0ff","#15607a"],
@@ -70,8 +70,10 @@ export const LEVEL_NAMES = [
   "MAGMA CORE",        // 22
   "FROSTBITE PEAKS",   // 23
   "TEMPEST SEA",       // 24
-  "INVOKER'S ALTAR",  // 25 BOSS
+  "BALLISTIC GARDEN",  // 25 BOSS
   "IRON FORTRESS",     // 26
+  "SHADOW REALM",      // 27
+  "PLASMA CONDUIT",    // 28
   "SHADOW REALM",      // 27
   "PLASMA CONDUIT",    // 28
   "GRAVITY WELL",      // 29
@@ -175,7 +177,7 @@ export function buildBossLevel(level:number, bossId?: BossId): LevelDef {
   if(id==="eclipse"){
     for(const c of [1,8]){ const b=B(colX(cols,c),206,w,20,"sniper",1,C.sniper[0],C.sniper[1]); bricks.push(b); }
   }
-  if(id==="invoker"||id==="eclipse"){
+  if(id==="ballista"||id==="eclipse"){
     for(const c of [3,6]){ const b=B(colX(cols,c),212,w,18,"healer",3,C.healer[0],C.healer[1]); bricks.push(b); }
   }
   // filler normal bricks
@@ -184,9 +186,9 @@ export function buildBossLevel(level:number, bossId?: BossId): LevelDef {
   if(id==="titan"||id==="colossus"){
     for(const c of [0,9]){ const b=B(colX(cols,c),96,w,62,"armor",9999,C.armor[0],C.armor[1]); b.armor=true; bricks.push(b); }
   }
-  // poison ring for the Invoker — volatile bricks that drop bad powerups
-  if(id==="invoker"){
-    for(const c of [0,9]){ const b=B(colX(cols,c),110,w,36,"poison",4,C.cursed[0],C.cursed[1]); b.cursed=true; bricks.push(b); }
+  // magnetic plate for Ballista — armored plate at y=110 that the ball can hit and be caught by
+  if(id==="ballista"){
+    for(const c of [0,9]){ const b=B(colX(cols,c),110,w,36,"armor",15,C.armor[0],C.armor[1]); b.armor=true; bricks.push(b); }
   }
   // Helper bricks that respawn when the player hits them — they drop helpful powerups
   // to help players defeat the boss. These are separate from the boss and turrets.
@@ -311,7 +313,7 @@ export function buildLevel(n: number): LevelDef {
   if(n===10) return buildBossLevel(10, "glitch");  // BOSS 2 (final)
   if(n===15) return buildBossLevel(15, "titan");
   if(n===20) return buildBossLevel(20, "viper");
-  if(n===25) return buildBossLevel(25, "matriarch");
+  if(n===25) return buildBossLevel(25, "ballista");
   if(n===30) return buildBossLevel(30, "colossus");
   if(n===35) return buildBossLevel(35, "eclipse");
   if(n===40) return buildBossLevel(40, "prism");

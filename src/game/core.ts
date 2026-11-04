@@ -54,7 +54,7 @@ export type BrickKind =
   | "suicide"
   | "healer";
 
-export type BossId = "titan" | "viper" | "invoker" | "colossus" | "eclipse" | "prism" | "glitch";
+export type BossId = "titan" | "viper" | "ballista" | "colossus" | "eclipse" | "prism" | "glitch";
 
 export type MapId = "void" | "volcano" | "nebula" | "ice" | "crystal" | "factory" | "organic" | "abyss";
 
@@ -100,6 +100,9 @@ export interface Ball {
   stickyT: number;
   dead: boolean;
   trail: { x: number; y: number }[];
+  /** When caught by Ballista's plate. */
+  caughtByBallista?: boolean;
+  catchAngle?: number;
 }
 
 export type PowerKind =
@@ -325,8 +328,8 @@ export const BAD_POOL: PowerKind[] = [
 export const DUEL_CURSES: PowerKind[] = [
   "grease","tiny","twopaddle","stickybad","heavy","ballshrink","invert","poison","chaos","frag","fast","shrink","gravity","invisible","blind",
 ];
-/** The Invoker's curse pool — every negative skill it can throw at the player. */
-export const INVOKER_CURSE_POOL: PowerKind[] = [
+/** The Ballista's magnetic pull — negative skills it can drop when the ball is caught. */
+export const BALLISTA_CATCH_POOL: PowerKind[] = [
   "fast","shrink","poison","chaos","gravity","invisible","blind","invert","frag",
   "grease","tiny","twopaddle","stickybad","heavy","ballshrink",
 ];
@@ -410,7 +413,7 @@ export interface BossDef {
 export const BOSSES: Record<BossId, BossDef> = {
   titan:     { id:"titan",     name:"THE TITAN",      color:"#ff3d3d", edge:"#7a1220", baseHp:120, attacks:["titanBurst"], subtitle:"BURST CANNONADE" },
   viper:     { id:"viper",     name:"VIPER PRIME",    color:"#c44dff", edge:"#5e1a8f", baseHp:150, attacks:["viperRain"], subtitle:"METEOR RAIN" },
-  invoker:     { id:"invoker",     name:"THE INVOKER",     color:"#ff2ea6", edge:"#5e0a38", baseHp:170, attacks:["invokerCurse"], subtitle:"CURSE INFLUX" },
+  ballista:    { id:"ballista",  name:"THE BALLISTA",    color:"#d6bfff", edge:"#4b2c8c", baseHp:190, attacks:["ballistaCatch"], subtitle:"MAGNETIC PLATE" },
   colossus:  { id:"colossus",  name:"COLOSSUS",       color:"#ff9d2e", edge:"#8f5a12", baseHp:190, attacks:["lightning"], subtitle:"CHAIN LIGHTNING" },
   eclipse:   { id:"eclipse",   name:"ECLIPSE CORE",   color:"#3ef2ff", edge:"#0a4a66", baseHp:220, attacks:["eclipse"], subtitle:"TOTAL ECLIPSE" },
   prism:     { id:"prism",     name:"PRISM SENTINEL", color:"#7ef0ff", edge:"#15607a", baseHp:150, attacks:["prismBeams"], subtitle:"MULTI-BEAM ARRAY" },

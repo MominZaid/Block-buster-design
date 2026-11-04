@@ -65,7 +65,7 @@ const PALETTE: {label:string, kind:BrickKind|"empty", color:string, hp:number, i
   {label:"ARMOR",       kind:"armor",    color:"#6a7488", hp:9999, icon:"▩", armor:true},
   {label:"BOSS TITAN",  kind:"boss",     color:"#ff3d3d", hp:120,  icon:"♦", bossId:"titan"},
   {label:"BOSS VIPER",  kind:"boss",     color:"#c44dff", hp:150,  icon:"♦", bossId:"viper"},
-  {label:"BOSS INVOK",  kind:"boss",     color:"#ff2ea6", hp:170,  icon:"♦", bossId:"invoker"},
+  {label:"BOSS BALLISTA", kind:"boss",     color:"#d6bfff", hp:190,  icon:"♦", bossId:"ballista"},
   {label:"BOSS COLOS",  kind:"boss",     color:"#ff9d2e", hp:190,  icon:"♦", bossId:"colossus"},
   {label:"BOSS ECLIP",  kind:"boss",     color:"#3ef2ff", hp:220,  icon:"♦", bossId:"eclipse"},
   {label:"BOSS PRISM",  kind:"boss",     color:"#7ef0ff", hp:150,  icon:"♦", bossId:"prism"},
