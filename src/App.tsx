@@ -65,7 +65,7 @@ const PALETTE: {label:string, kind:BrickKind|"empty", color:string, hp:number, i
   {label:"ARMOR",       kind:"armor",    color:"#6a7488", hp:9999, icon:"▩", armor:true},
   {label:"BOSS TITAN",  kind:"boss",     color:"#ff3d3d", hp:120,  icon:"♦", bossId:"titan"},
   {label:"BOSS VIPER",  kind:"boss",     color:"#c44dff", hp:150,  icon:"♦", bossId:"viper"},
-  {label:"BOSS BALLISTA", kind:"boss",     color:"#d6bfff", hp:190,  icon:"♦", bossId:"ballista"},
+  {label:"BOSS MATRI",  kind:"boss",     color:"#58ff9b", hp:170,  icon:"♦", bossId:"matriarch"},
   {label:"BOSS COLOS",  kind:"boss",     color:"#ff9d2e", hp:190,  icon:"♦", bossId:"colossus"},
   {label:"BOSS ECLIP",  kind:"boss",     color:"#3ef2ff", hp:220,  icon:"♦", bossId:"eclipse"},
   {label:"BOSS PRISM",  kind:"boss",     color:"#7ef0ff", hp:150,  icon:"♦", bossId:"prism"},
@@ -73,17 +73,15 @@ const PALETTE: {label:string, kind:BrickKind|"empty", color:string, hp:number, i
 ];
 
 function Builder({onClose, engineRef}:{onClose:()=>void, engineRef: React.MutableRefObject<Engine|null>}){
-  const [persistedCells,setPersistedCells]=useState<BuilderCell[]>(()=> Array(BUILDER_COLS*BUILDER_ROWS).fill(null).map(()=>({kind:"empty", hp:1} as BuilderCell)));
-  const [cells,setCells]=useState<BuilderCell[]>(persistedCells);
-  const handleTest=()=>{
-    setPersistedCells(cells); // Save before preview
-    onClose();
-    setTimeout(()=> engineRef.current?.startBuilderPreview(cells,BUILDER_COLS,BUILDER_ROWS), 50);
-  };
+  const [cells,setCells]=useState<BuilderCell[]>(()=> Array(BUILDER_COLS*BUILDER_ROWS).fill(null).map(()=>({kind:"empty", hp:1} as BuilderCell)));
   const [sel,setSel]=useState(1);
   const painting=useRef(false);
   const w=BUILDER_COLS, h=BUILDER_ROWS;
   const handleClear=()=> setCells(Array(w*h).fill(null).map(()=>({kind:"empty", hp:1})));
+  const handleTest=()=>{
+    onClose();
+    setTimeout(()=> engineRef.current?.startBuilderPreview(cells,w,h), 50);
+  };
   /** Additive paint keeps every click exactly on the cell the player picked. */
   const paintCell=(idx:number)=>{
     const p=PALETTE[sel];
@@ -937,7 +935,7 @@ export default function App(){
   },[]);
 
   useEffect(()=>{
-    const canvas=canvasRef.current; if(!canvas) return; const eng=new Engine(canvas, handleScreen, handleBP, handleGems, ()=>setBuilderOpen(true)); engineRef.current=eng;
+    const canvas=canvasRef.current; if(!canvas) return; const eng=new Engine(canvas, handleScreen, handleBP, handleGems); engineRef.current=eng;
     initAds().catch(console.error);
     // Show banner on menu (will show when menu is active)
     setBannerVisible(true);

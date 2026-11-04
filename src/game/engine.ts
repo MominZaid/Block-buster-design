@@ -1,6 +1,6 @@
 import {
   W, H, PADDLE_Y, SHIELD_Y, HELPER_Y, PADDLE_H, PADDLE_BASE_W, PADDLE_SPEED, BALL_R, MAX_HEAT, MAGMA_CHARGE_TIME, MAGMA_DURATION, MAX_BALLS, MAX_PARTICLES, BOSS_MOCK_DURATION, BOSS_LASER_DURATION,
-  clamp, rand, pick, chance, emptyFx, BAD_POOL, POWERS, SKILL_DEFS, BALLISTA_CATCH_POOL,
+  clamp, rand, pick, chance, emptyFx, BAD_POOL, POWERS, SKILL_DEFS,
 } from "./core";
 import type { Mode, Screen, Brick, Ball, PowerUp, Projectile, Fragment, Particle, Cloud, Wave, Laser, Beam, Arc, Meteor, Mark, Star, PowerKind, FxState, Stats, BrickKind, ChallengeSpec, BossId, MapId } from "./core";
 import { rollGoodPower } from "./core";
@@ -48,8 +48,6 @@ export class Engine {
   bossId: BossId | null = null;
   bossViperRainT = 0;
   bossViperRainNext = 0;
-  // Ballista catch state
-  ballistaWarningT = 0; ballistaWarningAngle = 0; ballistaCatchSpeed = 0;
   /** Transient on-screen toast (boss callouts, power-ups, etc.). */
   toast: { text: string; color: string; t: number } | null = null;
   /** Transient stage banner shown at level/challenge start. */
@@ -170,7 +168,6 @@ export class Engine {
     this.bossTelegraph=null; this.bossTelegraphT=0; this.bossVulnerable=0; this.bossPhase=1;
     this.bossDarkT=0; this.bossGlitchT=0; this.bossGlitchNext=0; this.bossGlitchFlash=0; this.bossId=null;
     this.bossViperRainT=0; this.bossViperRainNext=0;
-    this.ballistaWarningT=0; this.ballistaWarningAngle=0; this.ballistaCatchSpeed=0;
     this.levelBrickTotal=0;
     this.paddle.x=W/2; this.paddle.w=PADDLE_BASE_W;
   }
@@ -521,7 +518,7 @@ export class Engine {
     // First phase teaches the signature. Later phases add the same signature at much higher density.
     if(bossId==="titan") return ["titanBurst","summon"];
     if(bossId==="viper") return ["viperRain","summon"];
-    if(bossId==="ballista") return ["ballistaCatch","summon"];
+    if(bossId==="matriarch") return ["closingLasers","summon"];
     if(bossId==="colossus") return ph>=2?["lightning","colossusSummon","summon","greaseBolt"]:["lightning","colossusSummon","summon"];
     if(bossId==="eclipse") return ["eclipse","summon"];
     if(bossId==="prism") return ["prismBeams","summon"];
@@ -539,14 +536,6 @@ export class Engine {
     const c=pick(curses);
     (this.fx[c.k] as number)+=c.t;
     this.toast={text:c.n,color:"#b96bff",t:1.4};
-    this.sfx.powerBad();
-  }
-  /** Apply a single negative skill to the player's paddle (used by the Ballista's catch volley). */
-  private applyCurseTo(k:PowerKind){
-    const meta=POWERS[k];
-    const dur = meta.duration ?? 7;
-    (this.fx[k] as number) += dur;
-    this.toast={text:`CURSE: ${meta.name}`,color:"#ff2ea6",t:1.1};
     this.sfx.powerBad();
   }
 
@@ -741,20 +730,7 @@ export class Engine {
         this.toast={text:"COLOSSUS: LASER SUMMON!",color:"#ffe95c",t:1.1};
         break;
       }
-      case "ballistaCatch":{
-      // Ballista catches the ball with its magnetic plate, then fires it back.
-      // Warning: bright line shows the launch trajectory; player must reposition.
-      const angles = [Math.PI/2, Math.PI/2 + 0.6, Math.PI/2 - 0.6]; // straight down, diagonal left, diagonal right
-      const angle = angles[phase===2 ? 2 : phase===3 ? 0 : 1]; // cycling through angles by phase
-      this.ballistaWarningAngle = angle;
-      this.ballistaWarningT = 1.2/cooldownScale;
-      this.ballistaCatchSpeed = 480 * severity;
-      this.sfx.laserWarn();
-      boss.cool = 8 * cooldownScale;
-      this.toast={text:"BALLISTA: MAGNETIC PLATE — DODGE!",color:"#d6bfff",t:1.1};
-      break;
-    }
-    case "curse":{ this.applyCurse(); boss.cool=2.4*cooldownScale; break; }
+      case "curse":{ this.applyCurse(); boss.cool=2.4*cooldownScale; break; }
       case "healWave":{
         const heals=phase;
         for(const o of this.bricks) if(!o.dead&&!o.armor&&o.kind!=="boss"&&o.hp<o.maxHp) o.hp=Math.min(o.maxHp,o.hp+heals);
@@ -802,29 +778,6 @@ export class Engine {
         this.bossViperRainNext+=interval;
       }
       if(this.bossViperRainT<=0){ this.toast={text:"VIPER RAIN CLEARED",color:"#c44dff",t:0.9}; }
-    }
-    // Ballista catch sequence
-    if(this.ballistaWarningT>0){
-      this.ballistaWarningT -= dt;
-      const boss=this.bricks.find(brick=>brick.kind==="boss"&&!brick.dead);
-      if(boss){
-        const x1 = boss.x + boss.w/2;
-        const y1 = boss.y + boss.h;
-        // Warning line to the paddle
-        this.arcs.push({x1, y1, x2: this.paddle.x, y2: PADDLE_Y, t: 0.35, dead: false});
-        // When warning ends, launch the ball back
-        if(this.ballistaWarningT <= 0){
-          const ball = this.stuckBall();
-          (ball as any).stuck = false;
-          (ball as any).caughtByBallista = true;
-          ball.vx = Math.cos(this.ballistaWarningAngle) * this.ballistaCatchSpeed;
-          ball.vy = Math.sin(this.ballistaWarningAngle) * this.ballistaCatchSpeed;
-          this.balls.push(ball);
-          this.sparks(x1, y1, "#d6bfff", 12);
-          this.sfx.beam();
-          this.flash = Math.max(this.flash, 0.25);
-        }
-      }
     }
     const fx=this.fx; for(const k of FX_KEYS) fx[k]=Math.max(0,fx[k]-dt);
     if(fx.chaos>0 && fx.chaosTick<=0){ const r=Math.floor(Math.random()*5); if(r===0) fx.shrink=3; else if(r===1) fx.fast=3; else if(r===2) fx.poison=3; else if(r===3) fx.gravity=3; else fx.invert=3; fx.chaosTick=3; this.toast={text:"CHAOS SURGE",color:"#ff2ea6",t:0.9}; }
@@ -1120,13 +1073,6 @@ export class Engine {
             continue;
           }
           this.bounceOff(ball,b,dx,dy); this.heat=0; if(b.armor){ this.sfx.armor(); this.sparks(ball.x,ball.y,"#9aa7ff",6); continue; }
-          // Ballista's magnetic plate catches the ball (armor brick at y=110)
-          if(this.bossId==="ballista" && Math.abs(ball.y - (b.y + b.h/2)) < 8 && ball.vy < 0){
-            // Ball is coming up and hits the plate region
-            ball.dead=true; ball.caughtByBallista=true; ball.catchAngle = Math.atan2(ball.vy, ball.vx);
-            this.chain++; if(this.chain>this.maxChain) this.maxChain=this.chain;
-            continue;
-          }
           if(b.kind==="boss"){ this.damageBoss(b,1); this.chain++; if(this.chain>this.maxChain) this.maxChain=this.chain; continue; }
           if(b.kind==="suicide"){ b.dead=true; this.chain++; if(this.chain>this.maxChain) this.maxChain=this.chain; this.bricksDestroyed++; if(this.mode==="campaign"||this.mode==="survival") this.onBP(1); this.score+=Math.round(10*this.comboMult()); this.fragments.push({x:b.x+b.w/2,y:b.y+b.h/2,vx:rand(-40,40),vy:60,rot:0,vr:rand(-4,4),dead:false}); this.burst(b.x+b.w/2,b.y+b.h/2,b.color,10,false); this.sfx.brick(this.chain); continue; }
           b.hp-=1; b.flash=0.12; this.chain++; if(this.chain>this.maxChain) this.maxChain=this.chain; if(b.hp<=0) this.destroyBrick(b,false); else this.sfx.armor(); break;
