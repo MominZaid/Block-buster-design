@@ -1,6 +1,6 @@
 import {
   W, H, PADDLE_Y, SHIELD_Y, HELPER_Y, PADDLE_H, PADDLE_BASE_W, PADDLE_SPEED, BALL_R, MAX_HEAT, MAGMA_CHARGE_TIME, MAGMA_DURATION, MAX_BALLS, MAX_PARTICLES, BOSS_MOCK_DURATION, BOSS_LASER_DURATION,
-  clamp, rand, pick, chance, emptyFx, BAD_POOL, POWERS, SKILL_DEFS,
+  clamp, rand, pick, chance, emptyFx, BAD_POOL, POWERS, SKILL_DEFS, INVOKER_CURSE_POOL,
 } from "./core";
 import type { Mode, Screen, Brick, Ball, PowerUp, Projectile, Fragment, Particle, Cloud, Wave, Laser, Beam, Arc, Meteor, Mark, Star, PowerKind, FxState, Stats, BrickKind, ChallengeSpec, BossId, MapId } from "./core";
 import { rollGoodPower } from "./core";
@@ -518,7 +518,7 @@ export class Engine {
     // First phase teaches the signature. Later phases add the same signature at much higher density.
     if(bossId==="titan") return ["titanBurst","summon"];
     if(bossId==="viper") return ["viperRain","summon"];
-    if(bossId==="matriarch") return ["closingLasers","summon"];
+    if(bossId==="invoker") return ["invokerCurse","summon"];
     if(bossId==="colossus") return ph>=2?["lightning","colossusSummon","summon","greaseBolt"]:["lightning","colossusSummon","summon"];
     if(bossId==="eclipse") return ["eclipse","summon"];
     if(bossId==="prism") return ["prismBeams","summon"];
@@ -536,6 +536,14 @@ export class Engine {
     const c=pick(curses);
     (this.fx[c.k] as number)+=c.t;
     this.toast={text:c.n,color:"#b96bff",t:1.4};
+    this.sfx.powerBad();
+  }
+  /** Apply a single negative skill to the player's paddle (used by the Invoker's curse volley). */
+  private applyCurseTo(k:PowerKind){
+    const meta=POWERS[k];
+    const dur = meta.duration ?? 7;
+    (this.fx[k] as number) += dur;
+    this.toast={text:`CURSE: ${meta.name}`,color:"#ff2ea6",t:1.1};
     this.sfx.powerBad();
   }
 
@@ -730,7 +738,20 @@ export class Engine {
         this.toast={text:"COLOSSUS: LASER SUMMON!",color:"#ffe95c",t:1.1};
         break;
       }
-      case "curse":{ this.applyCurse(); boss.cool=2.4*cooldownScale; break; }
+      case "invokerCurse":{
+      // The Invoker drops a volley of negative skills at the player.
+      // 5 curses every 10s — a constant curse influx that stacks against the paddle.
+      const count=5;
+      for(let i=0;i<count;i++){
+        const k=pick(INVOKER_CURSE_POOL);
+        this.applyCurseTo(k);
+      }
+      this.sfx.powerBad(); this.flash=Math.max(this.flash,0.18); this.shake=Math.max(this.shake,6);
+      boss.cool=10*cooldownScale;
+      this.toast={text:`INVOKER: ${count} CURSES INBOUND!`,color:"#ff2ea6",t:1.2};
+      break;
+    }
+    case "curse":{ this.applyCurse(); boss.cool=2.4*cooldownScale; break; }
       case "healWave":{
         const heals=phase;
         for(const o of this.bricks) if(!o.dead&&!o.armor&&o.kind!=="boss"&&o.hp<o.maxHp) o.hp=Math.min(o.maxHp,o.hp+heals);

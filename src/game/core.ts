@@ -54,7 +54,7 @@ export type BrickKind =
   | "suicide"
   | "healer";
 
-export type BossId = "titan" | "viper" | "matriarch" | "colossus" | "eclipse" | "prism" | "glitch";
+export type BossId = "titan" | "viper" | "invoker" | "colossus" | "eclipse" | "prism" | "glitch";
 
 export type MapId = "void" | "volcano" | "nebula" | "ice" | "crystal" | "factory" | "organic" | "abyss";
 
@@ -293,6 +293,7 @@ export const POWERS: Record<PowerKind, PowerMeta> = {
   stickybad: { name: "PRANK BALL CURSE", tag: "SB", color: "#c44dff", good: false, duration: 7 },
   heavy: { name: "HEAVY BALL", tag: "HV", color: "#8a93a8", good: false, duration: 7 },
   ballshrink: { name: "SHRINKING BALL", tag: "SB2", color: "#7ef0ff", good: false, duration: 7 },
+  ghost: { name: "GHOST MODE", tag: "GH", color: "#8da3ff", good: true, duration: 7 },
 };
 
 export const RARITY: Partial<Record<PowerKind, Rarity>> = {
@@ -324,6 +325,11 @@ export const BAD_POOL: PowerKind[] = [
 export const DUEL_CURSES: PowerKind[] = [
   "grease","tiny","twopaddle","stickybad","heavy","ballshrink","invert","poison","chaos","frag","fast","shrink","gravity","invisible","blind",
 ];
+/** The Invoker's curse pool — every negative skill it can throw at the player. */
+export const INVOKER_CURSE_POOL: PowerKind[] = [
+  "fast","shrink","poison","chaos","gravity","invisible","blind","invert","frag",
+  "grease","tiny","twopaddle","stickybad","heavy","ballshrink",
+];
 
 export interface FxState {
   wide: number; slow: number; magnet: number; freeze: number; fast: number; shrink: number; poison: number; chaos: number; chaosTick: number; gravity: number; invisible: number; dilate: number; homing: number; blind: number; invert: number; frag: number;
@@ -345,10 +351,12 @@ export interface FxState {
   heavy: number;
   /** ballshrink: the ball itself shrinks and is harder to track. */
   ballshrink: number;
+  /** ghost: phase through bricks for a limited window. */
+  ghost: number;
 }
 export const emptyFx = (): FxState => ({
   wide:0,slow:0,magnet:0,freeze:0,fast:0,shrink:0,poison:0,chaos:0,chaosTick:0,gravity:0,invisible:0,dilate:0,homing:0,blind:0,invert:0,frag:0,
-  helper:0,grease:0,stun:0,teleport:0,tiny:0,twopaddle:0,stickybad:0,heavy:0,ballshrink:0,
+  helper:0,grease:0,stun:0,teleport:0,tiny:0,twopaddle:0,stickybad:0,heavy:0,ballshrink:0,ghost:0,
 });
 
 export interface Stats {
@@ -402,7 +410,7 @@ export interface BossDef {
 export const BOSSES: Record<BossId, BossDef> = {
   titan:     { id:"titan",     name:"THE TITAN",      color:"#ff3d3d", edge:"#7a1220", baseHp:120, attacks:["titanBurst"], subtitle:"BURST CANNONADE" },
   viper:     { id:"viper",     name:"VIPER PRIME",    color:"#c44dff", edge:"#5e1a8f", baseHp:150, attacks:["viperRain"], subtitle:"METEOR RAIN" },
-  matriarch: { id:"matriarch", name:"THE MATRIARCH",  color:"#58ff9b", edge:"#1f8f4f", baseHp:170, attacks:["closingLasers"], subtitle:"CENTER LANE SQUEEZE" },
+  invoker:     { id:"invoker",     name:"THE INVOKER",     color:"#ff2ea6", edge:"#5e0a38", baseHp:170, attacks:["invokerCurse"], subtitle:"CURSE INFLUX" },
   colossus:  { id:"colossus",  name:"COLOSSUS",       color:"#ff9d2e", edge:"#8f5a12", baseHp:190, attacks:["lightning"], subtitle:"CHAIN LIGHTNING" },
   eclipse:   { id:"eclipse",   name:"ECLIPSE CORE",   color:"#3ef2ff", edge:"#0a4a66", baseHp:220, attacks:["eclipse"], subtitle:"TOTAL ECLIPSE" },
   prism:     { id:"prism",     name:"PRISM SENTINEL", color:"#7ef0ff", edge:"#15607a", baseHp:150, attacks:["prismBeams"], subtitle:"MULTI-BEAM ARRAY" },
