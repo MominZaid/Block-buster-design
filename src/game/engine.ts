@@ -73,8 +73,11 @@ export class Engine {
   levelBrickTotal = 0;
   /** Builder preview mode: return to menu on clear instead of advancing levels. */
   builderPreview = false;
+  /** Builder cells persisted so the player can return to the builder after preview. */
+  builderCells: import("./core").BuilderCell[] = [];
+  builderW = 10; builderH = 7;
 
-  private keys={left:false,right:false}; private mouseX:number|null=null; private lastInput:"keys"|"mouse"="keys";
+  private keys={left:false,right:false}; private mouseX:number|null=null; private lastInput:"keys"|"mouse"="keys"; private onBuilder:()=>void=()=>{};
   private raf=0; private last=0; private destroyed=false;
   private hKeyDown=(e:KeyboardEvent)=>this.onKeyDown(e); private hKeyUp=(e:KeyboardEvent)=>this.onKeyUp(e);
   private hMouseMove=(e:MouseEvent)=>this.onPointer(e.clientX);
@@ -83,8 +86,8 @@ export class Engine {
   private hTouchMove=(e:TouchEvent)=>{ e.preventDefault(); if(e.touches.length>0) this.onPointer(e.touches[0].clientX); };
   private hTouchStart=(e:TouchEvent)=>{ if(e.touches.length>0) this.onPointer(e.touches[0].clientX); this.tryLaunch(); };
 
-  constructor(canvas:HTMLCanvasElement, onScreen:(s:Screen,stats?:Stats)=>void, onBP:(amount:number)=>void=()=>{}, onGems:(amount:number)=>void=()=>{}){
-    this.canvas=canvas; this.onScreen=onScreen; this.onBP=onBP; this.onGems=onGems;
+  constructor(canvas:HTMLCanvasElement, onScreen:(s:Screen,stats?:Stats)=>void, onBP:(amount:number)=>void=()=>{}, onGems:(amount:number)=>void=()=>{}, onBuilder:()=>void=()=>{}){
+    this.canvas=canvas; this.onScreen=onScreen; this.onBP=onBP; this.onGems=onGems; this.onBuilder=onBuilder;
     const ctx=canvas.getContext("2d"); if(!ctx) throw new Error("no 2d"); this.ctx=ctx; this.resize();
     for(let i=0;i<90;i++) this.stars.push({x:Math.random()*W,y:Math.random()*H,s:rand(0.6,2.2),ph:rand(0,7)});
     try{ const fonts=(document as Document & {fonts?:FontFaceSet}).fonts; void fonts?.load('10px "Press Start 2P"'); void fonts?.load('12px "Chakra Petch"'); }catch{}
@@ -132,6 +135,7 @@ export class Engine {
   startBuilderPreview(cells: import("./core").BuilderCell[], w:number,h:number){
     this.sfx.ensure(); this.mode="custom"; this.lives=3; this.score=0; this.runT=0; this.bricksDestroyed=0; this.projectilesBlocked=0; this.resetField();
     this.builderPreview = true;
+    this.builderCells = cells; this.builderW = w; this.builderH = h;
     try{ this.setBricks(buildFromBuilderCells(cells,w,h).bricks); } catch{ this.setBricks([]); }
     this.balls=[this.stuckBall()]; this.banner={title:"BUILDER PREVIEW",sub:`${w}x${h} · TEST YOUR MAP`,t:1.8}; this.screen="playing"; this.paused=false; this.onScreen("playing");
   }
@@ -143,6 +147,7 @@ export class Engine {
     this.loadLevel(); this.screen="playing"; this.paused=false; this.onScreen("playing");
   }
   retry(){
+    if(this.builderPreview){ this.onBuilder(); return; }
     if(this.mode==="campaign") this.startCampaign();
     else if(this.mode==="survival") this.startSurvival();
     else if(this.mode==="daily"||this.mode==="weekly"){ if(this.challenge) this.startChallenge(this.challenge); else this.startCampaign(); }
@@ -180,8 +185,10 @@ export class Engine {
     // boss level hint
     if(this.level%5===0) this.toast={text:def.name, color:"#ff3d3d", t:1.4};
   }
-  private win(){ this.screen="victory"; this.sfx.clear(); this.onScreen("victory", this.stats()); }
-  private gameOver(){ if(this.screen==="gameover") return; this.screen="gameover"; this.sfx.over(); this.onScreen("gameover", this.stats()); }
+  private win(){ if(this.builderPreview){ this.builderPreview=false; this.onBuilder(); return; } this.screen="victory"; this.sfx.clear(); this.onScreen("victory", this.stats()); }
+  private gameOver(){ if(this.screen==="gameover") return;
+    if(this.builderPreview){ this.builderPreview=false; this.onBuilder(); return; }
+    this.screen="gameover"; this.sfx.over(); this.onScreen("gameover", this.stats()); }
   stats(): Stats { return { score:Math.floor(this.score), mode:this.mode, level:this.level, phase:this.phase, time:this.mode==="survival"||this.mode==="daily"||this.mode==="weekly"? (this.challengeTimeLeft!=null? (this.challenge?.timeLimit ?? 0) - (this.challengeTimeLeft ?? 0) : this.timeSurvived || this.runT) : this.runT, bricks:this.bricksDestroyed, maxCombo: Math.min(1+this.maxChain*0.1,5), challengeId: this.challengeId, questsDone: [...this.questsDone] }; }
 
   /** Evaluate Daily/Weekly quest goals, awarding BP and a toast as each lands. */
@@ -262,7 +269,7 @@ export class Engine {
       if(!solo) this.soloDropMisses=0;
       // Helpful pickups are less frequent; solo players still get more multiball chances.
       // After twelve eligible solo breaks, guarantee an opportunity (not a catch).
-      const multiChance=solo?0.20:0.08;
+      const multiChance=solo?0.35:0.15;
       const roll=Math.random();
       if(solo && ++this.soloDropMisses>=12) kind="split";
       else if(roll<multiChance) kind=roll<multiChance*0.65?"split":"multi";
@@ -509,16 +516,14 @@ export class Engine {
     const bossId=(boss as unknown as {bossId?:BossId}).bossId ?? this.bossId;
     const ph=this.bossPhase;
     // First phase teaches the signature. Later phases add the same signature at much higher density.
-    if(bossId==="titan") return ["titanBurst"];
-    if(bossId==="viper") return ["viperRain"];
-    if(bossId==="matriarch") return ["closingLasers"];
-    if(bossId==="colossus") return ["lightning","summon"];
-    if(bossId==="eclipse") return ["eclipse"];
-    if(bossId==="prism") return ["prismBeams"];
-    if(bossId==="glitch") return ["glitchTeleport"];
-    // Colossus (lightning boss) gets a greasy bolt attack that curses the paddle
-    if(bossId==="colossus" && ph>=2) return ["lightning","greaseBolt"];
-    return ph===1?["titanBurst"]:ph===2?["titanBurst","closingLasers","lightning"]:["titanBurst","closingLasers","lightning","prismBeams","glitchTeleport"];
+    if(bossId==="titan") return ["titanBurst","summon"];
+    if(bossId==="viper") return ["viperRain","summon"];
+    if(bossId==="matriarch") return ["closingLasers","summon"];
+    if(bossId==="colossus") return ph>=2?["lightning","colossusSummon","summon","greaseBolt"]:["lightning","colossusSummon","summon"];
+    if(bossId==="eclipse") return ["eclipse","summon"];
+    if(bossId==="prism") return ["prismBeams","summon"];
+    if(bossId==="glitch") return ["glitchTeleport","summon"];
+    return ph===1?["titanBurst","summon"]:ph===2?["titanBurst","closingLasers","lightning","summon"]:["titanBurst","closingLasers","lightning","prismBeams","glitchTeleport","summon"];
   }
   private pickBossAttack(boss:Brick): string { return pick(this.bossPool(boss)); }
   private applyCurse(){
