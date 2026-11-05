@@ -65,7 +65,7 @@ const PALETTE: {label:string, kind:BrickKind|"empty", color:string, hp:number, i
   {label:"ARMOR",       kind:"armor",    color:"#6a7488", hp:9999, icon:"▩", armor:true},
   {label:"BOSS TITAN",  kind:"boss",     color:"#ff3d3d", hp:120,  icon:"♦", bossId:"titan"},
   {label:"BOSS VIPER",  kind:"boss",     color:"#c44dff", hp:150,  icon:"♦", bossId:"viper"},
-  {label:"BOSS EVENT HORIZON", kind:"boss", color:"#0a001f", hp:200, icon:"♦", bossId:"eventhorizon"},
+  {label:"BOSS MATRI",  kind:"boss",     color:"#58ff9b", hp:170,  icon:"♦", bossId:"matriarch"},
   {label:"BOSS COLOS",  kind:"boss",     color:"#ff9d2e", hp:190,  icon:"♦", bossId:"colossus"},
   {label:"BOSS ECLIP",  kind:"boss",     color:"#3ef2ff", hp:220,  icon:"♦", bossId:"eclipse"},
   {label:"BOSS PRISM",  kind:"boss",     color:"#7ef0ff", hp:150,  icon:"♦", bossId:"prism"},
@@ -868,7 +868,68 @@ function GameOver({stats,isHigh,onRetry,onMenu}:{stats:Stats,isHigh:boolean,onRe
   return <Backdrop><div className="panel-arcade anim-pop p-8 w-[460px] flex flex-col items-center gap-4"><h2 className="font-pixel text-[24px] text-blood text-glow-blood">GAME OVER</h2>{isHigh&&<div className="font-pixel text-[9px] text-flame anim-blink -mt-1">NEW HIGH SCORE</div>}{challenge? <p className="font-pixel text-[7px] text-dim text-center">{stats.challengeId} · {fmtTime(stats.time)}</p> : survival? <p className="font-pixel text-[8px] text-dim">SURVIVED {fmtTime(stats.time)} · PHASE {stats.phase}</p> : <p className="font-pixel text-[8px] text-dim">FELL AT LEVEL {stats.level}</p>}<div className="grid grid-cols-2 gap-2.5 w-full"><Stat label="FINAL SCORE" value={stats.score.toLocaleString()} accent="text-flame"/><Stat label="BEST COMBO" value={`x${stats.maxCombo.toFixed(1)}`}/><Stat label="BRICKS" value={String(stats.bricks)}/><Stat label="TIME" value={fmtTime(stats.time)}/></div>{challenge && (<div className="panel-arcade p-3 w-full"><div className="font-pixel text-[7px] text-flame">DAILY / WEEKLY QUESTS</div><div className="font-pixel text-[7px] text-ink mt-1">{stats.questsDone?.length ?? 0} COMPLETED · +BP CREDITED</div><div className="font-ui text-[11px] text-dim mt-1">{(stats.questsDone ?? []).join(" · ") || "No quests completed this run"}</div></div>)}<div className="flex gap-3 w-full mt-1"><ABtn color="fire" onClick={onRetry} className="flex-1 justify-center"><IconRetry/> {challenge?"RETRY CHALLENGE": survival?"RE-ENTER SIEGE":"TRY AGAIN"}</ABtn><ABtn color="ghost" onClick={onMenu} className="flex-1 justify-center"><IconHome/> MENU</ABtn></div></div></Backdrop>;
 }
 function Victory({stats,onRetry,onMenu}:{stats:Stats,onRetry:()=>void,onMenu:()=>void}){
-  return <Backdrop><div className="panel-arcade anim-pop p-8 w-[460px] flex flex-col items-center gap-4"><h2 className="font-pixel text-[20px] text-flame text-glow-fire text-center leading-relaxed">GLITCH KING ERASED</h2><p className="font-pixel text-[8px] text-dim text-center leading-relaxed">100 LEVELS CLEARED · ALL 20 BOSSES DOWN — YOU ARE THE BLOCK BUSTER</p><div className="grid grid-cols-2 gap-2.5 w-full"><Stat label="FINAL SCORE" value={stats.score.toLocaleString()} accent="text-flame"/><Stat label="BEST COMBO" value={`x${stats.maxCombo.toFixed(1)}`}/><Stat label="BRICKS" value={String(stats.bricks)}/><Stat label="TIME" value={fmtTime(stats.time)}/></div><div className="flex gap-3 w-full mt-1"><ABtn color="fire" onClick={onRetry} className="flex-1 justify-center"><IconRetry/> PLAY AGAIN</ABtn><ABtn color="ghost" onClick={onMenu} className="flex-1 justify-center"><IconHome/> MENU</ABtn></div></div></Backdrop>;
+  const challenge = stats.mode==="daily"||stats.mode==="weekly";
+  const gems = challenge ? (stats.mode==="daily" ? 5 : 10) : 0;
+  const allDone = stats.questsDone?.length === 5;
+  return (
+    <Backdrop>
+      <div className="panel-arcade anim-pop p-8 w-[460px] flex flex-col items-center gap-4">
+        {challenge ? (
+          allDone ? (
+            <>
+              <h2 className="font-pixel text-[22px] text-mag text-glow-mag text-center leading-relaxed">ALL QUESTS COMPLETE!</h2>
+              <p className="font-pixel text-[9px] text-dim text-center leading-relaxed">
+                {stats.mode.toUpperCase()} CHALLENGE CLEARED — {stats.challengeId}
+              </p>
+            </>
+          ) : (
+            <h2 className="font-pixel text-[22px] text-flame text-glow-fire text-center leading-relaxed">
+              CHALLENGE SUCCESS!
+            </h2>
+          )
+        ) : (
+          <h2 className="font-pixel text-[20px] text-flame text-glow-fire text-center leading-relaxed">
+            GLITCH KING ERASED
+          </h2>
+        )}
+        <p className="font-pixel text-[8px] text-dim text-center leading-relaxed">
+          {challenge ? "DAILY/WEEKLY COMPLETED" : "100 LEVELS CLEARED · ALL 20 BOSSES DOWN"}
+        </p>
+        <div className="grid grid-cols-2 gap-2.5 w-full">
+          <Stat label="SCORE" value={stats.score.toLocaleString()} accent="text-flame"/>
+          <Stat label="BEST COMBO" value={`x${stats.maxCombo.toFixed(1)}`}/>
+          <Stat label="BRICKS" value={String(stats.bricks)}/>
+          <Stat label="TIME" value={fmtTime(stats.time)}/>
+        </div>
+        {challenge && (
+          <div className="panel-arcade p-3 w-full">
+            <div className="font-pixel text-[7px] text-mag">QUESTS: {stats.questsDone?.length ?? 0}/5</div>
+            {stats.questsDone && stats.questsDone.length === 5 && (
+              <>
+                <div className="font-pixel text-[10px] text-mag mt-1">ALL QUESTS DONE!</div>
+                <div className="font-pixel text-[6px] text-dim mt-1">+{gems} GEMS EARNED</div>
+              </>
+            )}
+          </div>
+        )}
+        <div className="flex gap-3 w-full mt-1">
+          <ABtn color="fire" onClick={onRetry} className="flex-1 justify-center">
+            <IconRetry/> {challenge?"NEW CHALLENGE":"PLAY AGAIN"}
+          </ABtn>
+          <ABtn color="ghost" onClick={onMenu} className="flex-1 justify-center">
+            <IconHome/> MENU
+          </ABtn>
+        </div>
+        {gems > 0 && (
+          <div className="flex items-center gap-2 bg-[#1a002a] border border-mag/40 px-4 py-2 rounded mt-2">
+            <span className="font-pixel text-[12px] text-mag">✦</span>
+            <span className="font-pixel text-[10px] text-mag">+{gems} GEMS</span>
+            <span className="font-pixel text-[6px] text-dim">{stats.mode?.toUpperCase()} REWARD</span>
+          </div>
+        )}
+      </div>
+    </Backdrop>
+  );
 }
 
 // --------------------------------------------------------------------- app
@@ -895,10 +956,18 @@ export default function App(){
   const handleScreen=useCallback((s:Screen,st?:Stats)=>{
     setScreen(s); if(st){
       setStats(st);
-      // Clearing a Daily challenge awards 5 Gems; clearing a Weekly challenge awards 10 Gems.
+      // Grant gems for daily/weekly victory or level clear
       if(s==="levelclear" && (st.mode==="daily" || st.mode==="weekly")){
         const gems = st.mode==="daily" ? 5 : 10;
         handleGems(gems);
+      }
+      // Grant gems when all quests completed in daily/weekly challenge
+      if(s==="victory" && (st.mode==="daily" || st.mode==="weekly")){
+        const allDone = st.questsDone?.length === 5;
+        if(allDone){
+          const gems = st.mode==="daily" ? 5 : 10;
+          handleGems(gems);
+        }
       }
       setHs(prev=>{
         const next={...prev};

@@ -251,8 +251,8 @@ function drawBricks(ctx: CanvasRenderingContext2D, e: Engine) {
     if (b.kind === "boss") {
       const enrage = 1 - b.hp / b.maxHp;
       const bid = (b as any).bossId as string | undefined;
-      const bossNameMap: Record<string,string> = { titan:"B O S S", viper:"V I P E R", eventhorizon:"E V E N T", colossus:"C O L O S", eclipse:"E C L I P" };
-      const bossColor = bid==="viper"? "#c44dff" : bid==="eventhorizon"? "#0a001f" : bid==="colossus"? "#ff9d2e" : bid==="eclipse"? "#3ef2ff" : "#ff3d3d";
+      const bossNameMap: Record<string,string> = { titan:"B O S S", viper:"V I P E R", matriarch:"M A T R I", colossus:"C O L O S", eclipse:"E C L I P" };
+      const bossColor = bid==="viper"? "#c44dff" : bid==="matriarch"? "#58ff9b" : bid==="colossus"? "#ff9d2e" : bid==="eclipse"? "#3ef2ff" : "#ff3d3d";
       // outer glow
       ctx.shadowColor = enrage > 0.6 ? "#ff2ea6" : bossColor;
       ctx.shadowBlur = 12 + enrage * 18;
@@ -722,6 +722,26 @@ function drawBlind(ctx: CanvasRenderingContext2D, e: Engine) {
 
 export function draw(e: Engine) {
   const ctx = e.ctx;
+
+  // Apply world shake and tilt BEFORE drawing background/grid so everything tilts together
+  ctx.save();
+  let sh = e.shake;
+  const mult = Math.min(1 + e.chain * 0.1, 5);
+  if (mult >= 3 && e.screen === "playing" && !e.paused) sh = Math.max(sh, 1.2);
+  if (sh > 0) ctx.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
+  // World tilt effect (e.g., when prism laser hits paddle) - decays over time after impact
+  if (e.fx.tilt > 0) {
+    const duration = 0.75;
+    const age = duration - e.fx.tilt;
+    const tiltAngle = (e.tiltDirection ?? 1) * 0.14 * Math.exp(-5 * age) * Math.cos(20 * age);
+    ctx.translate(W/2, H/2);
+    ctx.rotate(tiltAngle);
+    ctx.translate(-W/2, -H/2);
+    // Fill padding around corners so empty space doesn't show during rotation
+    ctx.fillStyle = "#04060f";
+    ctx.fillRect(-80, -80, W + 160, H + 160);
+  }
+
   // Map-specific backgrounds
   drawMapBackground(ctx, e);
 
@@ -768,12 +788,6 @@ export function draw(e: Engine) {
     ctx.lineWidth = 10;
     ctx.strokeRect(5, 5, W - 10, H - 10);
   }
-
-  ctx.save();
-  let sh = e.shake;
-  const mult = Math.min(1 + e.chain * 0.1, 5);
-  if (mult >= 3 && e.screen === "playing" && !e.paused) sh = Math.max(sh, 1.2);
-  if (sh > 0) ctx.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
 
   if (e.screen !== "menu") {
     // toxic clouds
@@ -828,19 +842,47 @@ export function draw(e: Engine) {
       } else {
         const col = p.kind === "spit" ? "#ff9d2e" : "#ff2ea6";
         if (p.kind === "boss") {
-          // boss projectile - pulsing
-          const pulse = 1 + 0.18 * Math.sin(e.t * 12);
-          ctx.shadowColor = col;
-          ctx.shadowBlur = 10;
-          ctx.fillStyle = col;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.r * pulse, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.shadowBlur = 0;
-          ctx.fillStyle = "#fff";
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
-          ctx.fill();
+          if (p.fake) {
+            // FAKE BALL: matches player ball (same gradient + white highlight) but with sharper green glow
+            // Trail behind
+            const trailAlpha = 0.25 + 0.15 * Math.sin(e.t * 8);
+            ctx.fillStyle = `rgba(88, 255, 155, ${trailAlpha})`;
+            ctx.beginPath();
+            ctx.arc(p.x - p.vx * 0.06, p.y - p.vy * 0.06, p.r * 0.55, 0, Math.PI * 2);
+            ctx.fill();
+            // Sharp green outer glow (sharper than real ball's soft glow)
+            const flicker = 1 + 0.1 * Math.sin(e.t * 18);
+            ctx.shadowColor = "#58ff9b";
+            ctx.shadowBlur = 18 + 6 * Math.sin(e.t * 12);
+            // Body gradient matching player ball (white→cyan)
+            const pg = ctx.createRadialGradient(p.x - p.r * 0.3, p.y - p.r * 0.35, p.r * 0.12, p.x, p.y, p.r * flicker);
+            pg.addColorStop(0, "#ffffff");
+            pg.addColorStop(1, "#3ef2ff");
+            ctx.fillStyle = pg;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r * flicker, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+            // White highlight (same as player ball)
+            ctx.fillStyle = "rgba(255,255,255,0.85)";
+            ctx.beginPath();
+            ctx.arc(p.x - p.r * 0.32, p.y - p.r * 0.36, p.r * 0.24, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            // regular boss projectile - pulsing
+            const pulse = 1 + 0.18 * Math.sin(e.t * 12);
+            ctx.shadowColor = col;
+            ctx.shadowBlur = 10;
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r * pulse, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = "#fff";
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
+            ctx.fill();
+          }
         } else {
           const pg = ctx.createRadialGradient(p.x, p.y, 0.5, p.x, p.y, p.r + 4);
           pg.addColorStop(0, "#ffffff");
@@ -1054,6 +1096,7 @@ export function draw(e: Engine) {
 
     drawHeatBar(ctx, e);
   }
+
   ctx.restore();
 
   if (e.sniperAim && e.screen === "playing" && !e.paused) {
@@ -1107,7 +1150,7 @@ export function draw(e: Engine) {
     const bossNames: Record<string, string> = {
       titan: "TITAN",
       viper: "VIPER",
-      eventhorizon: "EVENT HORIZON",
+      matriarch: "MATRIARCH",
       colossus: "COLOSSUS",
       eclipse: "ECLIPSE",
       prism: "PRISM",

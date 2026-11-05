@@ -10,7 +10,7 @@ import { buildLevel, buildChallengeLevel, buildFromCode, buildFromBuilderCells, 
 import { draw } from "./draw";
 import { paddleDef } from "./skins";
 
-const FX_KEYS: (keyof FxState)[] = ["wide","slow","magnet","freeze","fast","shrink","poison","chaos","chaosTick","gravity","invisible","dilate","homing","blind","invert","frag","helper","grease","stun","teleport","tiny","twopaddle","stickybad","heavy","ballshrink"];
+const FX_KEYS: (keyof FxState)[] = ["wide","slow","magnet","freeze","fast","shrink","poison","chaos","chaosTick","gravity","invisible","dilate","homing","blind","invert","frag","helper","grease","stun","teleport","tiny","twopaddle","stickybad","heavy","ballshrink","tilt"];
 
 export class Engine {
   canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; onScreen: (s: Screen, stats?: Stats) => void; onBP: (amount:number)=>void; onGems: (amount:number)=>void; sfx = new Sfx();
@@ -30,6 +30,8 @@ export class Engine {
   startingShields = 0;
   /** Skill charges purchased in Loadout — available in all challenge modes. */
   skillCharges: Record<string, number> = {};
+  /** Direction of world tilt (-1 for left hit, +1 for right hit). */
+  tiltDirection = 1;
   /** Challenge quest ids already completed this run. */
   questsDone: string[] = [];
   /** Elapsed challenge time (used by clear/survive quests). */
@@ -48,12 +50,6 @@ export class Engine {
   bossId: BossId | null = null;
   bossViperRainT = 0;
   bossViperRainNext = 0;
-  // Event Horizon catch state
-  eventHorizonWarningT = 0;
-  eventHorizonWarningAngle = 0;
-  eventHorizonCatchSpeed = 0;
-  eventHorizonCatching = false;
-  eventHorizonFakeBalls: Projectile[] = [];
   /** Transient on-screen toast (boss callouts, power-ups, etc.). */
   toast: { text: string; color: string; t: number } | null = null;
   /** Transient stage banner shown at level/challenge start. */
@@ -153,14 +149,25 @@ export class Engine {
     this.loadLevel(); this.screen="playing"; this.paused=false; this.onScreen("playing");
   }
   retry(){
-    if(this.builderPreview){ this.onBuilder(); return; }
+    if(this.builderPreview){
+      // Restart the same builder preview level
+      this.startBuilderPreview(this.builderCells, this.builderW, this.builderH);
+      return;
+    }
     if(this.mode==="campaign") this.startCampaign();
     else if(this.mode==="survival") this.startSurvival();
     else if(this.mode==="daily"||this.mode==="weekly"){ if(this.challenge) this.startChallenge(this.challenge); else this.startCampaign(); }
     else if(this.mode==="custom"&&this.customCode) this.startCustom(this.customCode);
     else this.toMenu();
   }
-  toMenu(){ this.screen="menu"; this.paused=false; this.onScreen("menu"); }
+  toMenu(){
+    if(this.builderPreview){
+      this.builderPreview = false;
+    }
+    this.screen="menu";
+    this.paused=false;
+    this.onScreen("menu");
+  }
 
   private resetField(){
     this.siegeGrid.reset(); this.siegeRow=0; this.soloDropMisses=0;
@@ -169,12 +176,11 @@ export class Engine {
     this.shieldCharges=this.startingShields; this.pendingSticky=false;
     this.skillCharges = {};
     this.questsDone=[]; this.challengeElapsed=0;
-    this.chain=0; this.maxChain=0; this.shake=0; this.flash=0; this.lifeFlash=0; this.invuln=0; this.respawnT=0; this.toast=null; this.bossAttackIdx=0; this.bossLaserWarnT=0;
+    this.chain=0; this.maxChain=0; this.shake=0; this.flash=0; this.lifeFlash=0; this.invuln=0; this.respawnT=0; this.toast=null; this.bossAttackIdx=0; this.bossLaserWarnT=0; this.fx.tilt=0; this.tiltDirection=1;
     this.beams=[]; this.arcs=[]; this.meteors=[]; this.marks=[]; this.goldenHits=0; this.drillCharges=0; this.shieldFlash=0;
     this.bossTelegraph=null; this.bossTelegraphT=0; this.bossVulnerable=0; this.bossPhase=1;
     this.bossDarkT=0; this.bossGlitchT=0; this.bossGlitchNext=0; this.bossGlitchFlash=0; this.bossId=null;
     this.bossViperRainT=0; this.bossViperRainNext=0;
-    this.eventHorizonWarningT=0; this.eventHorizonWarningAngle=0; this.eventHorizonCatchSpeed=0; this.eventHorizonCatching=false; this.eventHorizonFakeBalls=[];
     this.levelBrickTotal=0;
     this.paddle.x=W/2; this.paddle.w=PADDLE_BASE_W;
   }
@@ -194,8 +200,11 @@ export class Engine {
   }
   private win(){ if(this.builderPreview){ this.builderPreview=false; this.onBuilder(); return; } this.screen="victory"; this.sfx.clear(); this.onScreen("victory", this.stats()); }
   private gameOver(){ if(this.screen==="gameover") return;
-    if(this.builderPreview){ this.builderPreview=false; this.onBuilder(); return; }
-    this.screen="gameover"; this.sfx.over(); this.onScreen("gameover", this.stats()); }
+    // Don't set builderPreview = false here - keep it true so retry() knows to restart this built map
+    this.screen="gameover";
+    this.sfx.over();
+    this.onScreen("gameover", this.stats());
+  }
   stats(): Stats { return { score:Math.floor(this.score), mode:this.mode, level:this.level, phase:this.phase, time:this.mode==="survival"||this.mode==="daily"||this.mode==="weekly"? (this.challengeTimeLeft!=null? (this.challenge?.timeLimit ?? 0) - (this.challengeTimeLeft ?? 0) : this.timeSurvived || this.runT) : this.runT, bricks:this.bricksDestroyed, maxCombo: Math.min(1+this.maxChain*0.1,5), challengeId: this.challengeId, questsDone: [...this.questsDone] }; }
 
   /** Evaluate Daily/Weekly quest goals, awarding BP and a toast as each lands. */
@@ -219,6 +228,19 @@ export class Engine {
       this.toast = { text:`QUEST COMPLETE: ${q.label} +${q.reward} BP`, color:"#ffcf4d", t:2.2 };
       this.banner = { title:"QUEST COMPLETE", sub:q.label, t:1.5 };
       this.sfx.powerGood();
+    }
+    // Check if all quests completed - grant gems and show victory popup
+    const allDone = spec.quests.every(q=>this.questsDone.includes(q.id));
+    if(allDone && this.mode==="daily"){
+      const gems = 5;
+      this.onGems(gems);
+      this.toast = { text:`ALL QUESTS COMPLETE! +${gems} GEMS!`, color:"#58ff9b", t:2.0 };
+      this.banner = { title:"QUEST COMPLETE", sub:"ALL QUESTS DONE", t:1.5 };
+    } else if(allDone && this.mode==="weekly"){
+      const gems = 10;
+      this.onGems(gems);
+      this.toast = { text:`ALL QUESTS COMPLETE! +${gems} GEMS!`, color:"#58ff9b", t:2.0 };
+      this.banner = { title:"QUEST COMPLETE", sub:"ALL QUESTS DONE", t:1.5 };
     }
   }
 
@@ -525,12 +547,12 @@ export class Engine {
     // First phase teaches the signature. Later phases add the same signature at much higher density.
     if(bossId==="titan") return ["titanBurst","summon"];
     if(bossId==="viper") return ["viperRain","summon"];
-    if(bossId==="eventhorizon") return ["eventHorizonCatch","summon"];
+    if(bossId==="matriarch") return ["fakeBalls","summon"];
     if(bossId==="colossus") return ph>=2?["lightning","colossusSummon","summon","greaseBolt"]:["lightning","colossusSummon","summon"];
     if(bossId==="eclipse") return ["eclipse","summon"];
     if(bossId==="prism") return ["prismBeams","summon"];
     if(bossId==="glitch") return ["glitchTeleport","summon"];
-    return ph===1?["titanBurst","closingLasers","summon"]:ph===2?["titanBurst","closingLasers","lightning","summon"]:["titanBurst","closingLasers","lightning","prismBeams","glitchTeleport","summon"];
+    return ph===1?["titanBurst","summon"]:ph===2?["titanBurst","closingLasers","lightning","summon"]:["titanBurst","closingLasers","lightning","prismBeams","glitchTeleport","summon"];
   }
   private pickBossAttack(boss:Brick): string { return pick(this.bossPool(boss)); }
   private applyCurse(){
@@ -578,16 +600,44 @@ export class Engine {
         this.toast={text:`VIPER: BURST → SNIPER RAIN ${Math.ceil(this.bossViperRainT)}s`,color:"#c44dff",t:1.15};
         break;
       }
-      case "closingLasers":{
-        // Matriarch closes two vertical walls inward, leaving the player a center safe lane.
-        const width=36+(phase-1)*7, gap=190-(phase-1)*18, speed=125+phase*65;
-        const li=this.lasers.push({x:4,w:width,t:0.5,warn:0.9/phase,active:false,dead:false} as Laser)-1;
-        (this.lasers[li] as Laser & {vx:number;stopX:number;sequence?:string;nextGap:number}).vx=speed;
-        (this.lasers[li] as Laser & {vx:number;stopX:number;sequence?:string;nextGap:number}).stopX=W/2-gap/2-width;
-        (this.lasers[li] as Laser & {vx:number;stopX:number;sequence?:string;nextGap:number}).sequence="matriarch-left";
-        (this.lasers[li] as Laser & {vx:number;stopX:number;sequence?:string;nextGap:number}).nextGap=gap;
-        this.sfx.laserWarn(); boss.cool=5.3*cooldownScale;
-        this.toast={text:"MATRIARCH: LEFT WALL → CENTER → RIGHT",color:"#58ff9b",t:1.3};
+      case "fakeBalls":{
+        // Matriarch summons fake balls that look like real balls but have sharp glow/trail.
+        // Fake balls apply SLOW curse on contact.
+        const count = 3 + (phase-1)*2; // 3 in phase 1, 5 in phase 2, 7 in phase 3
+        const speed = 320 * severity;
+        const spread = 0.25 + (phase-1)*0.1;
+        for(let i=0; i<count; i++){
+          const a = (i-(count-1)/2)*spread + rand(-0.15,0.15);
+          this.projectiles.push({
+            x: cx + rand(-30, 30),
+            y: cy + rand(-10, 10),
+            vx: Math.sin(a) * speed,
+            vy: Math.cos(a) * speed,
+            r: BALL_R,
+            kind: "boss",
+            slow: 4 + phase, // slow curse duration in seconds
+            fake: true, // identify as fake ball
+            dead: false
+          } as any);
+        }
+        // Sniper bullets fire alongside the fake balls (5 snipers, more aggressive as phases increase)
+        const snipers = 5 + (phase-1)*2; // 5 in phase 1, 7 in phase 2, 9 in phase 3
+        const snipSp = 420 * severity;
+        for(let i=0; i<snipers; i++){
+          const targetX = clamp(this.paddle.x + (i-(snipers-1)/2)*38 + rand(-15,15), 28, W-28);
+          const dx = targetX - cx, dy = PADDLE_Y - cy;
+          const snipLen = Math.hypot(dx, dy) || 1;
+          this.projectiles.push({
+            x: cx + rand(-25,25), y: cy,
+            vx: (dx/snipLen) * snipSp,
+            vy: (dy/snipLen) * snipSp,
+            r: 4.5 + (phase-1)*0.5,
+            kind: "snipe",
+            dead: false
+          });
+        }
+        this.sfx.shoot(); boss.cool = 3.5 * cooldownScale;
+        this.toast={text:`MATRIARCH: FAKE BALLS${phase>=2?` + ${phase>2?'6':'4'} SNIPERS`:""}`,color:"#58ff9b",t:1.2};
         break;
       }
       case "lightning":{
@@ -735,45 +785,6 @@ export class Engine {
         this.sfx.laserFire(); this.shake=Math.max(this.shake,6);
         boss.cool=3.2*cooldownScale;
         this.toast={text:"COLOSSUS: LASER SUMMON!",color:"#ffe95c",t:1.1};
-        break;
-      }
-      case "eventHorizonCatch":{
-        // Event Horizon sucks the ball into its gravity well, then fires it back
-        const cx = boss.x + boss.w/2;
-        const cy = boss.y + boss.h;
-        const speed = 500 * severity;
-        // Three angles: straight down, diagonal left, diagonal right
-        const angles = [
-          Math.PI/2,                    // straight down
-          Math.PI/2 + 0.5,              // diagonal right
-          Math.PI/2 - 0.5               // diagonal left
-        ];
-        this.eventHorizonWarningAngle = angles[phase-1] || angles[0];
-        this.eventHorizonWarningT = 0.8 / cooldownScale;
-        this.eventHorizonCatchSpeed = speed;
-        this.eventHorizonCatching = true;
-        // Spawn fake balls (decoys)
-        const fakeCount = phase === 3 ? 4 : phase === 2 ? 2 : 1;
-        for(let i=0; i<fakeCount; i++){
-          const angle = Math.random() * Math.PI * 2;
-          const fx = this.paddle.x + rand(-80, 80);
-          const fy = PADDLE_Y - rand(40, 120);
-          this.eventHorizonFakeBalls.push({
-            x: fx, y: fy,
-            vx: Math.cos(angle) * 260 * severity,
-            vy: Math.sin(angle) * 260 * severity,
-            r: BALL_R,
-            kind: "boss",
-            age: 0,
-            maxAge: 2,
-            fake: true
-          } as any);
-        }
-        this.sfx.beam();
-        this.flash = Math.max(this.flash, 0.3);
-        this.shake = Math.max(this.shake, 10);
-        boss.cool = 12 * cooldownScale;
-        this.toast={text:"EVENT HORIZON: GRAVITY PULL — DODGE THE RETURNED SHOT!",color:"#0a001f",t:1.3};
         break;
       }
       case "curse":{ this.applyCurse(); boss.cool=2.4*cooldownScale; break; }
@@ -1027,6 +1038,22 @@ export class Engine {
               this.shieldCharges--; this.shieldFlash=0.4; ls.dead=true;
               this.sparks(ls.x+ls.w/2, SHIELD_Y, "#58c9ff", 16); this.sfx.block();
             } else if(this.invuln<=0){
+              // Check if this is a Prism boss laser - apply world tilt effect AND damage player
+              const boss = this.bricks.find(b=>b.kind==="boss"&&!b.dead);
+              if(boss?.bossId === "prism"){
+                const laserState = ls as Laser & {vx?:number;stopX?:number;sequence?:string;nextGap?:number;paddleHit?:boolean};
+                if(!laserState.paddleHit){
+                  laserState.paddleHit = true;
+                  // PRISM BEAM: world tilt effect - arena feels bent
+                  this.burst(this.paddle.x, PADDLE_Y, "#7ef0ff", 24, true);
+                  this.fx.tilt = 0.75; // remaining effect time in seconds
+                  this.tiltDirection = (ls.x + ls.w/2) < W/2 ? -1 : 1; // Lean toward hit side
+                  this.shake = Math.max(this.shake, 8);
+                  this.flash = Math.max(this.flash, 0.5);
+                  this.sfx.beam();
+                  this.toast = { text:"ARENA BENT!", color:"#7ef0ff", t:1.2 };
+                }
+              }
               this.burst(this.paddle.x, PADDLE_Y, "#ffd23e", 22, true);
               this.loseLife("projectile");
             }
@@ -1051,23 +1078,6 @@ export class Engine {
         if(ball.dead) break;
         if(fx.magnet>0 && ball.vy>0 && ball.y>PADDLE_Y-175 && ball.y<PADDLE_Y+10) ball.vx+=(this.paddle.x-ball.x)*3.2*h;
         if(fx.homing>0) this.homingSteer(ball,h);
-        // Event Horizon gravity well pull
-        if(this.bossId==="eventhorizon" && this.eventHorizonCatching){
-          const boss=this.bricks.find(b=>b.kind==="boss"&&!b.dead);
-          if(boss){
-            const cx = boss.x + boss.w/2;
-            const cy = boss.y + boss.h + 30;
-            const dist = Math.hypot(ball.x-cx, ball.y-cy);
-            if(dist < 220 && ball.vy > 0){
-              // Pull ball toward the boss
-              const pull = 300 * h * (1 - dist/220);
-              const dx = cx - ball.x, dy = cy - ball.y;
-              const len = Math.hypot(dx, dy) || 1;
-              ball.vx += (dx/len) * pull;
-              ball.vy += (dy/len) * pull;
-            }
-          }
-        }
         const spNow=this.ballSpeed(); const mag=Math.hypot(ball.vx,ball.vy)||1; const k=spNow/mag; ball.vx*=k; ball.vy*=k;
         const minVy=spNow*0.16; if(Math.abs(ball.vy)<minVy){ ball.vy=(ball.vy===0?-1:Math.sign(ball.vy))*minVy; const rest=Math.sqrt(Math.max(0,spNow*spNow - minVy*minVy)); ball.vx=(ball.vx===0?1:Math.sign(ball.vx))*rest; }
         if(fx.gravity>0 || fx.heavy>0) ball.vy=Math.min(ball.vy+(fx.heavy>0?460:320)*h, spNow*1.75);
@@ -1253,6 +1263,13 @@ export class Engine {
             this.flash=Math.max(this.flash,0.5);
             this.sfx.powerBad();
             this.toast={text:"PADDLE STUNNED — FROZEN!",color:"#ffe95c",t:1.6};
+          } else if(p.slow && p.slow > 0){
+            // FAKE BALL: applies slow curse instead of killing the paddle
+            this.fx.slow += p.slow;
+            this.burst(p.x,PADDLE_Y,"#58ff9b",20,true);
+            this.shake=Math.max(this.shake,6);
+            this.sfx.powerBad();
+            this.toast={text:"FAKE BALL — SLOWED!",color:"#58ff9b",t:1.2};
           } else {
             this.burst(p.x,PADDLE_Y,"#ff4d4d",18,false);
             this.loseLife("projectile");
@@ -1388,14 +1405,27 @@ export class Engine {
           this.builderPreview = false;
           this.toMenu();
         } else if(this.mode==="daily"||this.mode==="weekly"){
-          // Show a brief level-clear screen so the gem rewards
-          // (5 Gems Daily · 10 Gems Weekly) actually fire via onScreen(),
-          // then restart the challenge instead of advancing into campaign levels.
-          this.screen = "levelclear";
-          this.onScreen("levelclear", this.stats());
-          setTimeout(() => {
-            if(this.screen === "levelclear" && this.challenge) this.startChallenge(this.challenge);
-          }, 1500);
+          // Check if all quests completed - show victory popup with gem rewards
+          const allDone = this.challenge?.quests.every(q=>this.questsDone.includes(q.id)) ?? false;
+          if(allDone){
+            // All quests done - show victory screen and grant gems
+            this.screen = "victory";
+            this.sfx.clear();
+            this.onScreen("victory", this.stats());
+            setTimeout(() => {
+              if(this.screen === "victory" && this.mode==="daily"||this.mode==="weekly"){
+                // Return to menu after victory
+                this.toMenu();
+              }
+            }, 3000);
+          } else {
+            // Not all quests done - brief level-clear then restart challenge
+            this.screen = "levelclear";
+            this.onScreen("levelclear", this.stats());
+            setTimeout(() => {
+              if(this.screen === "levelclear" && this.challenge) this.startChallenge(this.challenge);
+            }, 1500);
+          }
         } else {
           this.nextLevel();
         }

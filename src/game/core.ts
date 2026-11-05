@@ -54,7 +54,7 @@ export type BrickKind =
   | "suicide"
   | "healer";
 
-export type BossId = "titan" | "viper" | "eventhorizon" | "colossus" | "eclipse" | "prism" | "glitch";
+export type BossId = "titan" | "viper" | "matriarch" | "colossus" | "eclipse" | "prism" | "glitch";
 
 export type MapId = "void" | "volcano" | "nebula" | "ice" | "crystal" | "factory" | "organic" | "abyss";
 
@@ -171,11 +171,11 @@ export interface Projectile {
   explosive?: boolean;
   grease?: boolean;
   stun?: boolean;
+  fake?: boolean; // fake ball decoy - visually similar to real ball, applies slow curse
+  slow?: number;  // slow curse duration in seconds when hit by fake ball
   dead: boolean;
   age?: number; // seconds since spawn
   maxAge?: number; // maximum lifetime
-  /** Fake ball decoy - looks like a ball but vanishes on paddle contact */
-  fake?: boolean;
 }
 
 export interface Beam { x: number; w: number; t: number; max: number; dead: boolean; }
@@ -329,6 +329,8 @@ export const DUEL_CURSES: PowerKind[] = [
 
 export interface FxState {
   wide: number; slow: number; magnet: number; freeze: number; fast: number; shrink: number; poison: number; chaos: number; chaosTick: number; gravity: number; invisible: number; dilate: number; homing: number; blind: number; invert: number; frag: number;
+  /** tilt: world tilt effect when prism laser hits paddle (radians) */
+  tilt: number;
   /** helper: extra rescue paddle for a limited window. */
   helper: number;
   /** grease: momentum sliding — the paddle keeps drifting. */
@@ -350,7 +352,7 @@ export interface FxState {
 }
 export const emptyFx = (): FxState => ({
   wide:0,slow:0,magnet:0,freeze:0,fast:0,shrink:0,poison:0,chaos:0,chaosTick:0,gravity:0,invisible:0,dilate:0,homing:0,blind:0,invert:0,frag:0,
-  helper:0,grease:0,stun:0,teleport:0,tiny:0,twopaddle:0,stickybad:0,heavy:0,ballshrink:0,
+  helper:0,grease:0,stun:0,teleport:0,tiny:0,twopaddle:0,stickybad:0,heavy:0,ballshrink:0,tilt:0,
 });
 
 export interface Stats {
@@ -404,7 +406,7 @@ export interface BossDef {
 export const BOSSES: Record<BossId, BossDef> = {
   titan:     { id:"titan",     name:"THE TITAN",      color:"#ff3d3d", edge:"#7a1220", baseHp:120, attacks:["titanBurst"], subtitle:"BURST CANNONADE" },
   viper:     { id:"viper",     name:"VIPER PRIME",    color:"#c44dff", edge:"#5e1a8f", baseHp:150, attacks:["viperRain"], subtitle:"METEOR RAIN" },
-  eventhorizon: { id:"eventhorizon", name:"EVENT HORIZON", color:"#0a001f", edge:"#1a0033", baseHp:200, attacks:["eventHorizonCatch"], subtitle:"SINGULARITY" },
+  matriarch: { id:"matriarch", name:"THE MATRIARCH",  color:"#58ff9b", edge:"#1f8f4f", baseHp:170, attacks:["closingLasers"], subtitle:"CENTER LANE SQUEEZE" },
   colossus:  { id:"colossus",  name:"COLOSSUS",       color:"#ff9d2e", edge:"#8f5a12", baseHp:190, attacks:["lightning"], subtitle:"CHAIN LIGHTNING" },
   eclipse:   { id:"eclipse",   name:"ECLIPSE CORE",   color:"#3ef2ff", edge:"#0a4a66", baseHp:220, attacks:["eclipse"], subtitle:"TOTAL ECLIPSE" },
   prism:     { id:"prism",     name:"PRISM SENTINEL", color:"#7ef0ff", edge:"#15607a", baseHp:150, attacks:["prismBeams"], subtitle:"MULTI-BEAM ARRAY" },
