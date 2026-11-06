@@ -418,7 +418,7 @@ function Loadout({loadout,onChange,onClose}:{loadout:LoadoutState,onChange:(l:Lo
               <div className="w-3 h-3 bg-flame"/>
               <h3 className="font-pixel text-[10px] text-flame">BALL SKINS ({BALL_SKIN_DEFS.length})</h3>
             </div>
-            {(["ARCADE","COSMIC"] as const).map(cat => (
+            {(["ARCADE", "COSMIC", "ELEMENTAL"] as const).map(cat => (
               <div key={cat} className="mb-2.5 last:mb-0">
                 <div className="font-pixel text-[6px] text-dim mb-1.5">{cat}</div>
                 <div className="grid grid-cols-3 gap-2">

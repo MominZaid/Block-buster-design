@@ -2584,28 +2584,10 @@ export function drawBallSkin(
     }
     case "thunderball": {
       // Thunderball: Electric-blue & purple aura with crackling lightning
-      const aura = ctx.createRadialGradient(x, y, r * 0.6, x, y, r * 2.2);
-      aura.addColorStop(0, "rgba(88,232,255,0.6)");
-      aura.addColorStop(0.4, "rgba(138,43,226,0.4)");
-      aura.addColorStop(1, "rgba(88,232,255,0)");
-      ctx.fillStyle = aura;
+      ctx.fillStyle = "rgba(88,232,255,0.35)";
       ctx.beginPath();
-      ctx.arc(x, y, r * 2.2, 0, Math.PI * 2);
+      ctx.arc(x, y, r * 1.8, 0, Math.PI * 2);
       ctx.fill();
-      // crackling lightning arcs
-      ctx.strokeStyle = `rgba(176,255,255,${0.3 + 0.2 * Math.sin(t * 12)})`;
-      ctx.lineWidth = Math.max(0.8, r * 0.15);
-      for (let i = 0; i < 4; i++) {
-        const a = t * 8 + (i / 4) * Math.PI * 2;
-        const ax = x + Math.cos(a) * r * 0.8;
-        const ay = y + Math.sin(a) * r * 0.8;
-        const bx = ax + Math.cos(a + 1.2) * r * 0.4;
-        const by = ay + Math.sin(a + 1.2) * r * 0.4;
-        ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(bx, by);
-        ctx.stroke();
-      }
       // main ball body
       const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.1, x, y, r);
       g.addColorStop(0, "#e0f7ff");
@@ -2622,40 +2604,14 @@ export function drawBallSkin(
         ctx.fill();
       }
       ctx.shadowColor = "#3ef2ff";
-      ctx.shadowBlur = 14;
+      ctx.shadowBlur = 12;
       break;
     }
-    case "gold":
-    case "classic":
-    default: {
-      const def = ballDef(id);
-      const fire = s.fire;
-      const glowColor = fire ? "#ff9d2e" : id === "ghost" ? "rgba(200,220,255,0.8)" : def.swatch;
-      ctx.shadowColor = glowColor;
-      ctx.shadowBlur = fire ? 18 : 11;
-      const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.12, x, y, r);
-      if (id === "candy") { g.addColorStop(0, "#ffd9f2"); g.addColorStop(1, "#ff5ad1"); }
-      else if (id === "ember") { g.addColorStop(0, "#ffe0a8"); g.addColorStop(1, "#ff7a1f"); }
-      else if (id === "iron") { g.addColorStop(0, "#f0f4ff"); g.addColorStop(1, "#7f8ca8"); }
-      else if (id === "ghost") { g.addColorStop(0, "rgba(255,255,255,0.9)"); g.addColorStop(1, "rgba(190,215,255,0.35)"); }
-      else if (id === "gold") { g.addColorStop(0, "#fff6cf"); g.addColorStop(1, "#d99e10"); }
-      else { g.addColorStop(0, "#ffffff"); g.addColorStop(1, tint); }
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = "rgba(255,255,255,0.85)";
-      ctx.beginPath();
-      ctx.arc(x - r * 0.32, y - r * 0.36, r * 0.24, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    }
-    // Electric overlay for Thunder skill when a different skin is equipped
-    if (s.thunder && id !== "thunderball") {
+    // Electric overlay for Thunder skill - drawn after ball body for visibility
+    if (s.thunder || id === "thunderball") {
       ctx.save();
       ctx.shadowColor = "#9b4dff";
-      ctx.shadowBlur = 12;
+      ctx.shadowBlur = 10;
       for (let i = 0; i < 4; i++) {
         const a = t * 8 + i * Math.PI / 2;
         const x1 = x + Math.cos(a) * r * 0.8;
@@ -2666,7 +2622,6 @@ export function drawBallSkin(
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(x1, y1);
-        ctx.lineTo((x1 + x2) / 2 + Math.sin(t * 20 + i) * 2, (y1 + y2) / 2);
         ctx.lineTo(x2, y2);
         ctx.stroke();
       }

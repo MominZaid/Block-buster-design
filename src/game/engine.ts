@@ -471,11 +471,12 @@ export class Engine {
       const dy = bh.y - (b.y + b.h/2);
       const dist = Math.max(1, Math.hypot(dx, dy)); // safe distance
       if(dist < bh.r + 60){
-        // Pull the brick
-        const pull = Math.min(800, 1200 / dist);
-        const vx = (dx / dist) * pull * dt;
-        const vy = (dy / dist) * pull * dt;
-        b.x += vx; b.y += vy;
+        // Pull bricks with stronger acceleration (260 units/second max)
+        const step = Math.min(dist, 260 * dt);
+        const moveX = (dx / dist) * step;
+        const moveY = (dy / dist) * step;
+        b.x += moveX; b.y += moveY;
+        if(b.move) b.move.baseY += moveY;
       }
     }
     for(const p of this.projectiles){
@@ -494,13 +495,13 @@ export class Engine {
         }
       }
     }
-    // Collapse after 2.5 seconds
+    // Collapse - capture the grown radius first
+    const wipeRadius = bh.r + 80;
     if(bh.t > 2.5){
       bh.r = 0;
       bh.active = false;
-      // Destroy any remaining bricks in the area
-      const wipeRadius = bh.r + 80;
-      for (const b of this.bricks) {
+      // Destroy all non-armor bricks in the wipe radius
+      for (const b of [...this.bricks]) {
         if (b.dead || b.armor) continue;
         const bx = b.x + b.w / 2;
         const by = b.y + b.h / 2;
