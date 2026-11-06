@@ -710,7 +710,6 @@ function drawChips(ctx: CanvasRenderingContext2D, e: Engine) {
   if (e.fx.gravity > 0) add("GRAVITY", e.fx.gravity, "#ffa02e");
   if (e.fx.invisible > 0) add("INVIS", e.fx.invisible, "#9aa7ff");
   if (e.fx.dilate > 0) add("DILATE", e.fx.dilate, "#7ef0ff");
-  if (e.fx.homing > 0) add("HOMING", e.fx.homing, "#ff5ad1");
   if (e.fx.blind > 0) add("BLIND", e.fx.blind, "#8a93a8");
   if (e.fx.invert > 0) add("INVERT", e.fx.invert, "#ff8833");
   if (e.fx.frag > 0) add("FRAG", e.fx.frag, "#c46bff");
