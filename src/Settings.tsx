@@ -32,6 +32,7 @@ export const POWER_HELP: Record<PowerKind, string> = {
   igniter: "Immediately raises your combo chain and blasts nearby non-armored bricks.",
   hammer: "Instantly destroys up to three of the toughest non-armored bricks.",
   helper: "Adds 12 seconds to a rescue paddle above your main paddle. Repeated pickups extend its time.",
+  blackhole: "One-time wipeout: pulls bricks and projectiles toward center, then collapses in a shockwave.",
   fast: "AVOID: greatly increases ball speed for 8 seconds, on top of the normal time ramp.",
   shrink: "AVOID: narrows your paddle for 10 seconds.",
   poison: "DANGER: for 12 seconds a ball touching your paddle is destroyed and can cost a life. Avoid collecting this pickup.",
