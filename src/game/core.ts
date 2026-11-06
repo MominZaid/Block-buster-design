@@ -127,6 +127,7 @@ export type PowerKind =
   | "nova"
   | "dilate"
   | "thunder"
+  | "blackhole"
   | "toxic"
   | "burst"
   | "cannon"
@@ -275,6 +276,7 @@ export const POWERS: Record<PowerKind, PowerMeta> = {
   nova: { name: "NOVA BLAST", tag: "NB", color: "#ffd23e", good: true, duration: 7 },
   dilate: { name: "TIME DILATE", tag: "TD", color: "#7ef0ff", good: true, duration: 7 },
   thunder: { name: "THUNDER BALL", tag: "TD", color: "#ffe95c", good: true, duration: 7 },
+  blackhole: { name: "BLACK HOLE", tag: "BH", color: "#9b4dff", good: true, duration: 2.5 },
   toxic: { name: "TOXIC CLOUD", tag: "TX", color: "#8dff4d", good: true, duration: 7 },
   burst: { name: "BURST WAVE", tag: "BW", color: "#3ef2ff", good: true, duration: 7 },
   cannon: { name: "CANNONBALL", tag: "CN", color: "#ffb02e", good: true, duration: 7 },

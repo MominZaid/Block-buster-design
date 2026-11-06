@@ -448,7 +448,7 @@ export class Engine {
     if(this.blackHole.active) return; // already active
     this.blackHole = {
       x: W/2,
-      y: (PADDLE_Y + H)/2,
+      y: H/2,
       r: 0,
       active: true,
       t: 0,
@@ -467,12 +467,12 @@ export class Engine {
     // Pull bricks and projectiles inward toward center
     for(const b of this.bricks){
       if(b.dead || b.armor) continue;
-      const dx = bh.x - b.x - b.w/2;
-      const dy = bh.y - b.y - b.h/2;
-      const dist = Math.hypot(dx, dy);
+      const dx = bh.x - (b.x + b.w/2);
+      const dy = bh.y - (b.y + b.h/2);
+      const dist = Math.max(1, Math.hypot(dx, dy)); // safe distance
       if(dist < bh.r + 60){
         // Pull the brick
-        const pull = Math.min(800, 1200 / (dist + 1));
+        const pull = Math.min(800, 1200 / dist);
         const vx = (dx / dist) * pull * dt;
         const vy = (dy / dist) * pull * dt;
         b.x += vx; b.y += vy;
@@ -482,9 +482,9 @@ export class Engine {
       if(p.dead || p.reflected) continue;
       const dx = bh.x - p.x;
       const dy = bh.y - p.y;
-      const dist = Math.hypot(dx, dy);
+      const dist = Math.max(1, Math.hypot(dx, dy)); // safe distance
       if(dist < bh.r + 30){
-        const pull = Math.min(600, 800 / (dist + 1));
+        const pull = Math.min(600, 800 / dist);
         p.x += (dx / dist) * pull * dt;
         p.y += (dy / dist) * pull * dt;
         // Destroy projectile on impact
@@ -499,10 +499,12 @@ export class Engine {
       bh.r = 0;
       bh.active = false;
       // Destroy any remaining bricks in the area
-      for(const b of this.bricks){
-        if(b.dead || b.armor) continue;
-        const dist = Math.hypot(b.x - bh.x, b.y - bh.y);
-        if(dist < 180){
+      const wipeRadius = bh.r + 80;
+      for (const b of this.bricks) {
+        if (b.dead || b.armor) continue;
+        const bx = b.x + b.w / 2;
+        const by = b.y + b.h / 2;
+        if (Math.hypot(bx - bh.x, by - bh.y) <= wipeRadius) {
           this.destroyBrick(b, false);
         }
       }
@@ -1220,48 +1222,59 @@ export class Engine {
             continue;
           }
           // THUNDER BALL — lightning chain on brick hit
-          if(this.fx.thunder > 0){
-            this.fx.thunder -= 0.02;
+          if(this.fx.thunder > 0 && !this.fireball){
             this.flash = Math.max(this.flash, 0.4); // screen flash
             this.shake = Math.max(this.shake, 8);
             this.sfx.beam(); // thunderclap sound
             // Flash white-blue on hit brick
             b.flash = 0.3;
-            // Chain lightning to nearby bricks
-            const start = performance.now();
-            const chain = (brick:Brick, remaining: number)=>{
-              if(remaining <= 0) return;
-              const hitX = brick.x + brick.w/2;
-              const hitY = brick.y + brick.h/2;
-              // Draw lightning arc from hit point to nearby brick
-              for(const other of this.bricks){
-                if(other.dead || other.armor || other === brick) continue;
-                const dist = Math.hypot((other.x+other.w/2)-hitX, (other.y+other.h/2)-hitY);
-                if(dist < 180){
-                  this.arcs.push({
-                    x1: hitX, y1: hitY,
-                    x2: other.x + other.w/2, y2: other.y + other.h/2,
-                    t: 0.35,
-                    dead: false,
-                  });
-                  other.flash = 0.25;
-                  this.sparks(other.x + Math.random()*other.w, other.y + Math.random()*other.h, "#ffe95c", 5);
-                  chain(other, remaining - 1);
-                  break;
-                }
-              }
-            };
-            // Start chain from this brick (damage it first)
+            // Damage the initial brick
             const isBossHit = b.kind==="boss";
             if(isBossHit){
               this.damageBoss(b, 2);
+              this.bounceOff(ball,b,dx,dy); this.heat=0;
             } else {
               b.hp -= 1;
               if(b.hp <= 0) this.destroyBrick(b, false);
               else { b.flash = 0.12; this.chain++; if(this.chain > this.maxChain) this.maxChain = this.chain; }
+              this.bounceOff(ball,b,dx,dy); this.heat=0;
             }
-            chain(b, 3); // chain to up to 3 more bricks
-            this.bounceOff(ball,b,dx,dy); this.heat=0;
+            // Chain lightning to nearby bricks with visited set to avoid revisiting
+            const visited = new Set<Brick>([b]);
+            let from = b;
+            for(let i = 0; i < 3; i++){
+              const fromX = from.x + from.w/2;
+              const fromY = from.y + from.h/2;
+              const next = this.bricks
+                .filter(other => !other.dead && !other.armor && !visited.has(other))
+                .map(other => ({
+                  brick: other,
+                  dist: Math.hypot(other.x + other.w/2 - fromX, other.y + other.h/2 - fromY),
+                }))
+                .filter(item => item.dist < 180)
+                .sort((a, b) => a.dist - b.dist)[0]?.brick;
+              if(!next) break;
+              visited.add(next);
+              this.arcs.push({
+                x1: fromX,
+                y1: fromY,
+                x2: next.x + next.w/2,
+                y2: next.y + next.h/2,
+                t: 0.35,
+                dead: false,
+              });
+              next.flash = 0.25;
+              this.sparks(next.x + next.w/2, next.y + next.h/2, "#ffe95c", 5);
+              // Damage chained brick
+              if(next.kind === "boss"){
+                this.damageBoss(next, 1);
+              } else {
+                next.hp -= 1;
+                if(next.hp <= 0) this.destroyBrick(next, false);
+                else { next.flash = 0.12; this.chain++; if(this.chain > this.maxChain) this.maxChain = this.chain; }
+              }
+              from = next;
+            }
             continue;
           }
           this.bounceOff(ball,b,dx,dy); this.heat=0; if(b.armor){ this.sfx.armor(); this.sparks(ball.x,ball.y,"#9aa7ff",6); continue; }

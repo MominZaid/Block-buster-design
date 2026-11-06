@@ -4,7 +4,7 @@
 import { rand } from "./core";
 
 export type PaddleCategory = "ARCADE" | "ELEMENTAL" | "CHARACTER" | "ABSTRACT";
-export type BallCategory = "ARCADE" | "COSMIC";
+export type BallCategory = "ARCADE" | "COSMIC" | "ELEMENTAL";
 export type TrailKind = "lava" | "spark" | "ghost" | undefined;
 
 export interface PaddleSkinDef {
@@ -125,6 +125,8 @@ export interface BallRenderState {
   squash?: number;
   /** 0..1 decaying hit flash (same as paddle). */
   hit?: number;
+  /** Thunder ball skill active - adds electric arcs overlay. */
+  thunder?: boolean;
 }
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -2648,6 +2650,27 @@ export function drawBallSkin(
       ctx.arc(x - r * 0.32, y - r * 0.36, r * 0.24, 0, Math.PI * 2);
       ctx.fill();
       break;
+    }
+    // Electric overlay for Thunder skill when a different skin is equipped
+    if (s.thunder && id !== "thunderball") {
+      ctx.save();
+      ctx.shadowColor = "#9b4dff";
+      ctx.shadowBlur = 12;
+      for (let i = 0; i < 4; i++) {
+        const a = t * 8 + i * Math.PI / 2;
+        const x1 = x + Math.cos(a) * r * 0.8;
+        const y1 = y + Math.sin(a) * r * 0.8;
+        const x2 = x + Math.cos(a + 0.8) * r * 1.45;
+        const y2 = y + Math.sin(a + 0.8) * r * 1.45;
+        ctx.strokeStyle = i % 2 === 0 ? "#58e8ff" : "#b56bff";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo((x1 + x2) / 2 + Math.sin(t * 20 + i) * 2, (y1 + y2) / 2);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
   }
   ctx.restore();

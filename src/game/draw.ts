@@ -449,7 +449,13 @@ function drawBalls(ctx: CanvasRenderingContext2D, e: Engine) {
     if (isPremiumBall(e.ballSkinId)) {
       drawPremiumAuraBall(ctx, ball.x, ball.y, r, e.t);
     }
-    drawBallSkin(ctx, e.ballSkinId, ball.x, ball.y, r, { t: e.t, side: "P", fire: e.fireball, hit: 0 });
+    drawBallSkin(ctx, e.ballSkinId, ball.x, ball.y, r, {
+      t: e.t,
+      side: "P",
+      fire: e.fireball,
+      hit: 0,
+      thunder: e.fx.thunder > 0,
+    });
   }
 }
 
