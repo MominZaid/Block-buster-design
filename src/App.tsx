@@ -777,6 +777,7 @@ function DuelPrompt({
 
 // ------------------------------------------------------------------ screens
 function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt}:{hs:Hs,muted:boolean,onStart:(m:Mode)=>void,onMute:()=>void,onBuilder:()=>void,onLoadout:()=>void,onDuelPrompt:()=>void}){
+  const isAndroid = /Android/i.test(navigator.userAgent || "");
   const daily=getChallenge("daily"); const weekly=getChallenge("weekly");
   const dailyBest= Number(localStorage.getItem(`bb_best_${daily.id}`)??0);
   const weeklyBest= Number(localStorage.getItem(`bb_best_${weekly.id}`)??0);
@@ -906,9 +907,9 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt}:{hs:Hs,
         <div className="flex gap-2 mt-0.5">
         </div>
 
-        <div className="flex items-center gap-2 text-[10px] text-dim font-semibold">
-          <span className="keycap">A</span><span className="keycap">D</span><span className="mr-1">or</span><span className="keycap">MOUSE</span><span className="mr-2">MOVE</span><span className="keycap">SPACE</span><span className="mr-2">LAUNCH</span><span className="keycap">P</span><span className="mr-1">PAUSE</span><span className="keycap">M</span><span>MUTE</span>
-        </div>
+        {isAndroid ? null : <div className="flex items-center gap-2 text-[10px] text-dim font-semibold">
+          <span className="keycap">A</span><span className="keycap">D</span><span className="mr-1">or</span><span className="keycap">MOUSE</span><span className="mr-2">MOVE</span><span className="keycap">SPACE</span><span className="mr-2">LAUNCH</span><span className="keycap">P</span><span className="mr-1">PAUSE</span><span className="keycap">M</span><span className="mr-1">MUTE</span>
+        </div>}
         {now && <div className="font-pixel text-[6px] text-dim/60">DESIGN · PLAY</div>}
       </div>
     </div>
