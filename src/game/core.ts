@@ -36,11 +36,11 @@ export interface LoadoutState {
   duelDifficulty?: DuelDifficulty;
 }
 export const SKILL_DEFS: {id:string;name:string;desc:string;color:string;cost:number;tag:string;costGems?:number}[] = [
-  {id:"shield", name:"SHIELD", desc:"Absorbs one enemy shot. Blocks bullets and laser walls.", color:"#58c9ff", cost:120, tag:"SD"},
-  {id:"homing", name:"HOMING BALL", desc:"Ball steers toward enemies for 12s. Tracks spitters & bosses.", color:"#ff5ad1", cost:150, tag:"HM"},
-  {id:"cannon", name:"CANNON BALL", desc:"Fire an explosive shell from your paddle. Damages bricks and bosses.", color:"#ffb02e", cost:100, tag:"CN"},
-  {id:"burst", name:"BURST WAVE", desc:"Expanding ring clears nearby enemy projectiles and damages bricks.", color:"#3ef2ff", cost:130, tag:"BW"},
-  {id:"beam", name:"LASER BEAM", desc:"Vertical beam vaporizes everything in a column. Destroys reinforced blocks.", color:"#ff5ad1", cost:140, tag:"LZ"},
+  {id:"shield", name:"SHIELD", desc:"Absorbs one enemy shot. Blocks bullets and laser walls.", color:"#58c9ff", cost:620, tag:"SD"},
+  {id:"thunder", name:"THUNDER BALL", desc:"Ball crackles with electricity. On brick hit, flashes white-blue and chains lightning between nearby bricks.", color:"#ffe95c", cost:640, tag:"TD"},
+  {id:"cannon", name:"CANNON BALL", desc:"Fire an explosive shell from your paddle. Damages bricks and bosses.", color:"#ffb02e", cost:660, tag:"CN"},
+  {id:"burst", name:"BURST WAVE", desc:"Expanding ring clears nearby enemy projectiles and damages bricks.", color:"#3ef2ff", cost:680, tag:"BW"},
+  {id:"beam", name:"LASER BEAM", desc:"Vertical beam vaporizes everything in a column. Destroys reinforced blocks.", color:"#ff5ad1", cost:700, tag:"LZ"},
 ];
 
 export type BrickKind =
@@ -125,7 +125,7 @@ export type PowerKind =
   | "shield"
   | "nova"
   | "dilate"
-  | "homing"
+  | "thunder"
   | "toxic"
   | "burst"
   | "cannon"
@@ -273,7 +273,7 @@ export const POWERS: Record<PowerKind, PowerMeta> = {
   shield: { name: "SHIELD", tag: "SD", color: "#58c9ff", good: true, duration: 7 },
   nova: { name: "NOVA BLAST", tag: "NB", color: "#ffd23e", good: true, duration: 7 },
   dilate: { name: "TIME DILATE", tag: "TD", color: "#7ef0ff", good: true, duration: 7 },
-  homing: { name: "HOMING BALL", tag: "HM", color: "#ff5ad1", good: true, duration: 7 },
+  thunder: { name: "THUNDER BALL", tag: "TD", color: "#ffe95c", good: true, duration: 7 },
   toxic: { name: "TOXIC CLOUD", tag: "TX", color: "#8dff4d", good: true, duration: 7 },
   burst: { name: "BURST WAVE", tag: "BW", color: "#3ef2ff", good: true, duration: 7 },
   cannon: { name: "CANNONBALL", tag: "CN", color: "#ffb02e", good: true, duration: 7 },
@@ -305,7 +305,7 @@ export const RARITY: Partial<Record<PowerKind, Rarity>> = {
 export const RARITY_COLOR: Record<Rarity, string> = { common: "#8fa3cc", rare: "#3ef2ff", epic: "#ffd23e" };
 
 export const GOOD_POOL: PowerKind[] = [
-  "wide","multi","slow","magnet","bomb","split","sticky","shield","dilate","homing","toxic","burst","helper",
+  "wide","multi","slow","magnet","bomb","split","sticky","shield","dilate","thunder","toxic","burst","helper",
   "hammer","cannon","drill","tag","golden",
   "beam","chain","acid","bbomb","igniter","shrinkray",
   "meteor","freeze","nova",
@@ -328,7 +328,7 @@ export const DUEL_CURSES: PowerKind[] = [
 ];
 
 export interface FxState {
-  wide: number; slow: number; magnet: number; freeze: number; fast: number; shrink: number; poison: number; chaos: number; chaosTick: number; gravity: number; invisible: number; dilate: number; homing: number; blind: number; invert: number; frag: number;
+  wide: number; slow: number; magnet: number; freeze: number; fast: number; shrink: number; poison: number; chaos: number; chaosTick: number; gravity: number; invisible: number; dilate: number; thunder: number; blind: number; invert: number; frag: number;
   /** tilt: world tilt effect when prism laser hits paddle (radians) */
   tilt: number;
   /** helper: extra rescue paddle for a limited window. */
@@ -351,7 +351,7 @@ export interface FxState {
   ballshrink: number;
 }
 export const emptyFx = (): FxState => ({
-  wide:0,slow:0,magnet:0,freeze:0,fast:0,shrink:0,poison:0,chaos:0,chaosTick:0,gravity:0,invisible:0,dilate:0,homing:0,blind:0,invert:0,frag:0,
+  wide:0,slow:0,magnet:0,freeze:0,fast:0,shrink:0,poison:0,chaos:0,chaosTick:0,gravity:0,invisible:0,dilate:0,thunder:0,blind:0,invert:0,frag:0,
   helper:0,grease:0,stun:0,teleport:0,tiny:0,twopaddle:0,stickybad:0,heavy:0,ballshrink:0,tilt:0,
 });
 

@@ -16,7 +16,7 @@ export const POWER_HELP: Record<PowerKind, string> = {
   shield: "Adds three barrier charges. Shields can save you from eligible hits or missed balls; enemy shots crossing the barrier ricochet back.",
   nova: "Destroys non-armored bricks with fewer than five HP.",
   dilate: "Slows enemy movement and attacks for 15 seconds without slowing your paddle.",
-  homing: "Steers balls toward shooting enemy bricks and bosses for 12 seconds.",
+  thunder: "Ball crackles with electricity. On brick hit, flashes white-blue and chains lightning between nearby bricks.",
   toxic: "Creates a damaging cloud around an active ball for 10 seconds.",
   burst: "Sends an expanding damaging wave upward from your paddle.",
   cannon: "Fires an explosive shell upward from your paddle.",

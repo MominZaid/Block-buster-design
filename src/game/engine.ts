@@ -10,7 +10,7 @@ import { buildLevel, buildChallengeLevel, buildFromCode, buildFromBuilderCells, 
 import { draw } from "./draw";
 import { paddleDef } from "./skins";
 
-const FX_KEYS: (keyof FxState)[] = ["wide","slow","magnet","freeze","fast","shrink","poison","chaos","chaosTick","gravity","invisible","dilate","homing","blind","invert","frag","helper","grease","stun","teleport","tiny","twopaddle","stickybad","heavy","ballshrink","tilt"];
+const FX_KEYS: (keyof FxState)[] = ["wide","slow","magnet","freeze","fast","shrink","poison","chaos","chaosTick","gravity","invisible","dilate","thunder","blind","invert","frag","helper","grease","stun","teleport","tiny","twopaddle","stickybad","heavy","ballshrink","tilt"];
 
 export class Engine {
   canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; onScreen: (s: Screen, stats?: Stats) => void; onBP: (amount:number)=>void; onGems: (amount:number)=>void; sfx = new Sfx();
@@ -143,6 +143,14 @@ export class Engine {
   }
 
   nextLevel(){
+    // Campaign milestone gem rewards: completing level 10 → 10 gems, 20 → 20, … 100 → 100.
+    if(this.mode==="campaign" && this.level>0 && this.level%10===0){
+      const gems=this.level;
+      this.onGems(gems);
+      this.toast={text:`MILESTONE CLEAR! +${gems} GEMS`,color:"#ffcf4d",t:2.4};
+      this.banner={title:`LEVEL ${this.level} CLEAR`,sub:`+${gems} GEMS REWARDED`,t:2.0};
+      this.sfx.powerGood();
+    }
     this.level++;
     if(this.level>100){ this.win(); return; } // campaign is 100 levels, bosses every 5 levels
     this.balls=[this.stuckBall()]; this.powerups=[]; this.projectiles=[]; this.fragments=[]; this.lasers=[]; this.waves=[];
@@ -174,7 +182,6 @@ export class Engine {
     this.balls=[this.stuckBall()]; this.powerups=[]; this.projectiles=[]; this.fragments=[]; this.clouds=[]; this.waves=[]; this.lasers=[]; this.particles=[];
     this.magmaChargeT=0; this.heat=0; this.fireball=false; this.fireT=0; this.fx=emptyFx();
     this.shieldCharges=this.startingShields; this.pendingSticky=false;
-    this.skillCharges = {};
     this.questsDone=[]; this.challengeElapsed=0;
     this.chain=0; this.maxChain=0; this.shake=0; this.flash=0; this.lifeFlash=0; this.invuln=0; this.respawnT=0; this.toast=null; this.bossAttackIdx=0; this.bossLaserWarnT=0; this.fx.tilt=0; this.tiltDirection=1;
     this.beams=[]; this.arcs=[]; this.meteors=[]; this.marks=[]; this.goldenHits=0; this.drillCharges=0; this.shieldFlash=0;
@@ -347,7 +354,7 @@ export class Engine {
       case "shield": this.shieldCharges += 3; break;
       case "nova":{ for(const b of [...this.bricks]) if(!b.dead&&!b.armor&&b.hp<5) this.destroyBrick(b,false); this.flash=Math.max(this.flash,0.8); this.shake=Math.max(this.shake,16); this.sfx.explosion(); break; }
       case "dilate": fx.dilate += 15; break;
-      case "homing": fx.homing += 12; break;
+      case "thunder": fx.thunder += 12; break;
       case "toxic":{
         // Spawn toxic cloud at a random position BETWEEN active bricks
         const alive = this.bricks.filter(b=>!b.dead && !b.armor);
@@ -457,9 +464,6 @@ export class Engine {
       this.balls.push(nb); this.sparks(src.x,src.y,"#ff4d6d",8);
     }
   }
-  private homingSteer(ball:Ball,h:number){
-    let best:Brick|null=null; let bd=Infinity; for(const b of this.bricks){ if(b.dead||(b.kind!=="spitter"&&b.kind!=="sniper"&&b.kind!=="boss")) continue; const d=(b.x-ball.x)**2+(b.y-ball.y)**2; if(d<bd){ bd=d; best=b; } } if(!best) return; const want=Math.atan2(best.y+best.h/2-ball.y, best.x+best.w/2-ball.x); const cur=Math.atan2(ball.vy,ball.vx); let diff=want-cur; while(diff>Math.PI) diff-=Math.PI*2; while(diff<-Math.PI) diff+=Math.PI*2; const turn=clamp(diff,-3.4*h,3.4*h); const sp=Math.hypot(ball.vx,ball.vy)||1; const a=cur+turn; ball.vx=Math.cos(a)*sp; ball.vy=Math.sin(a)*sp;
-  }
   private bounceOff(ball:Ball,b:Brick,dx:number,dy:number){ if(dx===0&&dy===0){ ball.vy=-Math.abs(ball.vy); ball.y=b.y-BALL_R-1; return; } if(Math.abs(dx)>Math.abs(dy)){ ball.vx=dx>0?Math.abs(ball.vx):-Math.abs(ball.vx); ball.x=dx>0?b.x+b.w+BALL_R:b.x-BALL_R-0.5; } else { ball.vy=dy>0?Math.abs(ball.vy):-Math.abs(ball.vy); ball.y=dy>0?b.y+b.h+BALL_R:b.y-BALL_R-0.5; } }
   private damageBoss(b:Brick,n:number){
     if(this.bossVulnerable>0) n*=2;
@@ -516,7 +520,7 @@ export class Engine {
     this.bricks.push(nb);
     // 70% chance the new brick drops a helpful powerup when broken
     if(Math.random()<0.7){
-      const goodPowers:PowerKind[]=["wide","split","multi","magnet","shield","nova","dilate","homing","cannon","beam","drill","acid","chain","meteor","tag","golden","shrinkray","igniter","hammer","helper"];
+      const goodPowers:PowerKind[]=["wide","split","multi","magnet","shield","nova","dilate","thunder","cannon","beam","drill","acid","chain","meteor","tag","golden","shrinkray","igniter","hammer","helper"];
       const kind=goodPowers[Math.floor(Math.random()*goodPowers.length)];
       this.powerups.push({x:nb.x+nb.w/2,y:nb.y+nb.h/2,vy:110,kind,dead:false,sway:Math.random()*6});
     } else {
@@ -1077,7 +1081,6 @@ export class Engine {
       for(let s=0;s<steps;s++){
         if(ball.dead) break;
         if(fx.magnet>0 && ball.vy>0 && ball.y>PADDLE_Y-175 && ball.y<PADDLE_Y+10) ball.vx+=(this.paddle.x-ball.x)*3.2*h;
-        if(fx.homing>0) this.homingSteer(ball,h);
         const spNow=this.ballSpeed(); const mag=Math.hypot(ball.vx,ball.vy)||1; const k=spNow/mag; ball.vx*=k; ball.vy*=k;
         const minVy=spNow*0.16; if(Math.abs(ball.vy)<minVy){ ball.vy=(ball.vy===0?-1:Math.sign(ball.vy))*minVy; const rest=Math.sqrt(Math.max(0,spNow*spNow - minVy*minVy)); ball.vx=(ball.vx===0?1:Math.sign(ball.vx))*rest; }
         if(fx.gravity>0 || fx.heavy>0) ball.vy=Math.min(ball.vy+(fx.heavy>0?460:320)*h, spNow*1.75);
@@ -1143,6 +1146,51 @@ export class Engine {
             }
             else if(b.armor){ this.consumeFire(); this.bounceOff(ball,b,dx,dy); this.sfx.armor(); this.sparks(ball.x,ball.y,"#9aa7ff",8); this.heat=0; }
             else this.destroyBrick(b,true);
+            continue;
+          }
+          // THUNDER BALL — lightning chain on brick hit
+          if(this.fx.thunder > 0){
+            this.fx.thunder -= 0.02;
+            this.flash = Math.max(this.flash, 0.4); // screen flash
+            this.shake = Math.max(this.shake, 8);
+            this.sfx.beam(); // thunderclap sound
+            // Flash white-blue on hit brick
+            b.flash = 0.3;
+            // Chain lightning to nearby bricks
+            const start = performance.now();
+            const chain = (brick:Brick, remaining: number)=>{
+              if(remaining <= 0) return;
+              const hitX = brick.x + brick.w/2;
+              const hitY = brick.y + brick.h/2;
+              // Draw lightning arc from hit point to nearby brick
+              for(const other of this.bricks){
+                if(other.dead || other.armor || other === brick) continue;
+                const dist = Math.hypot((other.x+other.w/2)-hitX, (other.y+other.h/2)-hitY);
+                if(dist < 180){
+                  this.arcs.push({
+                    x1: hitX, y1: hitY,
+                    x2: other.x + other.w/2, y2: other.y + other.h/2,
+                    t: 0.35,
+                    dead: false,
+                  });
+                  other.flash = 0.25;
+                  this.sparks(other.x + Math.random()*other.w, other.y + Math.random()*other.h, "#ffe95c", 5);
+                  chain(other, remaining - 1);
+                  break;
+                }
+              }
+            };
+            // Start chain from this brick (damage it first)
+            const isBossHit = b.kind==="boss";
+            if(isBossHit){
+              this.damageBoss(b, 2);
+            } else {
+              b.hp -= 1;
+              if(b.hp <= 0) this.destroyBrick(b, false);
+              else { b.flash = 0.12; this.chain++; if(this.chain > this.maxChain) this.maxChain = this.chain; }
+            }
+            chain(b, 3); // chain to up to 3 more bricks
+            this.bounceOff(ball,b,dx,dy); this.heat=0;
             continue;
           }
           this.bounceOff(ball,b,dx,dy); this.heat=0; if(b.armor){ this.sfx.armor(); this.sparks(ball.x,ball.y,"#9aa7ff",6); continue; }

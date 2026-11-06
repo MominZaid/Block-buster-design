@@ -507,23 +507,51 @@ function Loadout({loadout,onChange,onClose}:{loadout:LoadoutState,onChange:(l:Lo
 }
 
 // ------------------------------------------------------------------ SKILL SHOP (Loadout tab)
+// Charges refill each run - max 7 of each type, one type at a time
 function SkillShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutState)=>void}){
   const [buyError,setBuyError]=useState<string|null>(null);
   const [confirmBuy,setConfirmBuy]=useState<{id:string,cost:number,costGems?:number}|null>(null);
+  const charges = loadout.skillCharges ?? {};
+  const activeChargeId =
+    SKILL_DEFS.find(skill => (charges[skill.id] ?? 0) > 0)?.id ?? null;
   const buySkill=(s:{id:string,cost:number,costGems?:number})=>{
-    if(s.costGems && s.costGems>0){
-      if(loadout.gems < s.costGems){ setBuyError(`Not enough gems — need ${s.costGems}`); return; }
-      onChange({...loadout, skillCharges:{...loadout.skillCharges,[s.id]:(loadout.skillCharges?.[s.id]??0)+1}, bp: loadout.bp, gems: loadout.gems - s.costGems});
+    const curCharges = loadout.skillCharges ?? {};
+    const currentCount = curCharges[s.id] ?? 0;
+    const currentActiveId =
+      SKILL_DEFS.find(skill => (curCharges[skill.id] ?? 0) > 0)?.id ?? null;
+    if (currentActiveId && currentActiveId !== s.id) return;
+    if (currentCount >= 7) {
+      setBuyError("This charge is already at the 7-charge maximum.");
+      return;
+    }
+    if (s.costGems && s.costGems > 0) {
+      if (loadout.gems < s.costGems) {
+        setBuyError(`Not enough gems — need ${s.costGems}`);
+        return;
+      }
+      onChange({
+        ...loadout,
+        skillCharges: { ...curCharges, [s.id]: currentCount + 1 },
+        gems: loadout.gems - s.costGems,
+      });
     } else {
-      if(loadout.bp < s.cost){ setBuyError(`Not enough BP — need ${s.cost.toLocaleString()}`); return; }
-      onChange({...loadout, skillCharges:{...loadout.skillCharges,[s.id]:(loadout.skillCharges?.[s.id]??0)+1}, bp: loadout.bp - s.cost});
+      if (loadout.bp < s.cost) {
+        setBuyError(`Not enough BP — need ${s.cost.toLocaleString()}`);
+        return;
+      }
+      onChange({
+        ...loadout,
+        skillCharges: { ...curCharges, [s.id]: currentCount + 1 },
+        bp: loadout.bp - s.cost,
+      });
     }
   };
   const doConfirmBuy=()=>{
-    if(!confirmBuy) return;
-    const {id,cost,costGems}=confirmBuy;
-    setBuyError(null); setConfirmBuy(null);
-    buySkill({id,cost,costGems});
+    if (!confirmBuy) return;
+    const skill = SKILL_DEFS.find(s => s.id === confirmBuy.id);
+    setConfirmBuy(null);
+    setBuyError(null);
+    if (skill) buySkill(skill);
   };
   return (
     <div className="panel-arcade p-4 max-w-[860px] w-full">
@@ -534,18 +562,41 @@ function SkillShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutS
       </div>
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2">
         {SKILL_DEFS.map(s=>{
-          const owned = (loadout.skillCharges?.[s.id] ?? 0);
-          const isPremium = s.costGems ?? 0;
-          const canBuy = isPremium > 0 ? loadout.gems >= isPremium : loadout.bp >= s.cost;
+          const owned = charges[s.id] ?? 0;
+          const priceGems = s.costGems ?? 0;
+          const lockedByOtherCharge =
+            activeChargeId !== null && activeChargeId !== s.id;
+          const atMax = owned >= 7;
+          const affordable =
+            priceGems > 0
+              ? loadout.gems >= priceGems
+              : loadout.bp >= s.cost;
           return (
             <button key={s.id}
-              onClick={()=>{
+              onClick={() => {
                 setBuyError(null);
-                if(canBuy) setConfirmBuy({id:s.id,cost:s.cost,costGems:s.costGems});
+                if (lockedByOtherCharge) return;
+                if (!affordable) {
+                  setBuyError(
+                    priceGems > 0
+                      ? `Not enough gems — need ${priceGems}`
+                      : `Not enough BP — need ${s.cost.toLocaleString()}`
+                  );
+                  return;
+                }
+                if (atMax) {
+                  setBuyError("This charge is already at the 7-charge maximum.");
+                  return;
+                }
+                setConfirmBuy({
+                  id: s.id,
+                  cost: s.cost,
+                  costGems: s.costGems,
+                });
               }}
               className={`relative p-2 flex flex-col items-center gap-1 border-2 cursor-pointer transition-all ${
                 owned>0 ? "border-neon bg-neon/10 hover:border-neon" :
-                canBuy ? (isPremium?"border-mag bg-mag/10 hover:border-mag":"border-flame/50 bg-[#0b1022] hover:border-flame") :
+                !lockedByOtherCharge && affordable && !atMax ? (priceGems>0?"border-mag bg-mag/10 hover:border-mag":"border-flame/50 bg-[#0b1022] hover:border-flame") :
                 "border-line/30 bg-[#0a0f26] opacity-55"
               }`}
               title={s.desc}
@@ -554,19 +605,21 @@ function SkillShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutS
               <div className="font-pixel text-[6px] text-ink text-center leading-tight">{s.name}</div>
               <div className="font-pixel text-[5px] text-dim text-center">{s.desc}</div>
               <div className="font-pixel text-[6px] text-center mt-1">
-                {owned > 0 ? (
-                  <span className="text-neon">OWNED x{owned}</span>
-                ) : isPremium > 0 ? (
-                  <span className={canBuy?"text-mag":"text-dim"}>
-                    {canBuy?`BUY ${isPremium} GEM`:`${isPremium} GEM`}
+                {lockedByOtherCharge ? (
+                  <span className="text-blood">LOCKED</span>
+                ) : owned > 0 ? (
+                  <span className="text-neon">OWNED x{owned} / 7</span>
+                ) : priceGems > 0 ? (
+                  <span className={affordable?"text-mag":"text-dim"}>
+                    {affordable ? `BUY ${priceGems} GEM` : `NEED ${priceGems} GEM`}
                   </span>
                 ) : (
-                  <span className={canBuy?"text-flame":"text-dim"}>
-                    {canBuy?`BUY ${s.cost} BP`:`${s.cost} BP`}
+                  <span className={affordable?"text-flame":"text-dim"}>
+                    {affordable ? `BUY ${s.cost} BP` : `NEED ${s.cost} BP`}
                   </span>
                 )}
               </div>
-              {isPremium && <div className="font-pixel text-[4px] text-mag/70">PREMIUM</div>}
+              {priceGems > 0 && <div className="font-pixel text-[4px] text-mag/70">PREMIUM</div>}
             </button>
           );
         })}
@@ -834,7 +887,9 @@ function Paused({muted,onResume,onRetry,onMenu,onMute}:{muted:boolean,onResume:(
 function LevelClear({stats,onNext}:{stats:Stats,onNext:()=>void}){
   const isBoss= stats.level%5===0; const last=stats.level>=100;
   const isChallenge = stats.mode==="daily"||stats.mode==="weekly";
-  const gems = isChallenge ? (stats.mode==="daily" ? 5 : 10) : 0;
+  const challengeGems = isChallenge ? (stats.mode==="daily" ? 5 : 10) : 0;
+  const milestoneGems = !isChallenge && stats.level>0 && stats.level%10===0 ? stats.level : 0;
+  const gems = challengeGems + milestoneGems;
   return (
     <Backdrop>
       <div className="panel-arcade anim-pop p-8 w-[420px] flex flex-col items-center gap-4">
@@ -848,7 +903,7 @@ function LevelClear({stats,onNext}:{stats:Stats,onNext:()=>void}){
           <div className="flex items-center gap-2 bg-[#1a002a] border border-mag/40 px-4 py-2 rounded">
             <span className="font-pixel text-[12px] text-mag">✦</span>
             <span className="font-pixel text-[10px] text-mag">+{gems} GEMS</span>
-            <span className="font-pixel text-[6px] text-dim">{stats.mode.toUpperCase()} REWARD</span>
+            <span className="font-pixel text-[6px] text-dim">{isChallenge?stats.mode.toUpperCase()+" REWARD":"MILESTONE REWARD"}</span>
           </div>
         )}
         <div className="grid grid-cols-2 gap-2.5 w-full">
@@ -1206,6 +1261,7 @@ export default function App(){
                         const next = {...loadout.skillCharges};
                         next[s.id] = (next[s.id] ?? 0) - 1;
                         setLoadoutState({...loadout, skillCharges: next});
+                        saveLoadout({...loadout, skillCharges: next});
                         eng()?.applySkillCharges(next);
                         // trigger the skill directly
                         eng()?.applyPower(s.id as PowerKind);

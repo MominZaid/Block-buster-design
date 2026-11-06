@@ -148,7 +148,7 @@ export type VersusState = DuelState;
 const CURSE_COLORS: [string, string][] = [["#a83bff", "#4d0f8f"], ["#7a2fd0", "#2a0f4d"], ["#ff3d5a", "#7a1220"]];
 const EMPTY_FX = (): FxState => ({
   wide: 0, slow: 0, magnet: 0, freeze: 0, fast: 0, shrink: 0, poison: 0,
-  chaos: 0, chaosTick: 0, gravity: 0, invisible: 0, dilate: 0, homing: 0,
+  chaos: 0, chaosTick: 0, gravity: 0, invisible: 0, dilate: 0, thunder: 0,
   blind: 0, invert: 0, frag: 0,
   helper: 0, grease: 0, tiny: 0, twopaddle: 0, stickybad: 0, heavy: 0, ballshrink: 0, teleport: 0, stun: 0, ghost: 0,
 });
