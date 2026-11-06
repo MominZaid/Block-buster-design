@@ -776,7 +776,7 @@ function DuelPrompt({
 }
 
 // ------------------------------------------------------------------ screens
-function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt}:{hs:Hs,muted:boolean,onStart:(m:Mode)=>void,onMute:()=>void,onBuilder:()=>void,onLoadout:()=>void,onDuelPrompt:()=>void}){
+function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,eng}:{hs:Hs,muted:boolean,onStart:(m:Mode)=>void,onMute:()=>void,onBuilder:()=>void,onLoadout:()=>void,onDuelPrompt:()=>void,eng:()=>Engine|null}){
   const isAndroid = /Android/i.test(navigator.userAgent || "");
   const daily=getChallenge("daily"); const weekly=getChallenge("weekly");
   const dailyBest= Number(localStorage.getItem(`bb_best_${daily.id}`)??0);
@@ -1340,7 +1340,7 @@ export default function App(){
         {builderOpen ? <Builder onClose={()=>setBuilderOpen(false)} engineRef={engineRef}/> :
          loadoutOpen ? <Loadout loadout={loadout} onChange={(l)=>{ setLoadoutState(l); saveLoadout(l); }} onClose={()=>setLoadoutOpen(false)}/> :
           <>
-            {screen==="menu" && <Menu hs={hs} muted={muted} onStart={start} onMute={toggleMute} onBuilder={()=>setBuilderOpen(true)} onLoadout={()=>setLoadoutOpen(true)} onDuelPrompt={()=>setDuelPrompt(true)}/>}
+            {screen==="menu" && <Menu hs={hs} muted={muted} onStart={start} onMute={toggleMute} onBuilder={()=>setBuilderOpen(true)} onLoadout={()=>setLoadoutOpen(true)} onDuelPrompt={()=>setDuelPrompt(true)} eng={eng}/>}
             {screen==="paused" && <Paused muted={muted} onResume={()=>{ui(); eng()?.togglePause();}} onRetry={()=>{ui(); eng()?.retry();}} onMenu={()=>{ui(); eng()?.toMenu();}} onMute={toggleMute}/>}
             {screen==="levelclear" && stats && <LevelClear stats={stats} onNext={()=>{ui(); eng()?.nextLevel();}}/>}
             {screen==="gameover" && stats && <GameOver stats={stats} isHigh={isNewHigh} onRetry={()=>{ui(); eng()?.retry();}} onMenu={()=>{ui(); eng()?.toMenu();}}/>}
