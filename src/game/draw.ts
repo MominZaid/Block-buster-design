@@ -499,35 +499,40 @@ function drawBlackHole(ctx: CanvasRenderingContext2D, e: Engine) {
   if (!e.blackHole.active) return;
   const bh = e.blackHole;
   const t = bh.t * 4;
-  // accretion disk - violet-orange ring
+  const pulse = 1 + 0.08 * Math.sin(t * 3);
   ctx.save();
   ctx.translate(bh.x, bh.y);
-  ctx.rotate(t * 0.3);
-  const ringGrad = ctx.createRadialGradient(0, 0, bh.r * 0.6, 0, 0, bh.r * 1.1);
-  ringGrad.addColorStop(0, "rgba(180,140,255,0.7)");
-  ringGrad.addColorStop(0.3, "rgba(138,43,226,0.6)");
-  ringGrad.addColorStop(0.7, "rgba(255,140,0,0.4)");
-  ringGrad.addColorStop(1, "rgba(80,10,120,0)");
+  ctx.rotate(t * 0.5);
+  // Compact dark center (pitch-black void)
+  ctx.fillStyle = "rgba(10,5,40,0.9)";
+  ctx.beginPath();
+  ctx.arc(0, 0, bh.r * 0.35, 0, Math.PI * 2);
+  ctx.fill();
+  // Tilted violet-purple accretion ring
+  ctx.save();
+  ctx.rotate(t * 0.4);
+  const ringGrad = ctx.createRadialGradient(0, 0, bh.r * 0.4, 0, 0, bh.r * 0.9);
+  ringGrad.addColorStop(0, "rgba(138,43,226,0.8)");
+  ringGrad.addColorStop(0.35, "rgba(180,140,255,0.6)");
+  ringGrad.addColorStop(0.7, "rgba(140,80,255,0.3)");
+  ringGrad.addColorStop(1, "rgba(60,30,120,0)");
   ctx.fillStyle = ringGrad;
+  ctx.save();
+  ctx.scale(1, 0.6);
   ctx.beginPath();
-  ctx.ellipse(0, 0, bh.r * 0.9, bh.r * 0.55, 0, 0, Math.PI * 1.55);
+  ctx.ellipse(0, 0, bh.r * 0.88, bh.r, 0, 0, Math.PI * 1.7);
   ctx.fill();
-  // event horizon
-  const ehGrad = ctx.createRadialGradient(0, 0, bh.r * 0.1, 0, 0, bh.r);
-  ehGrad.addColorStop(0, "rgba(30,10,60,0.95)");
-  ehGrad.addColorStop(0.5, "rgba(40,10,90,0.7)");
-  ehGrad.addColorStop(1, "rgba(60,30,120,0.3)");
-  ctx.fillStyle = ehGrad;
-  ctx.beginPath();
-  ctx.arc(0, 0, bh.r, 0, Math.PI * 2);
-  ctx.fill();
-  // light bending halo
-  const haloGrad = ctx.createRadialGradient(0, 0, bh.r * 0.9, 0, 0, bh.r * 2);
-  haloGrad.addColorStop(0.5, "rgba(180,140,255,0.35)");
-  haloGrad.addColorStop(1, "rgba(60,0,120,0)");
+  ctx.restore();
+  ctx.restore();
+  // Soft luminous purple halo
+  const haloGrad = ctx.createRadialGradient(0, 0, bh.r * 0.3, 0, 0, bh.r * 1.8);
+  haloGrad.addColorStop(0, "rgba(140,80,255,0.4)");
+  haloGrad.addColorStop(0.5, "rgba(138,43,226,0.25)");
+  haloGrad.addColorStop(0.8, "rgba(80,60,160,0.1)");
+  haloGrad.addColorStop(1, "rgba(60,30,120,0)");
   ctx.fillStyle = haloGrad;
   ctx.beginPath();
-  ctx.arc(0, 0, bh.r * 2, 0, Math.PI * 2);
+  ctx.arc(0, 0, bh.r * 1.8, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
