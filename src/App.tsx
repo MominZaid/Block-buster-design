@@ -793,10 +793,10 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt}:{hs:Hs,
     "Watch rewarded ads in Loadout for +3 Gems.",
     "Bosses at levels 5,10,15...100 award 5 Gems on defeat.",
     "Gems buy premium galaxy skins in Loadout (PREMIUM tab).",
-    "In Siege, clear a row OR column to advance — no timer!",
+    "Bosses at levels 5,10,15...100 award 5 Gems on defeat.",
     "Duel: cursed bricks fire at BOTH sides when broken.",
     "Shield barrier (bottom line) ricochets enemy shots back up!",
-    "Magma Ball activates after 30s of survival — burns everything.",
+    "Use the Black Hole skill charge to wipe out all bricks on screen.",
     "Grease bolts from Colossus slide your paddle — dodge the dotted lines!",
     "Lightning bolts stun your paddle and slow the ball for 7s.",
     "Helper paddle rescues low balls — catch the HELPER powerup!",
@@ -830,7 +830,7 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt}:{hs:Hs,
             <div className="mt-2 font-pixel text-[7px] text-neon">✦ 650 Gems total: 10/20/30...100 per milestone + 5 per boss</div>
             <div className="mt-1 font-pixel text-[7px] text-ember">BEST <span className="text-flame">{hs.c.toLocaleString()}</span></div>
           </button>
-          <button onClick={()=>onStart("survival")} className="group w-[250px] panel-arcade p-3.5 text-left transition-all hover:-translate-y-1 hover:border-mag hover:shadow-[0_0_34px_rgba(255,46,166,0.35)] cursor-pointer">
+          /* Endless Survive DISABLED */<button style="display:none" disabled onClick={()=>onStart("survival")} className="group w-[250px] panel-arcade p-3.5 text-left transition-all hover:-translate-y-1 hover:border-mag hover:shadow-[0_0_34px_rgba(255,46,166,0.35)] cursor-pointer">
             <div className="text-mag flex items-center gap-2.5 mb-2.5"><IconSiege/><span className="font-pixel text-[12px]">ENDLESS SURVIVE</span><span className="ml-auto font-pixel text-[6px] bg-mag text-white px-1.5 py-0.5">ENDLESS</span></div>
             <p className="text-[12px] leading-snug text-dim font-medium">Survive as long as possible. Each phase brings increasingly aggressive brick attacks.</p>
             <div className="mt-2 font-pixel text-[7px] text-ember">BEST <span className="text-flame">{hs.s.toLocaleString()}</span> · PH {hs.sp>0?hs.sp:"—"}</div>
@@ -842,7 +842,7 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt}:{hs:Hs,
           </button>
           <button onClick={onLoadout} className="group w-[250px] panel-arcade p-3.5 text-left transition-all hover:-translate-y-1 hover:border-ember hover:shadow-[0_0_34px_rgba(255,176,46,0.35)] cursor-pointer">
             <div className="text-ember flex items-center gap-2.5 mb-2.5"><IconLoadout/><span className="font-pixel text-[11px]">LOADOUT</span><span className="ml-auto font-pixel text-[6px] bg-ember text-black px-1.5 py-0.5">SKINS</span></div>
-            <p className="text-[12px] leading-snug text-dim font-medium">Preview and buy paddle and ball skins using BP earned in Campaign and Siege.</p>
+            <p className="text-[12px] leading-snug text-dim font-medium">Preview and buy paddle and ball skins using BP earned in Campaign.</p>
             <div className="mt-2 font-pixel text-[7px] text-ember">WALLET <span className="text-flame">{loadoutProgress().bp.toLocaleString()} BP</span></div>
           </button>
         </div>
@@ -964,8 +964,8 @@ function LevelClear({stats,onNext}:{stats:Stats,onNext:()=>void}){
   );
 }
 function GameOver({stats,isHigh,onRetry,onMenu}:{stats:Stats,isHigh:boolean,onRetry:()=>void,onMenu:()=>void}){
-  const survival=stats.mode==="survival"; const challenge= stats.mode==="daily"||stats.mode==="weekly";
-  return <Backdrop><div className="panel-arcade anim-pop p-8 w-[460px] flex flex-col items-center gap-4"><h2 className="font-pixel text-[24px] text-blood text-glow-blood">GAME OVER</h2>{isHigh&&<div className="font-pixel text-[9px] text-flame anim-blink -mt-1">NEW HIGH SCORE</div>}{challenge? <p className="font-pixel text-[7px] text-dim text-center">{stats.challengeId} · {fmtTime(stats.time)}</p> : survival? <p className="font-pixel text-[8px] text-dim">SURVIVED {fmtTime(stats.time)} · PHASE {stats.phase}</p> : <p className="font-pixel text-[8px] text-dim">FELL AT LEVEL {stats.level}</p>}<div className="grid grid-cols-2 gap-2.5 w-full"><Stat label="FINAL SCORE" value={stats.score.toLocaleString()} accent="text-flame"/><Stat label="BEST COMBO" value={`x${stats.maxCombo.toFixed(1)}`}/><Stat label="BRICKS" value={String(stats.bricks)}/><Stat label="TIME" value={fmtTime(stats.time)}/></div>{challenge && (<div className="panel-arcade p-3 w-full"><div className="font-pixel text-[7px] text-flame">DAILY / WEEKLY QUESTS</div><div className="font-pixel text-[7px] text-ink mt-1">{stats.questsDone?.length ?? 0} COMPLETED · +BP CREDITED</div><div className="font-ui text-[11px] text-dim mt-1">{(stats.questsDone ?? []).join(" · ") || "No quests completed this run"}</div></div>)}<div className="flex gap-3 w-full mt-1"><ABtn color="fire" onClick={onRetry} className="flex-1 justify-center"><IconRetry/> {challenge?"RETRY CHALLENGE": survival?"RE-ENTER ENDLESS":"TRY AGAIN"}</ABtn><ABtn color="ghost" onClick={onMenu} className="flex-1 justify-center"><IconHome/> MENU</ABtn></div></div></Backdrop>;
+  const challenge= stats.mode==="daily"||stats.mode==="weekly";
+  return <Backdrop><div className="panel-arcade anim-pop p-8 w-[460px] flex flex-col items-center gap-4"><h2 className="font-pixel text-[24px] text-blood text-glow-blood">GAME OVER</h2>{isHigh&&<div className="font-pixel text-[9px] text-flame anim-blink -mt-1">NEW HIGH SCORE</div>}{challenge? <p className="font-pixel text-[7px] text-dim text-center">{stats.challengeId} · {fmtTime(stats.time)}</p> : <p className="font-pixel text-[8px] text-dim">FELL AT LEVEL {stats.level}</p>}<div className="grid grid-cols-2 gap-2.5 w-full"><Stat label="FINAL SCORE" value={stats.score.toLocaleString()} accent="text-flame"/><Stat label="BEST COMBO" value={`x${stats.maxCombo.toFixed(1)}`}/><Stat label="BRICKS" value={String(stats.bricks)}/><Stat label="TIME" value={fmtTime(stats.time)}/></div>{challenge && (<div className="panel-arcade p-3 w-full"><div className="font-pixel text-[7px] text-flame">DAILY / WEEKLY QUESTS</div><div className="font-pixel text-[7px] text-ink mt-1">{stats.questsDone?.length ?? 0} COMPLETED · +BP CREDITED</div><div className="font-ui text-[11px] text-dim mt-1">{(stats.questsDone ?? []).join(" · ") || "No quests completed this run"}</div></div>)}<div className="flex gap-3 w-full mt-1"><ABtn color="fire" onClick={onRetry} className="flex-1 justify-center"><IconRetry/> {challenge?"RETRY CHALLENGE": "TRY AGAIN"}</ABtn><ABtn color="ghost" onClick={onMenu} className="flex-1 justify-center"><IconHome/> MENU</ABtn></div></div></Backdrop>;
 }
 function Victory({stats,onRetry,onMenu}:{stats:Stats,onRetry:()=>void,onMenu:()=>void}){
   const challenge = stats.mode==="daily"||stats.mode==="weekly";
@@ -1072,7 +1072,7 @@ export default function App(){
       setHs(prev=>{
         const next={...prev};
         if(st.mode==="campaign"||st.mode==="custom"){ if(st.score>next.c) next.c=st.score; }
-        else if(st.mode==="survival"){ if(st.score>next.s) next.s=st.score; if(st.phase>next.sp) next.sp=st.phase; }
+        
         else if(st.mode==="daily"){ if(st.score>(next.d??0)) next.d=st.score; try{ const k=`bb_best_${st.challengeId}`; const prevBest=Number(localStorage.getItem(k)??0); if(st.score>prevBest) localStorage.setItem(k,String(st.score)); }catch{} }
         else if(st.mode==="weekly"){ if(st.score>(next.w??0)) next.w=st.score; try{ const k=`bb_best_${st.challengeId}`; const prevBest=Number(localStorage.getItem(k)??0); if(st.score>prevBest) localStorage.setItem(k,String(st.score)); }catch{} }
         saveHs(next); return next;
@@ -1080,7 +1080,7 @@ export default function App(){
     }
   },[]);
 
-  // BP is awarded per destroyed brick, but only Campaign and Siege call this
+  // BP is awarded per destroyed brick in Campaign
   // engine callback. Duel/daily/custom challenge scores never mint currency.
   // BP earnings are increased by 80% so paddle & ball skins are more affordable.
   const BP_MULT = 1.8;
@@ -1123,7 +1123,7 @@ export default function App(){
     // Show interstitial before starting a new run (except versus)
     if(m!=="versus") showInterstitial().catch(console.error);
     if(m==="campaign") eng()?.startCampaign();
-    else if(m==="survival") eng()?.startSurvival();
+    // survival disabled
     else if(m==="daily") eng()?.startChallenge(getChallenge("daily"));
     else if(m==="weekly") eng()?.startChallenge(getChallenge("weekly"));
     else if(m==="versus") setDuelPrompt(true);
@@ -1237,7 +1237,7 @@ export default function App(){
     return cleanup;
   };
 
-  const isNewHigh= !!stats && stats.score>0 && ((stats.mode==="campaign"||stats.mode==="custom")? stats.score>=hs.c : stats.mode==="survival"? stats.score>=hs.s : stats.mode==="daily"? stats.score>= (hs.d??0) : stats.score>= (hs.w??0));
+  const isNewHigh= !!stats && stats.score>0 && ((stats.mode==="campaign"||stats.mode==="custom")? stats.score>=hs.c :  stats.mode==="daily"? stats.score>= (hs.d??0) : stats.score>= (hs.w??0));
   // Versus end modal trigger via the loop signal
   const [showVersusEnd, setShowVersusEnd] = useState(false);
   useEffect(() => {
@@ -1280,7 +1280,7 @@ export default function App(){
             <button onClick={()=>setConfirmExit(true)} className="absolute top-2 left-2 z-10 flex items-center gap-1.5 font-pixel text-[7px] bg-[#0b1022]/90 border border-line text-dim hover:text-ink hover:border-dim px-2.5 py-1.5 backdrop-blur cursor-pointer transition-colors"><IconBack/> BACK</button>
             <div className="absolute top-2 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
               <div className="font-pixel text-[6px] bg-black/60 border border-line/60 text-dim px-3 py-1.5 backdrop-blur flex items-center gap-2">
-                {eng()?.mode==="campaign"? `LV ${eng()?.level??1}/100` : eng()?.mode==="survival"? `SIEGE PH ${eng()?.phase??1}` : eng()?.mode==="daily"? `DAILY` : eng()?.mode==="weekly"? `WEEKLY` : `CUSTOM`}
+                {eng()?.mode==="campaign"? `LV ${eng()?.level??1}/100` :  eng()?.mode==="daily"? `DAILY` : eng()?.mode==="weekly"? `WEEKLY` : `CUSTOM`}
                 <span className="opacity-40">|</span><span className="text-ink capitalize">{eng()?.mode}</span>
                 {(eng()?.mode==="daily"||eng()?.mode==="weekly") && eng()?.challengeTimeLeft!=null && eng()?.challenge?.timeLimit ? <span className="text-flame">⏱ {Math.ceil(eng()!.challengeTimeLeft!)}s</span> : null}
                 <span className="opacity-60 ml-1">P:PAUSE</span>
@@ -1366,7 +1366,7 @@ export default function App(){
           <Backdrop>
             <div className="panel-arcade anim-pop p-7 w-[400px] flex flex-col items-center gap-4">
               <h2 className="font-pixel text-[16px] text-blood">EXIT TO MENU?</h2>
-              <p className="font-ui text-[12px] text-dim text-center">Your current run will be lost. Progress in Campaign and Siege is not saved mid-run.</p>
+              <p className="font-ui text-[12px] text-dim text-center">Your current run will be lost. Progress in Campaign is not saved mid-run.</p>
               <div className="flex gap-3 w-full">
                 <ABtn color="ghost" onClick={()=>setConfirmExit(false)} className="flex-1 justify-center">KEEP PLAYING</ABtn>
                 <ABtn color="fire" onClick={()=>{

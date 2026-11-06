@@ -134,7 +134,7 @@ export class Engine {
 
   // modes
   startCampaign(){ this.sfx.ensure(); this.mode="campaign"; this.level=1; this.lives=10; this.score=0; this.runT=0; this.bricksDestroyed=0; this.projectilesBlocked=0; this.challenge=undefined; this.customCode=undefined; this.resetField(); this.loadLevel(); this.screen="playing"; this.paused=false; this.onScreen("playing"); }
-  startSurvival(){ this.sfx.ensure(); this.mode="survival"; this.lives=5; this.score=0; this.runT=0; this.timeSurvived=0; this.phase=1; this.phaseT=0; this.spawnT=1.4; this.bricksDestroyed=0; this.projectilesBlocked=0; this.challenge=undefined; this.customCode=undefined; this.resetField(); this.setBricks([]); this.siegeScale = 0.7; for(let row=0;row<4;row++) this.spawnRow(86+row*28); this.balls=[this.stuckBall()]; this.banner={title:"SIEGE",sub:`PHASE 1 — ${phaseName(1)}`,t:2.4}; this.screen="playing"; this.paused=false; this.onScreen("playing"); }
+  startSurvival(){ /* disabled */ }
   startChallenge(spec:ChallengeSpec){ this.sfx.ensure(); this.mode=spec.id.startsWith("daily")?"daily":"weekly"; this.challenge=spec; this.challengeId=spec.id; this.lives=spec.lives; this.score=0; this.runT=0; this.challengeTimeLeft=spec.timeLimit; this.bricksDestroyed=0; this.projectilesBlocked=0; this.resetField(); const def=buildChallengeLevel(spec); this.setBricks(def.bricks); this.balls=[this.stuckBall()]; this.banner={title: spec.title.split("—")[0].trim(), sub: spec.subtitle, t:2.6}; this.screen="playing"; this.paused=false; this.onScreen("playing"); }
   startCustom(code:string){ this.sfx.ensure(); this.mode="custom"; this.customCode=code; this.lives=3; this.score=0; this.runT=0; this.bricksDestroyed=0; this.projectilesBlocked=0; this.resetField(); const def=buildFromCode(code); if(!def){ this.setBricks([]); this.banner={title:"INVALID CODE", sub:"COULD NOT DECODE MAP", t:2}; } else { this.setBricks(def.bricks); this.banner={title:"CUSTOM MAP", sub: `${def.bricks.length} BRICKS`, t:2}; } this.balls=[this.stuckBall()]; this.screen="playing"; this.paused=false; this.onScreen("playing"); }
   // builder play helper
@@ -167,7 +167,7 @@ export class Engine {
       return;
     }
     if(this.mode==="campaign") this.startCampaign();
-    else if(this.mode==="survival") this.startSurvival();
+    // survival disabled
     else if(this.mode==="daily"||this.mode==="weekly"){ if(this.challenge) this.startChallenge(this.challenge); else this.startCampaign(); }
     else if(this.mode==="custom"&&this.customCode) this.startCustom(this.customCode);
     else this.toMenu();
@@ -561,7 +561,7 @@ export class Engine {
     if(b.hp<=0){
       b.dead=true;
       this.bricksDestroyed++;
-      if(this.mode==="campaign"||this.mode==="survival") this.onBP(0.5);
+      if(this.mode==="campaign") this.onBP(0.5);
       this.score+=1500;
       this.burst(b.x+b.w/2,b.y+b.h/2,"#ff3d3d",80,true);
       this.flash=Math.max(this.flash,0.9);
