@@ -416,22 +416,25 @@ export function buildChallengeLevel(spec: ChallengeSpec): LevelDef {
 }
 
 // ---------------------------------------------------------------------------
-// Survival / Siege
+// Endless Survive
 // ---------------------------------------------------------------------------
 export function phaseName(p: number): string {
-  if (p === 1) return "THE WARM-UP";
-  if (p === 2) return "THE BARRAGE";
-  if (p === 3) return "THE SWARM";
-  if (p === 4) return "CHAOS";
-  if (p === 5) return "ANNIHILATION";
-  return `CHAOS+${p - 3}`;
+  if (p === 1) return "START";
+  if (p === 2) return "STORM";
+  if (p === 3) return "SIEGE";
+  if (p === 4) return "MAELSTROM";
+  if (p === 5) return "CATACLYSM";
+  if (p === 6) return "APOCALYPSE";
+  return `CHAOS+${p - 5}`;
 }
 export function survivalWeights(phase: number): [BrickKind, number][] {
-  const w: [BrickKind, number][] = [["normal", 50], ["spitter", 16]];
-  if (phase >= 2) w.push(["sniper", 12], ["shielder", 8]);
-  if (phase >= 3) w.push(["suicide", 10], ["healer", 5]);
-  if (phase >= 4) w.push(["spitter", 8], ["sniper", 8]);
-  if (phase >= 5) w.push(["boss", 3]);
+  // Aggressive brick attacks ramp up each phase
+  const w: [BrickKind, number][] = [["normal", 50], ["spitter", 12]];
+  if (phase >= 2) w.push(["suicide", 15], ["sniper", 10], ["shielder", 6]);
+  if (phase >= 3) w.push(["suicide", 18], ["sniper", 12], ["healer", 5], ["spitter", 10]);
+  if (phase >= 4) w.push(["suicide", 22], ["sniper", 15], ["healer", 8], ["spitter", 14], ["boss", 4]);
+  if (phase >= 5) w.push(["suicide", 28], ["sniper", 18], ["healer", 10], ["spitter", 18], ["boss", 6], ["spitter", 6]);
+  if (phase >= 6) w.push(["suicide", 35], ["sniper", 22], ["healer", 12], ["boss", 8], ["spitter", 12]);
   return w;
 }
 export function standardHp(phase: number): number { return phase >= 3 ? 2 : 1; }
