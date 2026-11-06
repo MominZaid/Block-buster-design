@@ -164,15 +164,6 @@ function drawMapBackground(ctx: CanvasRenderingContext2D, e: Engine) {
 // ---------------------------------------------------------------------------
 
 function drawBricks(ctx: CanvasRenderingContext2D, e: Engine) {
-  // Apply siege mode scaling
-  const scale = e.mode === "survival" ? (e.siegeScale ?? 0.7) : 1;
-  ctx.save();
-  if (scale !== 1) {
-    // Scale around the center of the play area for bricks
-    ctx.translate(W/2, H/2);
-    ctx.scale(scale, scale);
-    ctx.translate(-W/2, -H/2);
-  }
   for (const b of e.bricks) {
     ctx.fillStyle = b.color;
     rr(ctx, b.x, b.y, b.w, b.h, 4);
@@ -363,7 +354,6 @@ function drawBricks(ctx: CanvasRenderingContext2D, e: Engine) {
       ctx.fill();
     }
   }
-  ctx.restore(); // restore siege scale
 
   // sniper aim line
   if (e.sniperAim) {

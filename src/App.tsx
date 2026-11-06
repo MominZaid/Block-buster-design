@@ -776,7 +776,7 @@ function DuelPrompt({
 }
 
 // ------------------------------------------------------------------ screens
-function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt}:{hs:Hs,muted:boolean,onStart:(m:Mode)=>void,onMute:()=>void,onBuilder:()=>void,onLoadout:()=>void,onDuelPrompt:()=>void}){
+function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,eng}:{hs:Hs,muted:boolean,onStart:(m:Mode)=>void,onMute:()=>void,onBuilder:()=>void,onLoadout:()=>void,onDuelPrompt:()=>void,eng:()=>Engine|null}){
   const isAndroid = /Android/i.test(navigator.userAgent || "");
   const daily=getChallenge("daily"); const weekly=getChallenge("weekly");
   const dailyBest= Number(localStorage.getItem(`bb_best_${daily.id}`)??0);
@@ -831,8 +831,8 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt}:{hs:Hs,
             <div className="mt-1 font-pixel text-[7px] text-ember">BEST <span className="text-flame">{hs.c.toLocaleString()}</span></div>
           </button>
           <button onClick={()=>onStart("survival")} className="group w-[250px] panel-arcade p-3.5 text-left transition-all hover:-translate-y-1 hover:border-mag hover:shadow-[0_0_34px_rgba(255,46,166,0.35)] cursor-pointer">
-            <div className="text-mag flex items-center gap-2.5 mb-2.5"><IconSiege/><span className="font-pixel text-[12px]">ENDLESS SURVIVE</span><span className="ml-auto font-pixel text-[6px] bg-mag text-white px-1.5 py-0.5">ENDLESS</span></div>
-            <p className="text-[12px] leading-snug text-dim font-medium">Survive as long as possible. Each phase brings increasingly aggressive brick attacks.</p>
+            <div className="text-mag flex items-center gap-2.5 mb-2.5"><IconSiege/><span className="font-pixel text-[12px]">SIEGE SWARM</span><span className="ml-auto font-pixel text-[6px] bg-mag text-white px-1.5 py-0.5">SWARM</span></div>
+            <p className="text-[12px] leading-snug text-dim font-medium">Enemies and attack bricks enter from above. Survive as long as possible; waves get faster and more aggressive. Clear bricks to push formation back.</p>
             <div className="mt-2 font-pixel text-[7px] text-ember">BEST <span className="text-flame">{hs.s.toLocaleString()}</span> · PH {hs.sp>0?hs.sp:"—"}</div>
           </button>
           <button onClick={onDuelPrompt} className="group w-[250px] panel-arcade p-3.5 text-left transition-all hover:-translate-y-1 hover:border-blood hover:shadow-[0_0_34px_rgba(255,61,90,0.35)] cursor-pointer">
@@ -965,7 +965,7 @@ function LevelClear({stats,onNext}:{stats:Stats,onNext:()=>void}){
 }
 function GameOver({stats,isHigh,onRetry,onMenu}:{stats:Stats,isHigh:boolean,onRetry:()=>void,onMenu:()=>void}){
   const survival=stats.mode==="survival"; const challenge= stats.mode==="daily"||stats.mode==="weekly";
-  return <Backdrop><div className="panel-arcade anim-pop p-8 w-[460px] flex flex-col items-center gap-4"><h2 className="font-pixel text-[24px] text-blood text-glow-blood">GAME OVER</h2>{isHigh&&<div className="font-pixel text-[9px] text-flame anim-blink -mt-1">NEW HIGH SCORE</div>}{challenge? <p className="font-pixel text-[7px] text-dim text-center">{stats.challengeId} · {fmtTime(stats.time)}</p> : survival? <p className="font-pixel text-[8px] text-dim">SURVIVED {fmtTime(stats.time)} · PHASE {stats.phase}</p> : <p className="font-pixel text-[8px] text-dim">FELL AT LEVEL {stats.level}</p>}<div className="grid grid-cols-2 gap-2.5 w-full"><Stat label="FINAL SCORE" value={stats.score.toLocaleString()} accent="text-flame"/><Stat label="BEST COMBO" value={`x${stats.maxCombo.toFixed(1)}`}/><Stat label="BRICKS" value={String(stats.bricks)}/><Stat label="TIME" value={fmtTime(stats.time)}/></div>{challenge && (<div className="panel-arcade p-3 w-full"><div className="font-pixel text-[7px] text-flame">DAILY / WEEKLY QUESTS</div><div className="font-pixel text-[7px] text-ink mt-1">{stats.questsDone?.length ?? 0} COMPLETED · +BP CREDITED</div><div className="font-ui text-[11px] text-dim mt-1">{(stats.questsDone ?? []).join(" · ") || "No quests completed this run"}</div></div>)}<div className="flex gap-3 w-full mt-1"><ABtn color="fire" onClick={onRetry} className="flex-1 justify-center"><IconRetry/> {challenge?"RETRY CHALLENGE": survival?"RE-ENTER ENDLESS":"TRY AGAIN"}</ABtn><ABtn color="ghost" onClick={onMenu} className="flex-1 justify-center"><IconHome/> MENU</ABtn></div></div></Backdrop>;
+  return <Backdrop><div className="panel-arcade anim-pop p-8 w-[460px] flex flex-col items-center gap-4"><h2 className="font-pixel text-[24px] text-blood text-glow-blood">GAME OVER</h2>{isHigh&&<div className="font-pixel text-[9px] text-flame anim-blink -mt-1">NEW HIGH SCORE</div>}{challenge? <p className="font-pixel text-[7px] text-dim text-center">{stats.challengeId} · {fmtTime(stats.time)}</p> : survival? <p className="font-pixel text-[8px] text-dim">SURVIVED {fmtTime(stats.time)} · PHASE {stats.phase}</p> : <p className="font-pixel text-[8px] text-dim">FELL AT LEVEL {stats.level}</p>}<div className="grid grid-cols-2 gap-2.5 w-full"><Stat label="FINAL SCORE" value={stats.score.toLocaleString()} accent="text-flame"/><Stat label="BEST COMBO" value={`x${stats.maxCombo.toFixed(1)}`}/><Stat label="BRICKS" value={String(stats.bricks)}/><Stat label="TIME" value={fmtTime(stats.time)}/></div>{challenge && (<div className="panel-arcade p-3 w-full"><div className="font-pixel text-[7px] text-flame">DAILY / WEEKLY QUESTS</div><div className="font-pixel text-[7px] text-ink mt-1">{stats.questsDone?.length ?? 0} COMPLETED · +BP CREDITED</div><div className="font-ui text-[11px] text-dim mt-1">{(stats.questsDone ?? []).join(" · ") || "No quests completed this run"}</div></div>)}<div className="flex gap-3 w-full mt-1"><ABtn color="fire" onClick={onRetry} className="flex-1 justify-center"><IconRetry/> {challenge?"RETRY CHALLENGE": "TRY AGAIN"}</ABtn><ABtn color="ghost" onClick={onMenu} className="flex-1 justify-center"><IconHome/> MENU</ABtn></div></div></Backdrop>;
 }
 function Victory({stats,onRetry,onMenu}:{stats:Stats,onRetry:()=>void,onMenu:()=>void}){
   const challenge = stats.mode==="daily"||stats.mode==="weekly";
@@ -1335,7 +1335,7 @@ export default function App(){
         {builderOpen ? <Builder onClose={()=>setBuilderOpen(false)} engineRef={engineRef}/> :
          loadoutOpen ? <Loadout loadout={loadout} onChange={(l)=>{ setLoadoutState(l); saveLoadout(l); }} onClose={()=>setLoadoutOpen(false)}/> :
           <>
-            {screen==="menu" && <Menu hs={hs} muted={muted} onStart={start} onMute={toggleMute} onBuilder={()=>setBuilderOpen(true)} onLoadout={()=>setLoadoutOpen(true)} onDuelPrompt={()=>setDuelPrompt(true)}/>}
+            {screen==="menu" && <Menu hs={hs} muted={muted} onStart={start} onMute={toggleMute} onBuilder={()=>setBuilderOpen(true)} onLoadout={()=>setLoadoutOpen(true)} onDuelPrompt={()=>setDuelPrompt(true)} eng={eng}/>}
             {screen==="paused" && <Paused muted={muted} onResume={()=>{ui(); eng()?.togglePause();}} onRetry={()=>{ui(); eng()?.retry();}} onMenu={()=>{ui(); eng()?.toMenu();}} onMute={toggleMute}/>}
             {screen==="levelclear" && stats && <LevelClear stats={stats} onNext={()=>{ui(); eng()?.nextLevel();}}/>}
             {screen==="gameover" && stats && <GameOver stats={stats} isHigh={isNewHigh} onRetry={()=>{ui(); eng()?.retry();}} onMenu={()=>{ui(); eng()?.toMenu();}}/>}
