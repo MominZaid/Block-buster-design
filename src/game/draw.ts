@@ -498,42 +498,88 @@ function drawHelper(ctx: CanvasRenderingContext2D, e: Engine) {
 function drawBlackHole(ctx: CanvasRenderingContext2D, e: Engine) {
   if (!e.blackHole.active) return;
   const bh = e.blackHole;
-  const t = bh.t * 4;
-  const pulse = 1 + 0.08 * Math.sin(t * 3);
+  // Decouple visual size from the much larger gameplay pull radius.
+  const r = Math.max(9, Math.min(42, bh.r * 0.28));
+  const coreR = r * 0.72;
+  const diskX = r * 3.1;
+  const diskY = r * 0.68;
+
   ctx.save();
   ctx.translate(bh.x, bh.y);
-  ctx.rotate(t * 0.5);
-  // Compact dark center (pitch-black void)
-  ctx.fillStyle = "rgba(10,5,40,0.9)";
-  ctx.beginPath();
-  ctx.arc(0, 0, bh.r * 0.35, 0, Math.PI * 2);
-  ctx.fill();
-  // Tilted violet-purple accretion ring
+  ctx.rotate(-0.06 + Math.sin(bh.t * 0.5) * 0.02);
+
+  // Restrained halo behind the disk.
   ctx.save();
-  ctx.rotate(t * 0.4);
-  const ringGrad = ctx.createRadialGradient(0, 0, bh.r * 0.4, 0, 0, bh.r * 0.9);
-  ringGrad.addColorStop(0, "rgba(138,43,226,0.8)");
-  ringGrad.addColorStop(0.35, "rgba(180,140,255,0.6)");
-  ringGrad.addColorStop(0.7, "rgba(140,80,255,0.3)");
-  ringGrad.addColorStop(1, "rgba(60,30,120,0)");
-  ctx.fillStyle = ringGrad;
-  ctx.save();
-  ctx.scale(1, 0.6);
+  ctx.scale(1, 0.48);
+  const halo = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, diskX);
+  halo.addColorStop(0, "rgba(110,65,220,0.20)");
+  halo.addColorStop(0.45, "rgba(110,65,220,0.12)");
+  halo.addColorStop(1, "rgba(50,20,100,0)");
+  ctx.fillStyle = halo;
   ctx.beginPath();
-  ctx.ellipse(0, 0, bh.r * 0.88, bh.r, 0, 0, Math.PI * 1.7);
+  ctx.arc(0, 0, diskX, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
-  ctx.restore();
-  // Soft luminous purple halo
-  const haloGrad = ctx.createRadialGradient(0, 0, bh.r * 0.3, 0, 0, bh.r * 1.8);
-  haloGrad.addColorStop(0, "rgba(140,80,255,0.4)");
-  haloGrad.addColorStop(0.5, "rgba(138,43,226,0.25)");
-  haloGrad.addColorStop(0.8, "rgba(80,60,160,0.1)");
-  haloGrad.addColorStop(1, "rgba(60,30,120,0)");
-  ctx.fillStyle = haloGrad;
+
+  // Thin luminous accretion disk. Draw its far half behind the event horizon
+  // and its near half in front, instead of filling a partial ellipse.
+  const disk = ctx.createLinearGradient(-diskX, 0, diskX, 0);
+  disk.addColorStop(0, "rgba(80,50,180,0)");
+  disk.addColorStop(0.18, "rgba(120,105,255,0.75)");
+  disk.addColorStop(0.36, "rgba(150,220,255,0.95)");
+  disk.addColorStop(0.47, "rgba(255,245,220,1)");
+  disk.addColorStop(0.53, "rgba(255,190,100,1)");
+  disk.addColorStop(0.68, "rgba(255,120,45,0.9)");
+  disk.addColorStop(0.84, "rgba(160,100,255,0.7)");
+  disk.addColorStop(1, "rgba(80,50,180,0)");
+
+  const strokeDiskHalf = (start: number, end: number) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(0, 0, diskX, diskY, 0, start, end);
+    ctx.strokeStyle = disk;
+    ctx.lineCap = "round";
+    // Soft glow, then a narrower, brighter disk.
+    ctx.shadowColor = "#a987ff";
+    ctx.shadowBlur = r * 0.5;
+    ctx.lineWidth = r * 0.48;
+    ctx.stroke();
+    ctx.shadowColor = "#ffe4b0";
+    ctx.shadowBlur = r * 0.12;
+    ctx.lineWidth = r * 0.16;
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  // Upper/back half (canvas y increases downward).
+  strokeDiskHalf(Math.PI, Math.PI * 2);
+
+  // Opaque event horizon keeps the center black and hides the disk behind it.
+  const core = ctx.createRadialGradient(
+    -coreR * 0.18, -coreR * 0.2, coreR * 0.05,
+    0, 0, coreR
+  );
+  core.addColorStop(0, "#000000");
+  core.addColorStop(0.82, "#020106");
+  core.addColorStop(1, "#10051b");
+  ctx.fillStyle = core;
   ctx.beginPath();
-  ctx.arc(0, 0, bh.r * 1.8, 0, Math.PI * 2);
+  ctx.arc(0, 0, coreR, 0, Math.PI * 2);
   ctx.fill();
+
+  // Fine photon ring around the event horizon.
+  ctx.strokeStyle = "rgba(255,225,190,0.9)";
+  ctx.lineWidth = Math.max(1, r * 0.045);
+  ctx.shadowColor = "#ffad62";
+  ctx.shadowBlur = r * 0.22;
+  ctx.beginPath();
+  ctx.arc(0, 0, coreR * 1.08, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Lower/front half of the disk.
+  strokeDiskHalf(0, Math.PI);
+
   ctx.restore();
 }
 
