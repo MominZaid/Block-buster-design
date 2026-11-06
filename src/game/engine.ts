@@ -561,7 +561,7 @@ export class Engine {
     if(b.hp<=0){
       b.dead=true;
       this.bricksDestroyed++;
-      if(this.mode==="campaign"||this.mode==="survival") this.onBP(1);
+      if(this.mode==="campaign"||this.mode==="survival") this.onBP(0.5);
       this.score+=1500;
       this.burst(b.x+b.w/2,b.y+b.h/2,"#ff3d3d",80,true);
       this.flash=Math.max(this.flash,0.9);
@@ -579,7 +579,7 @@ export class Engine {
     if(this.goldenHits>0){ gain*=2; this.goldenHits--; this.sparks(b.x+b.w/2,b.y+b.h/2,"#ffcf4d",8); }
     this.score+=gain;
     // Block Points are earned only in Campaign and Siege (not Duel/Daily/Builder).
-    if(this.mode==="campaign"||this.mode==="survival") this.onBP(1);
+    if(this.mode==="campaign"||this.mode==="survival") this.onBP(0.5);
     this.burst(b.x+b.w/2,b.y+b.h/2,b.color,fire?26:14,fire); this.sfx.brick(this.chain); this.dropPower(b);
     // Boss fight: every destroyed brick respawns a normal brick with a random powerup
     if(this.mode==="campaign" && this.level%5===0 && this.bricks.some(bb=>bb.kind==="boss"&&!bb.dead)){
@@ -1290,7 +1290,7 @@ export class Engine {
           }
           this.bounceOff(ball,b,dx,dy); this.heat=0; if(b.armor){ this.sfx.armor(); this.sparks(ball.x,ball.y,"#9aa7ff",6); continue; }
           if(b.kind==="boss"){ this.damageBoss(b,1); this.chain++; if(this.chain>this.maxChain) this.maxChain=this.chain; continue; }
-          if(b.kind==="suicide"){ b.dead=true; this.chain++; if(this.chain>this.maxChain) this.maxChain=this.chain; this.bricksDestroyed++; if(this.mode==="campaign"||this.mode==="survival") this.onBP(1); this.score+=Math.round(10*this.comboMult()); this.fragments.push({x:b.x+b.w/2,y:b.y+b.h/2,vx:rand(-40,40),vy:60,rot:0,vr:rand(-4,4),dead:false}); this.burst(b.x+b.w/2,b.y+b.h/2,b.color,10,false); this.sfx.brick(this.chain); continue; }
+          if(b.kind==="suicide"){ b.dead=true; this.chain++; if(this.chain>this.maxChain) this.maxChain=this.chain; this.bricksDestroyed++; if(this.mode==="campaign"||this.mode==="survival") this.onBP(0.5); this.score+=Math.round(10*this.comboMult()); this.fragments.push({x:b.x+b.w/2,y:b.y+b.h/2,vx:rand(-40,40),vy:60,rot:0,vr:rand(-4,4),dead:false}); this.burst(b.x+b.w/2,b.y+b.h/2,b.color,10,false); this.sfx.brick(this.chain); continue; }
           b.hp-=1; b.flash=0.12; this.chain++; if(this.chain>this.maxChain) this.maxChain=this.chain; if(b.hp<=0) this.destroyBrick(b,false); else this.sfx.armor(); break;
         }
         // ball vs projectile (enemy) - ball destroys it, no life loss

@@ -304,6 +304,48 @@ function GemShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutSta
   );
 }
 
+// ------------------------------------------------------------------ BP SHOP
+const BP_PACK_LABELS: Record<string,string> = {
+  thousand: "10K", twofive: "25K", fifty: "50K", hundo: "100K",
+};
+const BP_PACK_PRICES: Record<string,string> = {
+  thousand: "$0.99", twofive: "$2.49", fifty: "$4.99", hundo: "$8.99",
+};
+function BPShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutState)=>void}){
+  const purchaseBPPack = (bp: number) => {
+    // In production, this would trigger Stripe or a payment provider.
+    // For now, we simulate the purchase by directly adding BP.
+    onChange({...loadout, bp: loadout.bp + bp});
+  };
+  return (
+    <div className="panel-arcade p-3 max-w-[860px] w-full">
+      <div className="flex items-center gap-2 mb-3">
+        <span className="text-flame font-pixel text-[10px]">✦ BP SHOP</span>
+        <span className="font-pixel text-[7px] text-dim">YOUR BALANCE: <span className="text-flame">{loadout.bp.toLocaleString()} BP</span></span>
+      </div>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+        {(["thousand","twofive","fifty","hundo"] as const).map(packId => {
+          const bp = packId==="thousand"?10000:packId==="twofive"?25000:packId==="fifty"?50000:100000;
+          const price = BP_PACK_PRICES[packId];
+          return (
+            <button
+              key={packId}
+              onClick={()=>purchaseBPPack(bp)}
+              className="border border-flame/50 bg-flame/5 hover:bg-flame/15 text-flame px-3 py-3 cursor-pointer transition-all"
+            >
+              <div className="font-pixel text-[10px] text-flame">✦ {BP_PACK_LABELS[packId]} BP</div>
+              <div className="font-pixel text-[7px] text-dim">{price}</div>
+            </button>
+          );
+        })}
+      </div>
+      <div className="font-pixel text-[6px] text-dim mt-2">
+        TIP: Earn BP from bricks in Campaign (0.5 BP per brick). Complete levels to increase your total.
+      </div>
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------ LOADOUT
 
 function Loadout({loadout,onChange,onClose}:{loadout:LoadoutState,onChange:(l:LoadoutState)=>void,onClose:()=>void}){
@@ -500,6 +542,7 @@ function Loadout({loadout,onChange,onClose}:{loadout:LoadoutState,onChange:(l:Lo
   </Backdrop>
 )}
         <GemShop loadout={loadout} onChange={onChange} />
+        <BPShop loadout={loadout} onChange={onChange} />
         <SkillShop loadout={loadout} onChange={onChange} />
       </div>
     </div>

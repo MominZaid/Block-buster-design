@@ -1400,6 +1400,110 @@ export function drawBallSkin(
       }
       break;
     }
+    case "thunderball": {
+      // Short, discrete flashes: bolts appear, then vanish.
+      const period = 0.36;
+      const phase = (t % period) / period;
+      const flash = phase < 0.22
+        ? Math.max(0, Math.min(1, phase / 0.025, (0.22 - phase) / 0.04))
+        : 0;
+      const flashId = Math.floor(t / period);
+
+      // Soft aura behind the ball, not over its surface.
+      const aura = ctx.createRadialGradient(x, y, r * 0.55, x, y, r * 1.8);
+      aura.addColorStop(0, "rgba(62,242,255,0.30)");
+      aura.addColorStop(0.55, "rgba(125,70,255,0.18)");
+      aura.addColorStop(1, "rgba(62,242,255,0)");
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(x, y, r * 1.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Keep the round ball itself bright and easy to track.
+      const body = ctx.createRadialGradient(
+        x - r * 0.3, y - r * 0.35, r * 0.05,
+        x, y, r
+      );
+      body.addColorStop(0, "#ffffff");
+      body.addColorStop(0.38, "#c9faff");
+      body.addColorStop(0.78, "#42dfff");
+      body.addColorStop(1, "#5935b8");
+      ctx.fillStyle = body;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Small highlight gives the sphere a clear surface.
+      ctx.fillStyle = "rgba(255,255,255,0.85)";
+      ctx.beginPath();
+      ctx.arc(x - r * 0.3, y - r * 0.35, r * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Jagged bolts flash outside the ball; no orbiting trails or tentacles.
+      if (flash > 0) {
+        ctx.save();
+        ctx.globalAlpha = flash;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+
+        for (let i = 0; i < 4; i++) {
+          // Stable bolt shape during each flash; changes on the next flash.
+          let seed = (flashId * 92821 + i * 68917) >>> 0;
+          const random = () => {
+            seed = (seed * 1664525 + 1013904223) >>> 0;
+            return seed / 4294967296;
+          };
+
+          const angle = (i / 4) * Math.PI * 2 + flashId * 0.37;
+          const ux = Math.cos(angle);
+          const uy = Math.sin(angle);
+          const px = -uy;
+          const py = ux;
+
+          const points: { x: number; y: number }[] = [];
+          for (let k = 0; k <= 4; k++) {
+            const f = k / 4;
+            const distance = r * (0.92 + f * 0.78);
+            const kink = k === 0 || k === 4 ? 0 : (random() - 0.5) * r * 0.65;
+
+            points.push({
+              x: x + ux * distance + px * kink,
+              y: y + uy * distance + py * kink,
+            });
+          }
+
+          // Colored electric glow, then a fine white-blue core.
+          for (const pass of [
+            { color: i % 2 === 0 ? "#37dcff" : "#a66bff", width: Math.max(2, r * 0.25), blur: 8 },
+            { color: "#f3ffff", width: Math.max(1, r * 0.09), blur: 2 },
+          ]) {
+            ctx.strokeStyle = pass.color;
+            ctx.lineWidth = pass.width;
+            ctx.shadowColor = pass.color;
+            ctx.shadowBlur = pass.blur;
+            ctx.beginPath();
+            ctx.moveTo(points[0].x, points[0].y);
+            for (let k = 1; k < points.length; k++) {
+              ctx.lineTo(points[k].x, points[k].y);
+            }
+            ctx.stroke();
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // Optional brief impact ring.
+      if (hit > 0) {
+        ctx.strokeStyle = `rgba(220,250,255,${hit * 0.8})`;
+        ctx.lineWidth = Math.max(1, r * 0.12);
+        ctx.beginPath();
+        ctx.arc(x, y, r * (1.15 + (1 - hit) * 0.55), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      break;
+    }
     case "planet": {
       // body with a day/night terminator
       const pg = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.15, x, y, r);
@@ -2615,55 +2719,62 @@ export function drawBallSkin(
       }
       break;
     }
-    case "thunderball": {
-      // Thunderball: Electric-blue & purple aura with crackling lightning
-      ctx.fillStyle = "rgba(88,232,255,0.35)";
-      ctx.beginPath();
-      ctx.arc(x, y, r * 1.8, 0, Math.PI * 2);
-      ctx.fill();
-      // main ball body
-      const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.1, x, y, r);
-      g.addColorStop(0, "#e0f7ff");
-      g.addColorStop(1, "#3ef2ff");
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-      // flash on hit
-      if (hit > 0) {
-        ctx.fillStyle = `rgba(255,255,255,${hit * 0.7})`;
-        ctx.beginPath();
-        ctx.arc(x, y, r * (1 + hit * 0.5), 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.shadowColor = "#3ef2ff";
-      ctx.shadowBlur = 12;
-      break;
-    }
-    // Electric overlay for Thunder skill - drawn after ball body for visibility
-    if (s.thunder || id === "thunderball") {
-      ctx.save();
-      ctx.shadowColor = "#9b4dff";
-      ctx.shadowBlur = 12;
-      for (let i = 0; i < 4; i++) {
-        const a = t * 8 + i * Math.PI / 2;
-        const x1 = x + Math.cos(a) * r * 0.75;
-        const y1 = y + Math.sin(a) * r * 0.75;
-        const x2 = x + Math.cos(a + 0.8) * r * 1.45;
-        const y2 = y + Math.sin(a + 0.8) * r * 1.45;
-        const mx = (x1 + x2) / 2;
-        const my = (y1 + y2) / 2;
-        ctx.strokeStyle = i % 2 === 0 ? "#58e8ff" : "#b56bff";
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(mx + Math.sin(t * 20 + i) * r * 0.35,
-                   my + Math.cos(t * 17 + i) * r * 0.35);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
   }
+  // Outside the switch: draw visible lightning on top of the ball.
+  if (id === "thunderball" || s.thunder) {
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    for (let i = 0; i < 6; i++) {
+      const a = t * 2.2 + i * (Math.PI * 2 / 6);
+      const wobble = Math.sin(t * 18 + i * 4) * 0.16;
+
+      const x0 = x + Math.cos(a) * r * 0.72;
+      const y0 = y + Math.sin(a) * r * 0.72;
+      const x1 = x + Math.cos(a + wobble) * r * 1.18;
+      const y1 = y + Math.sin(a + wobble) * r * 1.18;
+      const x2 = x + Math.cos(a - wobble * 1.4) * r * 1.62;
+      const y2 = y + Math.sin(a - wobble * 1.4) * r * 1.62;
+      const x3 = x + Math.cos(a + wobble * 0.5) * r * 2.15;
+      const y3 = y + Math.sin(a + wobble * 0.5) * r * 2.15;
+
+      // Colored glow, then a bright inner bolt.
+      ctx.shadowColor = i % 2 === 0 ? "#58e8ff" : "#a855ff";
+      ctx.shadowBlur = 12;
+      ctx.strokeStyle = i % 2 === 0 ? "#38dfff" : "#a855ff";
+      ctx.lineWidth = Math.max(2, r * 0.22);
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.lineTo(x3, y3);
+      ctx.stroke();
+
+      ctx.shadowBlur = 4;
+      ctx.strokeStyle = "#eafcff";
+      ctx.lineWidth = Math.max(0.9, r * 0.08);
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.lineTo(x3, y3);
+      ctx.stroke();
+
+      // Small fork off each main bolt.
+      ctx.strokeStyle = i % 2 === 0 ? "#bafaff" : "#d9b5ff";
+      ctx.lineWidth = Math.max(1, r * 0.12);
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(
+        x2 + Math.cos(a + 0.55) * r * 0.55,
+        y2 + Math.sin(a + 0.55) * r * 0.55
+      );
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
   ctx.restore();
 }
