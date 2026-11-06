@@ -21,6 +21,8 @@ export class Engine {
   helper = { x: W/2, w: 96, active: false, life: 0 };
   /** Black Hole skill: one-time area wipeout. */
   blackHole = { x: 0, y: 0, r: 0, active: false, t: 0 };
+  /** Thunder impact flash for visual effect. */
+  thunderHitFlash = 0;
   /** Cosmetic loadout — set from the app so Campaign/Siege match the Loadout screen. */
   paddleSkinId = "classic"; ballSkinId = "classic"; mapId: MapId = "void";
   paddleFlash = 0;
@@ -471,8 +473,10 @@ export class Engine {
       const dy = bh.y - (b.y + b.h/2);
       const dist = Math.max(1, Math.hypot(dx, dy)); // safe distance
       if(dist < bh.r + 60){
-        // Pull bricks with stronger acceleration (260 units/second max)
-        const step = Math.min(dist, 260 * dt);
+        // Pull bricks with strong acceleration (700 units/sec at close range)
+        const influence = 1 - dist / (bh.r + 30);
+        const pullSpeed = 700 * Math.max(0, influence);
+        const step = Math.min(dist, pullSpeed * dt);
         const moveX = (dx / dist) * step;
         const moveY = (dy / dist) * step;
         b.x += moveX; b.y += moveY;
@@ -485,9 +489,10 @@ export class Engine {
       const dy = bh.y - p.y;
       const dist = Math.max(1, Math.hypot(dx, dy)); // safe distance
       if(dist < bh.r + 30){
-        const pull = Math.min(600, 800 / dist);
-        p.x += (dx / dist) * pull * dt;
-        p.y += (dy / dist) * pull * dt;
+        const influence = 1 - dist / (bh.r + 30);
+        const pullSpeed = 700 * Math.max(0, influence);
+        p.x += (dx / dist) * pullSpeed * dt;
+        p.y += (dy / dist) * pullSpeed * dt;
         // Destroy projectile on impact
         if(dist < 15){
           p.dead = true;
@@ -880,7 +885,7 @@ export class Engine {
     this.t+=dt; this.runT+=dt;
     if(this.banner){ this.banner.t-=dt; if(this.banner.t<=0) this.banner=null; }
     if(this.toast){ this.toast.t-=dt; if(this.toast.t<=0) this.toast=null; }
-    this.shake=Math.max(0,this.shake-dt*30); this.flash=Math.max(0,this.flash-dt*2); this.lifeFlash=Math.max(0,this.lifeFlash-dt*1.4); this.invuln=Math.max(0,this.invuln-dt); this.shieldFlash=Math.max(0,this.shieldFlash-dt*2.5);
+    this.shake=Math.max(0,this.shake-dt*30); this.flash=Math.max(0,this.flash-dt*2); this.lifeFlash=Math.max(0,this.lifeFlash-dt*1.4); this.thunderHitFlash=Math.max(0,this.thunderHitFlash-dt*6); this.invuln=Math.max(0,this.invuln-dt); this.shieldFlash=Math.max(0,this.shieldFlash-dt*2.5);
     this.bossDarkT=Math.max(0,this.bossDarkT-dt);
     this.bossGlitchT=Math.max(0,this.bossGlitchT-dt);
     this.bossGlitchFlash=Math.max(0,this.bossGlitchFlash-dt*2.8);
@@ -1275,6 +1280,11 @@ export class Engine {
                 else { next.flash = 0.12; this.chain++; if(this.chain > this.maxChain) this.maxChain = this.chain; }
               }
               from = next;
+            }
+            // Trigger impact flash for Thunder skin/skill
+            if(this.ballSkinId === "thunderball" || this.fx.thunder > 0){
+              this.thunderHitFlash = 1;
+              this.sparks(ball.x, ball.y, "#58e8ff", 8);
             }
             continue;
           }

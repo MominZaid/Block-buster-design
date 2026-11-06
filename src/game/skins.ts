@@ -1367,6 +1367,39 @@ export function drawBallSkin(
   const tint = s.side === "P" ? "#3ef2ff" : "#ff3d5a";
   ctx.save();
   switch (id) {
+    case "classic":
+    case "gold": {
+      const isGold = id === "gold";
+      const g = ctx.createRadialGradient(
+        x - r * 0.35, y - r * 0.4, r * 0.08,
+        x, y, r
+      );
+      if (isGold) {
+        g.addColorStop(0, "#fff4ae");
+        g.addColorStop(0.45, "#ffcf4d");
+        g.addColorStop(1, "#9c6500");
+      } else {
+        g.addColorStop(0, "#ffffff");
+        g.addColorStop(0.45, "#bafaff");
+        g.addColorStop(1, "#3ef2ff");
+      }
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.8)";
+      ctx.beginPath();
+      ctx.arc(x - r * 0.3, y - r * 0.35, r * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+      if (isGold) {
+        ctx.strokeStyle = "rgba(255,244,174,0.9)";
+        ctx.lineWidth = Math.max(1, r * 0.12);
+        ctx.beginPath();
+        ctx.arc(x, y, r * 0.65, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      break;
+    }
     case "planet": {
       // body with a day/night terminator
       const pg = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.15, x, y, r);
@@ -2611,17 +2644,21 @@ export function drawBallSkin(
     if (s.thunder || id === "thunderball") {
       ctx.save();
       ctx.shadowColor = "#9b4dff";
-      ctx.shadowBlur = 10;
+      ctx.shadowBlur = 12;
       for (let i = 0; i < 4; i++) {
         const a = t * 8 + i * Math.PI / 2;
-        const x1 = x + Math.cos(a) * r * 0.8;
-        const y1 = y + Math.sin(a) * r * 0.8;
+        const x1 = x + Math.cos(a) * r * 0.75;
+        const y1 = y + Math.sin(a) * r * 0.75;
         const x2 = x + Math.cos(a + 0.8) * r * 1.45;
         const y2 = y + Math.sin(a + 0.8) * r * 1.45;
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2;
         ctx.strokeStyle = i % 2 === 0 ? "#58e8ff" : "#b56bff";
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.moveTo(x1, y1);
+        ctx.lineTo(mx + Math.sin(t * 20 + i) * r * 0.35,
+                   my + Math.cos(t * 17 + i) * r * 0.35);
         ctx.lineTo(x2, y2);
         ctx.stroke();
       }

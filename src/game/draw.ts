@@ -453,7 +453,9 @@ function drawBalls(ctx: CanvasRenderingContext2D, e: Engine) {
       t: e.t,
       side: "P",
       fire: e.fireball,
-      hit: 0,
+      hit: (e.ballSkinId === "thunderball" || e.fx.thunder > 0)
+        ? e.thunderHitFlash
+        : 0,
       thunder: e.fx.thunder > 0,
     });
   }
