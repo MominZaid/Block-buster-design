@@ -783,7 +783,8 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt}:{hs:Hs,
           <button onClick={()=>onStart("campaign")} className="group w-[250px] panel-arcade p-3.5 text-left transition-all hover:-translate-y-1 hover:border-fire hover:shadow-[0_0_34px_rgba(255,122,31,0.35)] cursor-pointer">
             <div className="text-fire flex items-center gap-2.5 mb-2.5"><IconBricks/><span className="font-pixel text-[12px]">CAMPAIGN</span><span className="ml-auto font-pixel text-[6px] bg-fire text-white px-1.5 py-0.5">100 LVLS</span></div>
             <p className="text-[12px] leading-snug text-dim font-medium">100 levels. Bosses every 5 levels. Burst, Laser, Meteor &amp; Chain drops.</p>
-            <div className="mt-2 font-pixel text-[7px] text-ember">BEST <span className="text-flame">{hs.c.toLocaleString()}</span></div>
+            <div className="mt-2 font-pixel text-[7px] text-neon">✦ 650 Gems total: 10/20/30...100 per milestone + 5 per boss</div>
+            <div className="mt-1 font-pixel text-[7px] text-ember">BEST <span className="text-flame">{hs.c.toLocaleString()}</span></div>
           </button>
           <button onClick={()=>onStart("survival")} className="group w-[250px] panel-arcade p-3.5 text-left transition-all hover:-translate-y-1 hover:border-mag hover:shadow-[0_0_34px_rgba(255,46,166,0.35)] cursor-pointer">
             <div className="text-mag flex items-center gap-2.5 mb-2.5"><IconSiege/><span className="font-pixel text-[12px]">SIEGE</span><span className="ml-auto font-pixel text-[6px] bg-mag text-white px-1.5 py-0.5">ENDLESS</span></div>
