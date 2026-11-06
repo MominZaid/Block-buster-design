@@ -834,6 +834,11 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt}:{hs:Hs,
             <div className="text-mag flex items-center gap-2.5 mb-2.5"><IconSiege/><span className="font-pixel text-[12px]">ENDLESS SURVIVE</span><span className="ml-auto font-pixel text-[6px] bg-mag text-white px-1.5 py-0.5">ENDLESS</span></div>
             <p className="text-[12px] leading-snug text-dim font-medium">Survive as long as possible. Each phase brings increasingly aggressive brick attacks.</p>
             <div className="mt-2 font-pixel text-[7px] text-ember">BEST <span className="text-flame">{hs.s.toLocaleString()}</span> · PH {hs.sp>0?hs.sp:"—"}</div>
+                    </button>
+          <button onClick={()=>eng()?.startSiegeSwarm()} className="group w-[250px] panel-arcade p-3.5 text-left transition-all hover:-translate-y-1 hover:-translate-y-1 hover:border-mag hover:shadow-[0_0_34px_rgba(255,46,166,0.35)] cursor-pointer">
+            <div className="text-mag flex items-center gap-2.5 mb-2.5"><IconSiege/><span className="font-pixel text-[12px]">SIEGE SWARM</span><span className="ml-auto font-pixel text-[6px] bg-mag text-white px-1.5 py-0.5">SWARM</span></div>
+            <p className="text-[12px] leading-snug text-dim font-medium">Enemies and bricks descend from above. Clear bricks to push them back. Waves get faster.</p>
+            <div className="mt-2 font-pixel text-[7px] text-ember">BEST <span className="text-flame">PHASE {hs.sp>0?hs.sp:"—"}</span></div>
           </button>
           <button onClick={onDuelPrompt} className="group w-[250px] panel-arcade p-3.5 text-left transition-all hover:-translate-y-1 hover:border-blood hover:shadow-[0_0_34px_rgba(255,61,90,0.35)] cursor-pointer">
             <div className="text-blood flex items-center gap-2.5 mb-2.5"><IconVersus/><span className="font-pixel text-[12px]">DUEL</span><span className="ml-auto font-pixel text-[6px] bg-blood text-white px-1.5 py-0.5">MIRROR AI</span></div>
