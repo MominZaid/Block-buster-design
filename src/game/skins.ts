@@ -92,6 +92,7 @@ export const BALL_SKIN_DEFS: BallSkinDef[] = [
   { id: "toxinball", name: "TOXIC BUBBLE", category: "COSMIC", cost: 0, costGems: 480, swatch: "#7fff4d", blurb: "A green bubble with a darker swirling center. Tiny green droplets pop on impact.", passive: "heavy" },
   { id: "cometball", name: "COMET CORE", category: "COSMIC", cost: 0, costGems: 550, swatch: "#9b59b6", blurb: "A violet comet ball with a golden core. A sparkling tail follows and fades quickly.", passive: "fortune" },
   { id: "ghostball", name: "GHOST SPHERE", category: "COSMIC", cost: 0, costGems: 480, swatch: "#c0c0c0", blurb: "A translucent white-blue ball with a faint shadow inside. A subtle mist trail and brief ghostly ripple on impact.", passive: "phase" },
+  { id: "thunderball", name: "THUNDERBALL", category: "ELEMENTAL", cost: 0, costGems: 250, swatch: "#3ef2ff", blurb: "Electric-blue and purple aura with crackling lightning arcs. Sharp white-blue flash on impact, then quick fades to sparks.", passive: "none" },
   // ---- NEW PREMIUM GEM BALLS ----
   { id: "demoneye", name: "DEMON EYE", category: "COSMIC", cost: 0, costGems: 320, swatch: "#ff2e2e", blurb: "A blood-red orb with a slit pupil that tracks the paddle. Veins of crimson light pulse across its surface.", passive: "heavy" },
   { id: "meteorite", name: "METEORITE", category: "COSMIC", cost: 0, costGems: 340, swatch: "#3a2a1a", blurb: "A molten space rock with glowing fissures. Pulsing veins of lava crawl across the surface as it burns through the bricks.", passive: "heavy" },
@@ -2577,6 +2578,49 @@ export function drawBallSkin(
           ctx.fill();
         }
       }
+      break;
+    }
+    case "thunderball": {
+      // Thunderball: Electric-blue & purple aura with crackling lightning
+      const aura = ctx.createRadialGradient(x, y, r * 0.6, x, y, r * 2.2);
+      aura.addColorStop(0, "rgba(88,232,255,0.6)");
+      aura.addColorStop(0.4, "rgba(138,43,226,0.4)");
+      aura.addColorStop(1, "rgba(88,232,255,0)");
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(x, y, r * 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      // crackling lightning arcs
+      ctx.strokeStyle = `rgba(176,255,255,${0.3 + 0.2 * Math.sin(t * 12)})`;
+      ctx.lineWidth = Math.max(0.8, r * 0.15);
+      for (let i = 0; i < 4; i++) {
+        const a = t * 8 + (i / 4) * Math.PI * 2;
+        const ax = x + Math.cos(a) * r * 0.8;
+        const ay = y + Math.sin(a) * r * 0.8;
+        const bx = ax + Math.cos(a + 1.2) * r * 0.4;
+        const by = ay + Math.sin(a + 1.2) * r * 0.4;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+      }
+      // main ball body
+      const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.1, x, y, r);
+      g.addColorStop(0, "#e0f7ff");
+      g.addColorStop(1, "#3ef2ff");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      // flash on hit
+      if (hit > 0) {
+        ctx.fillStyle = `rgba(255,255,255,${hit * 0.7})`;
+        ctx.beginPath();
+        ctx.arc(x, y, r * (1 + hit * 0.5), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.shadowColor = "#3ef2ff";
+      ctx.shadowBlur = 14;
       break;
     }
     case "gold":

@@ -19,6 +19,8 @@ export class Engine {
   paddle = { x: W/2, w: PADDLE_BASE_W, vx: 0 }; segX: number[] = [W/2-70,W/2,W/2+70];
   /** Helper paddle (rescue power-up): a second paddle above the main one. */
   helper = { x: W/2, w: 96, active: false, life: 0 };
+  /** Black Hole skill: one-time area wipeout. */
+  blackHole = { x: 0, y: 0, r: 0, active: false, t: 0 };
   /** Cosmetic loadout — set from the app so Campaign/Siege match the Loadout screen. */
   paddleSkinId = "classic"; ballSkinId = "classic"; mapId: MapId = "void";
   paddleFlash = 0;
@@ -355,6 +357,7 @@ export class Engine {
       case "nova":{ for(const b of [...this.bricks]) if(!b.dead&&!b.armor&&b.hp<5) this.destroyBrick(b,false); this.flash=Math.max(this.flash,0.8); this.shake=Math.max(this.shake,16); this.sfx.explosion(); break; }
       case "dilate": fx.dilate += 15; break;
       case "thunder": fx.thunder += 12; break;
+      case "blackhole": this.activateBlackHole(); break;
       case "toxic":{
         // Spawn toxic cloud at a random position BETWEEN active bricks
         const alive = this.bricks.filter(b=>!b.dead && !b.armor);
@@ -439,6 +442,74 @@ export class Engine {
         for(const b of [...this.bricks]){ if(b.dead||b.armor) continue; if(Math.hypot(b.x+b.w/2-ox,b.y+b.h/2-oy)<150){ if(b.kind==="boss") this.damageBoss(b,4); else this.destroyBrick(b,false); } }
         this.flash=Math.max(this.flash,0.4); this.sfx.explosion(); break;
       }
+    }
+  }
+  private activateBlackHole(){
+    if(this.blackHole.active) return; // already active
+    this.blackHole = {
+      x: W/2,
+      y: (PADDLE_Y + H)/2,
+      r: 0,
+      active: true,
+      t: 0,
+    };
+    this.toast = { text: "BLACK HOLE DEPLOYED!", color: "#9b4dff", t: 1.5 };
+    this.sfx.burstWave();
+  }
+  private checkBlackHole(dt:number){
+    if(!this.blackHole.active) return;
+    const bh = this.blackHole;
+    bh.t += dt;
+    // grow the black hole
+    if(bh.r < 180){
+      bh.r = Math.min(180, bh.r + 360 * dt);
+    }
+    // Pull bricks and projectiles inward toward center
+    for(const b of this.bricks){
+      if(b.dead || b.armor) continue;
+      const dx = bh.x - b.x - b.w/2;
+      const dy = bh.y - b.y - b.h/2;
+      const dist = Math.hypot(dx, dy);
+      if(dist < bh.r + 60){
+        // Pull the brick
+        const pull = Math.min(800, 1200 / (dist + 1));
+        const vx = (dx / dist) * pull * dt;
+        const vy = (dy / dist) * pull * dt;
+        b.x += vx; b.y += vy;
+      }
+    }
+    for(const p of this.projectiles){
+      if(p.dead || p.reflected) continue;
+      const dx = bh.x - p.x;
+      const dy = bh.y - p.y;
+      const dist = Math.hypot(dx, dy);
+      if(dist < bh.r + 30){
+        const pull = Math.min(600, 800 / (dist + 1));
+        p.x += (dx / dist) * pull * dt;
+        p.y += (dy / dist) * pull * dt;
+        // Destroy projectile on impact
+        if(dist < 15){
+          p.dead = true;
+          this.sparks(p.x, p.y, "#9b4dff", 6);
+        }
+      }
+    }
+    // Collapse after 2.5 seconds
+    if(bh.t > 2.5){
+      bh.r = 0;
+      bh.active = false;
+      // Destroy any remaining bricks in the area
+      for(const b of this.bricks){
+        if(b.dead || b.armor) continue;
+        const dist = Math.hypot(b.x - bh.x, b.y - bh.y);
+        if(dist < 180){
+          this.destroyBrick(b, false);
+        }
+      }
+      this.flash = Math.max(this.flash, 0.6);
+      this.shake = Math.max(this.shake, 12);
+      this.sfx.explosion();
+      this.toast = { text: "BLACK HOLE COLLAPSED!", color: "#ff6a3e", t:1.2 };
     }
   }
 
@@ -1419,6 +1490,11 @@ export class Engine {
       this.magmaChargeT += dt;
       this.heat = Math.min(MAX_HEAT, (this.magmaChargeT/MAGMA_CHARGE_TIME)*MAX_HEAT);
       if(this.magmaChargeT >= MAGMA_CHARGE_TIME) this.ignite();
+    }
+
+    // Black Hole skill effect
+    if(this.blackHole.active){
+      this.checkBlackHole(dt);
     }
 
     // Level clear — must be a real, earned completion:

@@ -38,6 +38,7 @@ export interface LoadoutState {
 export const SKILL_DEFS: {id:string;name:string;desc:string;color:string;cost:number;tag:string;costGems?:number}[] = [
   {id:"shield", name:"SHIELD", desc:"Absorbs one enemy shot. Blocks bullets and laser walls.", color:"#58c9ff", cost:620, tag:"SD"},
   {id:"thunder", name:"THUNDER BALL", desc:"Ball crackles with electricity. On brick hit, flashes white-blue and chains lightning between nearby bricks.", color:"#ffe95c", cost:640, tag:"TD"},
+  {id:"blackhole", name:"BLACK HOLE", desc:"One-time wipeout. Forms at playfield center, pulls in nearby bricks and projectiles, then collapses in a shockwave.", color:"#9b4dff", cost:720, tag:"BH"},
   {id:"cannon", name:"CANNON BALL", desc:"Fire an explosive shell from your paddle. Damages bricks and bosses.", color:"#ffb02e", cost:660, tag:"CN"},
   {id:"burst", name:"BURST WAVE", desc:"Expanding ring clears nearby enemy projectiles and damages bricks.", color:"#3ef2ff", cost:680, tag:"BW"},
   {id:"beam", name:"LASER BEAM", desc:"Vertical beam vaporizes everything in a column. Destroys reinforced blocks.", color:"#ff5ad1", cost:700, tag:"LZ"},

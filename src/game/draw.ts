@@ -487,6 +487,43 @@ function drawHelper(ctx: CanvasRenderingContext2D, e: Engine) {
   ctx.fillText("HELPER", h.x, HELPER_Y - 14);
 }
 
+function drawBlackHole(ctx: CanvasRenderingContext2D, e: Engine) {
+  if (!e.blackHole.active) return;
+  const bh = e.blackHole;
+  const t = bh.t * 4;
+  // accretion disk - violet-orange ring
+  ctx.save();
+  ctx.translate(bh.x, bh.y);
+  ctx.rotate(t * 0.3);
+  const ringGrad = ctx.createRadialGradient(0, 0, bh.r * 0.6, 0, 0, bh.r * 1.1);
+  ringGrad.addColorStop(0, "rgba(180,140,255,0.7)");
+  ringGrad.addColorStop(0.3, "rgba(138,43,226,0.6)");
+  ringGrad.addColorStop(0.7, "rgba(255,140,0,0.4)");
+  ringGrad.addColorStop(1, "rgba(80,10,120,0)");
+  ctx.fillStyle = ringGrad;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, bh.r * 0.9, bh.r * 0.55, 0, 0, Math.PI * 1.55);
+  ctx.fill();
+  // event horizon
+  const ehGrad = ctx.createRadialGradient(0, 0, bh.r * 0.1, 0, 0, bh.r);
+  ehGrad.addColorStop(0, "rgba(30,10,60,0.95)");
+  ehGrad.addColorStop(0.5, "rgba(40,10,90,0.7)");
+  ehGrad.addColorStop(1, "rgba(60,30,120,0.3)");
+  ctx.fillStyle = ehGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, bh.r, 0, Math.PI * 2);
+  ctx.fill();
+  // light bending halo
+  const haloGrad = ctx.createRadialGradient(0, 0, bh.r * 0.9, 0, 0, bh.r * 2);
+  haloGrad.addColorStop(0.5, "rgba(180,140,255,0.35)");
+  haloGrad.addColorStop(1, "rgba(60,0,120,0)");
+  ctx.fillStyle = haloGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, bh.r * 2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawPaddle(ctx: CanvasRenderingContext2D, e: Engine) {
   const mult = 1 + e.chain * 0.1;
   for (const seg of e.getSegs()) {
@@ -1076,6 +1113,7 @@ export function draw(e: Engine) {
     }
 
     drawHelper(ctx, e);
+    drawBlackHole(ctx, e);
     drawPaddle(ctx, e);
     drawBalls(ctx, e);
 
