@@ -36,7 +36,7 @@ public class PlayBillingPlugin extends Plugin implements PurchasesUpdatedListene
     public void initialize(PluginCall call) {
         billingClient = BillingClient.newBuilder(getContext())
             .setListener(this)
-            .enablePendingPurchases()
+
             .build();
 
         billingClient.startConnection(new BillingClientStateListener() {
@@ -92,7 +92,7 @@ public class PlayBillingPlugin extends Plugin implements PurchasesUpdatedListene
             }
 
             JSObject response = new JSObject();
-            for (ProductDetails details : productDetailsList) {
+            for (ProductDetails details : productDetailsList.getProductDetailsList()) {
                 String packId = getPackIdFromProductId(details.getProductId());
                 JSObject packInfo = new JSObject();
                 packInfo.put("productId", details.getProductId());
@@ -136,7 +136,7 @@ public class PlayBillingPlugin extends Plugin implements PurchasesUpdatedListene
         BillingFlowParams params = BillingFlowParams.newBuilder()
             .setProductDetailsParamsList(Arrays.asList(
                 BillingFlowParams.ProductDetailsParams.newBuilder()
-                    .setProductDetails(new ProductDetails.Builder().setProductId(productId).build())
+                    .setProductDetails(pendingProductDetails)
                     .setProductType(BillingClient.ProductType.INAPP)
                     .build()
             ))

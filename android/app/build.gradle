@@ -67,16 +67,21 @@ dependencies {
     implementation "androidx.multidex:multidex:2.0.1"
 
     // AdMob Ads
-    implementation "com.google.android.gms:play-services-ads:23.5.0"
+    implementation("com.google.android.gms:play-services-ads:23.5.0") {
+        exclude group: 'com.google.android.gms', module: 'play-services-measurement-api'
+        exclude group: 'com.google.android.gms', module: 'play-services-measurement-sdk-api'
+    }
 
     // Firebase (for cloud saves & analytics)
     implementation platform('com.google.firebase:firebase-bom:33.6.0')
-    implementation 'com.google.firebase:firebase-analytics'
+    implementation('com.google.firebase:firebase-analytics') {
+        exclude group: 'com.google.android.gms', module: 'play-services-measurement-api'
+    }
     implementation 'com.google.firebase:firebase-auth'
     implementation 'com.google.firebase:firebase-firestore'
 
     // Google Play Billing (for IAP)
-    implementation "com.android.billingclient:billing:8.0"
+    implementation "com.android.billingclient:billing:8.0.0"
 
     // Stripe (for web payments fallback)
     implementation "com.stripe:stripe-android:20.46.0"
@@ -85,7 +90,7 @@ dependencies {
     implementation "androidx.work:work-runtime-ktx:2.9.0"
 
     testImplementation "junit:junit:$junitVersion"
-    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$junitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
 }

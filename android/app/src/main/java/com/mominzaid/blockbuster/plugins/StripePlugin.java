@@ -11,8 +11,6 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.stripe.android.PaymentConfiguration;
 import com.stripe.android.paymentsheet.PaymentSheet;
 import com.stripe.android.paymentsheet.PaymentSheetResult;
-import com.stripe.android.model.PaymentMethodCreateParams;
-import com.stripe.android.view.PaymentMethodActivity;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -32,7 +30,7 @@ public class StripePlugin extends Plugin {
             publishableKey = key;
         }
         PaymentConfiguration.init(getContext(), publishableKey);
-        paymentSheet = new PaymentSheet(this, this::onPaymentSheetResult);
+        // PaymentSheet will be created in presentPaymentSheet
         call.resolve();
     }
 
@@ -65,12 +63,8 @@ public class StripePlugin extends Plugin {
 
         // Configure the payment sheet
         PaymentSheet.Configuration configuration = new PaymentSheet.Configuration(
-            "Block Buster",
-            new PaymentSheet.Configuration.CustomerConfiguration(
-                null, // customerId
-                null  // ephemeralKeySecret
-            )
-        ).setApplePayConfiguration(null);
+            "Block Buster"
+        );
 
         paymentSheet.presentWithPaymentIntent(paymentIntentClientSecret, configuration);
     }
