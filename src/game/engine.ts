@@ -134,14 +134,14 @@ export class Engine {
 
   // modes
   startCampaign(){ this.sfx.ensure(); this.mode="campaign"; this.level=1; this.lives=10; this.score=0; this.runT=0; this.bricksDestroyed=0; this.projectilesBlocked=0; this.challenge=undefined; this.customCode=undefined; this.resetField(); this.loadLevel(); this.screen="playing"; this.paused=false; this.onScreen("playing"); }
-  startSurvival(){ this.sfx.ensure(); this.mode="survival"; this.lives=5; this.score=0; this.runT=0; this.timeSurvived=0; this.phase=1; this.phaseT=0; this.spawnT=1.4; this.bricksDestroyed=0; this.projectilesBlocked=0; this.challenge=undefined; this.customCode=undefined; this.resetField(); this.setBricks([]); this.siegeScale = 0.7; for(let row=0;row<4;row++) this.spawnRow(86+row*28); this.balls=[this.stuckBall()]; this.banner={title:"SIEGE",sub:`PHASE 1 — ${phaseName(1)}`,t:2.4}; this.screen="playing"; this.paused=false; this.onScreen("playing"); }
+  startSurvival(){ this.sfx.ensure(); this.mode="survival"; this.lives=10; this.score=0; this.runT=0; this.timeSurvived=0; this.phase=1; this.phaseT=0; this.spawnT=1.4; this.bricksDestroyed=0; this.projectilesBlocked=0; this.challenge=undefined; this.customCode=undefined; this.resetField(); this.setBricks([]); this.siegeScale = 0.7; for(let row=0;row<4;row++) this.spawnRow(86+row*28); this.balls=[this.stuckBall()]; this.banner={title:"SIEGE",sub:`PHASE 1 — ${phaseName(1)}`,t:2.4}; this.screen="playing"; this.paused=false; this.onScreen("playing"); }
   startChallenge(spec:ChallengeSpec){ this.sfx.ensure(); this.mode=spec.id.startsWith("daily")?"daily":"weekly"; this.challenge=spec; this.challengeId=spec.id; this.lives=spec.lives; this.score=0; this.runT=0; this.challengeTimeLeft=spec.timeLimit; this.bricksDestroyed=0; this.projectilesBlocked=0; this.resetField(); const def=buildChallengeLevel(spec); this.setBricks(def.bricks); this.balls=[this.stuckBall()]; this.banner={title: spec.title.split("—")[0].trim(), sub: spec.subtitle, t:2.6}; this.screen="playing"; this.paused=false; this.onScreen("playing"); }
-  startCustom(code:string){ this.sfx.ensure(); this.mode="custom"; this.customCode=code; this.lives=3; this.score=0; this.runT=0; this.bricksDestroyed=0; this.projectilesBlocked=0; this.resetField(); const def=buildFromCode(code); if(!def){ this.setBricks([]); this.banner={title:"INVALID CODE", sub:"COULD NOT DECODE MAP", t:2}; } else { this.setBricks(def.bricks); this.banner={title:"CUSTOM MAP", sub: `${def.bricks.length} BRICKS`, t:2}; } this.balls=[this.stuckBall()]; this.screen="playing"; this.paused=false; this.onScreen("playing"); }
+  startCustom(code:string){ this.sfx.ensure(); this.mode="custom"; this.customCode=code; this.lives=10; this.score=0; this.runT=0; this.bricksDestroyed=0; this.projectilesBlocked=0; this.resetField(); const def=buildFromCode(code); if(!def){ this.setBricks([]); this.banner={title:"INVALID CODE", sub:"COULD NOT DECODE MAP", t:2}; } else { this.setBricks(def.bricks); this.banner={title:"CUSTOM MAP", sub: `${def.bricks.length} BRICKS`, t:2}; } this.balls=[this.stuckBall()]; this.screen="playing"; this.paused=false; this.onScreen("playing"); }
   
   startSiegeSwarm(){
     this.sfx.ensure();
     this.mode="survival";
-    this.lives=5;
+    this.lives=10;
     this.score=0;
     this.runT=0;
     this.timeSurvived=0;
@@ -165,7 +165,7 @@ export class Engine {
   }
   // builder play helper
   startBuilderPreview(cells: import("./core").BuilderCell[], w:number,h:number){
-    this.sfx.ensure(); this.mode="custom"; this.lives=3; this.score=0; this.runT=0; this.bricksDestroyed=0; this.projectilesBlocked=0; this.resetField();
+    this.sfx.ensure(); this.mode="custom"; this.lives=10; this.score=0; this.runT=0; this.bricksDestroyed=0; this.projectilesBlocked=0; this.resetField();
     this.builderPreview = true;
     this.builderCells = cells; this.builderW = w; this.builderH = h;
     try{ this.setBricks(buildFromBuilderCells(cells,w,h).bricks); } catch{ this.setBricks([]); }
@@ -193,7 +193,7 @@ export class Engine {
       return;
     }
     if(this.mode==="campaign") this.startCampaign();
-    else if(this.mode==="survival") this.startSurvival();
+    else if(this.mode==="survival") this.startSiegeSwarm();
     else if(this.mode==="daily"||this.mode==="weekly"){ if(this.challenge) this.startChallenge(this.challenge); else this.startCampaign(); }
     else if(this.mode==="custom"&&this.customCode) this.startCustom(this.customCode);
     else this.toMenu();
@@ -341,12 +341,12 @@ export class Engine {
       else if(roll<multiChance) kind=roll<multiChance*0.65?"split":"multi";
       const r=(roll-multiChance)/(1-multiChance);
       if(!kind && this.mode==="survival"){
-        // Siege: skill rewards shrink as the swarm intensifies. Phase 1 is lenient;
-        // by phase 5+ good skills are rare and life/curse pickups dominate.
-        const skillCap = Math.max(0.02, 0.18 - (this.phase-1)*0.03);
+        // Siege: skills are extremely rare. Player must rely on aggressive brick clearing.
+        // Life: 2%, Skills: 0.5%, Curses: 10%, Nothing: ~87%
+        const skillCap = 0.5;
         if(r<0.02) kind="life";
-        else if(r<skillCap) kind=rollGoodPower();
-        else if(r<skillCap+0.10) kind=pick(BAD_POOL);
+        else if(r<0.022) kind=rollGoodPower();
+        else if(r<skillCap) kind=pick(BAD_POOL);
       } else if(!kind) {
         if(r<0.03) kind="life";
         else if(r<0.12) kind=rollGoodPower();
@@ -365,7 +365,7 @@ export class Engine {
       case "slow": fx.slow += dur; break;
       case "magnet": fx.magnet += dur; break;
       case "freeze": fx.freeze += dur; break;
-      case "life": this.lives = Math.min(9, this.lives + 1); break;
+      case "life": this.lives = Math.min(10, this.lives + 1); break;
       case "bomb":{ this.score+=500; for(const b of [...this.bricks]) if(!b.dead&&!b.armor) this.destroyBrick(b,false); this.flash=Math.max(this.flash,0.5); this.shake=Math.max(this.shake,10); this.sfx.explosion(); break; }
       case "split": this.spawnExtra(2); break;
       case "sticky": this.pendingSticky = true; break;
@@ -1571,7 +1571,7 @@ export class Engine {
         if(shell.length){ this.shake=Math.max(this.shake,10); this.sfx.explosion(); }
         this.bricks = [];
         this.score += 500;
-        if(this.mode!=="daily" && this.mode!=="weekly") this.lives = Math.min(5, this.lives+1);
+        if(this.mode!=="daily" && this.mode!=="weekly") this.lives = Math.min(10, this.lives+1);
         // Capture the "Clear in 4:00" quest before leaving the playing state.
         this.checkChallengeQuests();
         // Ball speed increases as time goes by - reset ball on level transition

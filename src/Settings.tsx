@@ -10,7 +10,7 @@ export const POWER_HELP: Record<PowerKind, string> = {
   slow: "Reduces ball speed by 30% for 7 seconds.",
   magnet: "Pulls a descending ball toward your paddle for 12 seconds.",
   freeze: "Almost freezes balls and enemy movement for 5 seconds.",
-  life: "Adds one life, up to nine.",
+  life: "Adds one life, up to ten.",
   bomb: "Adds 500 score and destroys all non-armored bricks on the field.",
   sticky: "Helpful Prank Ball (ST): your next paddle catch holds the ball briefly, then releases it using paddle aim. Not the purple curse.",
   shield: "Adds three barrier charges. Shields can save you from eligible hits or missed balls; enemy shots crossing the barrier ricochet back.",

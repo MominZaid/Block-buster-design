@@ -1123,7 +1123,7 @@ export default function App(){
     // Show interstitial before starting a new run (except versus)
     if(m!=="versus") showInterstitial().catch(console.error);
     if(m==="campaign") eng()?.startCampaign();
-    else if(m==="survival") eng()?.startSurvival();
+    else if(m==="survival") eng()?.startSiegeSwarm();
     else if(m==="daily") eng()?.startChallenge(getChallenge("daily"));
     else if(m==="weekly") eng()?.startChallenge(getChallenge("weekly"));
     else if(m==="versus") setDuelPrompt(true);

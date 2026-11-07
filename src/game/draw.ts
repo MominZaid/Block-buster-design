@@ -656,11 +656,11 @@ function drawHud(ctx: CanvasRenderingContext2D, e: Engine) {
   ctx.fillText(label, 26, 70);
 
   // right panel
-  const px = W - 232;
-  const ph = e.mode === "survival" ? 80 : 66;
-  panel(ctx, px, 12, 220, ph);
-  for (let i = 0; i < 5; i++) {
-    heart(ctx, px + 24 + i * 21, 24, 8, i < e.lives ? "#ff3d5a" : "rgba(255,61,90,0.14)");
+  const px = W - 242;
+  const ph = e.mode === "survival" ? 100 : 66;
+  panel(ctx, px, 12, 242, ph);
+  for (let i = 0; i < 10; i++) {
+    heart(ctx, px + 12 + i * 19, 24, 8, i < e.lives ? "#ff3d5a" : "rgba(255,61,90,0.14)");
   }
   ctx.font = `8px ${PX}`;
   ctx.textAlign = "left";
