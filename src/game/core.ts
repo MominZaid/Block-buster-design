@@ -259,6 +259,7 @@ export const POWERS: Record<PowerKind, PowerMeta> = {
   slow: { name: "SLOW-MO", tag: "SL", color: "#58ff9b", good: true, duration: 7 },
   magnet: { name: "MAGNET", tag: "MG", color: "#ffd23e", good: true, duration: 7 },
   freeze: { name: "FREEZE", tag: "FZ", color: "#b96bff", good: true, duration: 7 },
+  ghost: { name: "GHOST MODE", tag: "GH", color: "#58ff9b", good: true, duration: 7 },
   life: { name: "EXTRA LIFE", tag: "+1", color: "#7cff4d", good: true, duration: 7 },
   bomb: { name: "SCORE BOMB", tag: "SB", color: "#4d9dff", good: true, duration: 7 },
   split: { name: "SPLIT BALL", tag: "SP", color: "#ff5ad1", good: true, duration: 7 },
