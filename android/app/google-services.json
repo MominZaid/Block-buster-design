@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "763686408543",
+    "project_id": "block-buster-d19ce",
+    "storage_bucket": "block-buster-d19ce.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:763686408543:android:5b58bbe438de1d1f4d66ea",
+        "android_client_info": {
+          "package_name": "com.mominzaid.blockbuster"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB75bpdFNudbDE4GBkQ1RmyGjPx1nIVnBs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
