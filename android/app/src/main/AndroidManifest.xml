@@ -35,7 +35,7 @@
         <!-- Google Play Billing -->
         <meta-data
             android:name="com.google.android.play.billing.version"
-            android:value="5.0.0" />
+            android:value="8.0.0" />
 
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"

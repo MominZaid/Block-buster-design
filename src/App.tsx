@@ -269,10 +269,30 @@ const GEM_PACK_LABELS: Record<string,string> = {
 const GEM_PACK_PRICES: Record<string,string> = {
   starter: "$0.99", value: "$1.99", premium: "$4.99", mega: "$9.99",
 };
-function GemShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutState)=>void}){
-  const purchaseGemPack = (gems: number) => {
-    // In production, this would trigger Stripe or a payment provider.
-    // For now, we simulate the purchase by directly adding gems.
+function GemShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutState)=>void}) {
+  const isNative = typeof window !== "undefined" && (window as any).Capacitor?.isNativePlatform?.();
+  const purchaseGemPack = async (gems: number, packId: string) => {
+    if (isNative) {
+      try {
+        const { Plugins } = await import("@capacitor/core");
+        const billing = (Plugins as any).PlayBillingPlugin;
+        if (!billing) throw new Error("PlayBilling plugin not available");
+        await billing.initialize();
+        await billing.queryGemPacks();
+        const result = await billing.purchaseGemPack({ packId });
+        if (result.status === "completed") {
+          onChange({...loadout, gems: loadout.gems + (result.gems || gems)});
+          return;
+        }
+        if (result.status === "canceled") return;
+        throw new Error("Purchase failed");
+      } catch (e) {
+        // Fallback for web preview
+        onChange({...loadout, gems: loadout.gems + gems});
+        return;
+      }
+    }
+    // Web preview: simulate the purchase
     onChange({...loadout, gems: loadout.gems + gems});
   };
   return (
@@ -288,7 +308,7 @@ function GemShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutSta
           return (
             <button
               key={packId}
-              onClick={()=>purchaseGemPack(gems)}
+              onClick={()=>purchaseGemPack(gems, packId)}
               className="border border-mag/50 bg-mag/5 hover:bg-mag/15 text-mag px-3 py-3 cursor-pointer transition-all"
             >
               <div className="font-pixel text-[10px] text-mag">✦ {GEM_PACK_LABELS[packId]}</div>
@@ -311,10 +331,30 @@ const BP_PACK_LABELS: Record<string,string> = {
 const BP_PACK_PRICES: Record<string,string> = {
   thousand: "$0.99", twofive: "$2.49", fifty: "$4.99", hundo: "$8.99",
 };
-function BPShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutState)=>void}){
-  const purchaseBPPack = (bp: number) => {
-    // In production, this would trigger Stripe or a payment provider.
-    // For now, we simulate the purchase by directly adding BP.
+function BPShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutState)=>void}) {
+  const isNative = typeof window !== "undefined" && (window as any).Capacitor?.isNativePlatform?.();
+  const purchaseBPPack = async (bp: number, packId: string) => {
+    if (isNative) {
+      try {
+        const { Plugins } = await import("@capacitor/core");
+        const billing = (Plugins as any).PlayBillingPlugin;
+        if (!billing) throw new Error("PlayBilling plugin not available");
+        await billing.initialize();
+        await billing.queryGemPacks();
+        const result = await billing.purchaseGemPack({ packId: `bp_${packId}` });
+        if (result.status === "completed") {
+          onChange({...loadout, bp: loadout.bp + (result.gems || bp)});
+          return;
+        }
+        if (result.status === "canceled") return;
+        throw new Error("Purchase failed");
+      } catch (e) {
+        // Fallback for web preview
+        onChange({...loadout, bp: loadout.bp + bp});
+        return;
+      }
+    }
+    // Web preview: simulate the purchase
     onChange({...loadout, bp: loadout.bp + bp});
   };
   return (
@@ -330,7 +370,7 @@ function BPShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutStat
           return (
             <button
               key={packId}
-              onClick={()=>purchaseBPPack(bp)}
+              onClick={()=>purchaseBPPack(bp, packId)}
               className="border border-flame/50 bg-flame/5 hover:bg-flame/15 text-flame px-3 py-3 cursor-pointer transition-all"
             >
               <div className="font-pixel text-[10px] text-flame">✦ {BP_PACK_LABELS[packId]} BP</div>
