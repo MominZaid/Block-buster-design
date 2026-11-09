@@ -30,6 +30,7 @@ public class PlayBillingPlugin extends Plugin implements PurchasesUpdatedListene
     private boolean isConnected = false;
     private PluginCall queryProductsCall;
     private PluginCall purchaseCall;
+    private List<ProductDetails> pendingProductDetails = new ArrayList<>();
     private Map<String, String> productIdMap = new HashMap<>();
 
     @PluginMethod
@@ -92,6 +93,7 @@ public class PlayBillingPlugin extends Plugin implements PurchasesUpdatedListene
             }
 
             JSObject response = new JSObject();
+            pendingProductDetails = new ArrayList<>(productDetailsList.getProductDetailsList());
             for (ProductDetails details : productDetailsList.getProductDetailsList()) {
                 String packId = getPackIdFromProductId(details.getProductId());
                 JSObject packInfo = new JSObject();
@@ -133,11 +135,24 @@ public class PlayBillingPlugin extends Plugin implements PurchasesUpdatedListene
         }
 
         String productId = productIdMap.get(packId);
+        ProductDetails productDetails = null;
+        if (pendingProductDetails != null) {
+            for (ProductDetails details : pendingProductDetails) {
+                if (details.getProductId().equals(productId)) {
+                    productDetails = details;
+                    break;
+                }
+            }
+        }
+        if (productDetails == null) {
+            call.reject("Product details not loaded. Call queryGemPacks first.");
+            purchaseCall = null;
+            return;
+        }
         BillingFlowParams params = BillingFlowParams.newBuilder()
             .setProductDetailsParamsList(Arrays.asList(
                 BillingFlowParams.ProductDetailsParams.newBuilder()
-                    .setProductDetails(pendingProductDetails)
-                    .setProductType(BillingClient.ProductType.INAPP)
+                    .setProductDetails(productDetails)
                     .build()
             ))
             .build();

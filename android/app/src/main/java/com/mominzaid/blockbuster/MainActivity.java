@@ -6,7 +6,8 @@ import com.getcapacitor.Plugin;
 import com.google.android.gms.ads.MobileAds;
 import com.google.android.gms.ads.initialization.InitializationStatus;
 import com.google.android.gms.ads.initialization.OnInitializationCompleteListener;
-import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 import com.mominzaid.blockbuster.plugins.AdMobPlugin;
 import com.mominzaid.blockbuster.plugins.PlayBillingPlugin;
@@ -23,15 +24,14 @@ public class MainActivity extends BridgeActivity {
                 // AdMob initialized
             }
         });
-        super.onCreate(savedInstanceState);
-    }
 
-    @Override
-    protected ArrayList<Class<? extends Plugin>> getAdditionalPlugins() {
-        ArrayList<Class<? extends Plugin>> plugins = new ArrayList<>();
-        plugins.add(AdMobPlugin.class);
-        plugins.add(PlayBillingPlugin.class);
-        plugins.add(StripePlugin.class);
-        return plugins;
+        // Register custom Capacitor plugins
+        registerPlugins(Arrays.asList(
+            AdMobPlugin.class,
+            PlayBillingPlugin.class,
+            StripePlugin.class
+        ));
+
+        super.onCreate(savedInstanceState);
     }
 }

@@ -191,10 +191,13 @@ try {
       });
     }
     const solo=sample(1), multiple=sample(3);
-    assert.ok(solo.multi > 1700 && solo.multi < 2300, JSON.stringify(solo));
-    assert.ok(multiple.multi > 650 && multiple.multi < 950, JSON.stringify(multiple));
+    // Solo (1 ball): multiChance=0.35, ~34-36% split/multi rate
+    assert.ok(solo.multi > 3100 && solo.multi < 3900, JSON.stringify(solo));
+    // Multiple (3 balls): multiChance=0.15, ~13-17% split/multi rate
+    assert.ok(multiple.multi > 1300 && multiple.multi < 1700, JSON.stringify(multiple));
     assert.ok(solo.multi > multiple.multi * 1.4);
-    assert.ok(solo.other > 1500);
+    // Other rewards (life/skill/curse) still present: ~10-15% of all drops
+    assert.ok(solo.other > 1000, JSON.stringify(solo));
   });
   test('Duel accelerates with match time even after a rally reset', () => {
     const loadout = { paddle:'classic', ball:'classic', bp:0, shields:0, unlockedPaddles:['classic'], unlockedBalls:['classic'], duelDifficulty:'noob' };

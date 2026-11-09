@@ -10,7 +10,7 @@ import { buildLevel, buildChallengeLevel, buildFromCode, buildFromBuilderCells, 
 import { draw } from "./draw";
 import { paddleDef } from "./skins";
 
-const FX_KEYS: (keyof FxState)[] = ["wide","slow","magnet","freeze","fast","shrink","poison","chaos","chaosTick","gravity","invisible","dilate","thunder","blind","invert","frag","helper","grease","stun","teleport","tiny","twopaddle","stickybad","heavy","ballshrink","tilt"];
+const FX_KEYS: (keyof FxState)[] = ["wide","slow","magnet","freeze","ghost","fast","shrink","poison","chaos","chaosTick","gravity","invisible","dilate","thunder","blind","invert","frag","helper","grease","stun","teleport","tiny","twopaddle","stickybad","heavy","ballshrink","tilt"];
 
 export class Engine {
   canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; onScreen: (s: Screen, stats?: Stats) => void; onBP: (amount:number)=>void; onGems: (amount:number)=>void; sfx = new Sfx();
@@ -365,6 +365,7 @@ export class Engine {
       case "slow": fx.slow += dur; break;
       case "magnet": fx.magnet += dur; break;
       case "freeze": fx.freeze += dur; break;
+      case "ghost": fx.ghost += dur; break;
       case "life": this.lives = Math.min(10, this.lives + 1); break;
       case "bomb":{ this.score+=500; for(const b of [...this.bricks]) if(!b.dead&&!b.armor) this.destroyBrick(b,false); this.flash=Math.max(this.flash,0.5); this.shake=Math.max(this.shake,10); this.sfx.explosion(); break; }
       case "split": this.spawnExtra(2); break;
@@ -659,7 +660,7 @@ export class Engine {
     // First phase teaches the signature. Later phases add the same signature at much higher density.
     if(bossId==="titan") return ["titanBurst","summon"];
     if(bossId==="viper") return ["viperRain","summon"];
-    if(bossId==="matriarch") return ["fakeBalls","summon"];
+    if(bossId==="matriarch") return ["fakeBalls","closingLasers","summon"];
     if(bossId==="colossus") return ph>=2?["lightning","colossusSummon","summon","greaseBolt"]:["lightning","colossusSummon","summon"];
     if(bossId==="eclipse") return ["eclipse","summon"];
     if(bossId==="prism") return ["prismBeams","summon"];
@@ -897,6 +898,18 @@ export class Engine {
         this.sfx.laserFire(); this.shake=Math.max(this.shake,6);
         boss.cool=3.2*cooldownScale;
         this.toast={text:"COLOSSUS: LASER SUMMON!",color:"#ffe95c",t:1.1};
+        break;
+      }
+      case "closingLasers":{
+        // Matriarch closes two vertical walls inward, leaving a center safe lane that shrinks each phase
+        const width=36+(phase-1)*7, gap=190-(phase-1)*18, speed=125+phase*65;
+        const li=this.lasers.push({x:4,w:width,t:0.5,warn:0.9/phase,active:false,dead:false} as Laser)-1;
+        (this.lasers[li] as Laser & {vx:number;stopX:number;sequence?:string;nextGap:number}).vx=speed;
+        (this.lasers[li] as Laser & {vx:number;stopX:number;sequence?:string;nextGap:number}).stopX=W/2-gap/2-width;
+        (this.lasers[li] as Laser & {vx:number;stopX:number;sequence?:string;nextGap:number}).sequence="matriarch-left";
+        (this.lasers[li] as Laser & {vx:number;stopX:number;sequence?:string;nextGap:number}).nextGap=gap;
+        this.sfx.laserWarn(); boss.cool=5.3*cooldownScale;
+        this.toast={text:"MATRIARCH: LEFT WALL → CENTER → RIGHT",color:"#58ff9b",t:1.3};
         break;
       }
       case "curse":{ this.applyCurse(); boss.cool=2.4*cooldownScale; break; }
@@ -1232,6 +1245,11 @@ export class Engine {
           if(b.dead) continue; const rr=BALL_R + (b.kind==="shielder"?6:0); const cx=clamp(ball.x,b.x,b.x+b.w); const cy=clamp(ball.y,b.y,b.y+b.h); const dx=ball.x-cx, dy=ball.y-cy; if(dx*dx+dy*dy> rr*rr) continue;
           // DRILL BIT — bores straight through reinforced blocks
           if(this.drillCharges>0 && !b.armor && b.kind!=="boss"){ this.drillCharges--; this.damageOrKill(b,3); this.sparks(ball.x,ball.y,"#b0bcd8",8); continue; }
+          // GHOST MODE — phase through bricks without breaking them
+          if(fx.ghost>0){
+            this.bounceOff(ball,b,dx,dy);
+            continue;
+          }
           // SHOOTER BRICKS — spitter/sniper/healer take normal ball damage on contact
           if(b.kind==="spitter"||b.kind==="sniper"||b.kind==="healer"){
             this.bounceOff(ball,b,dx,dy); this.heat=0;

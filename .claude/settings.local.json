@@ -1,7 +1,15 @@
 {
   "permissions": {
     "allow": [
-      "PowerShell(git add *)"
+      "PowerShell(git add *)",
+      "Bash(node *)",
+      "Bash(npm run *)",
+      "Bash(powershell -Command \"Invoke-WebRequest -Uri 'http://localhost:5173/' -TimeoutSec 120 -UseBasicParsing\")",
+      "Bash(curl -s -o /tmp/test.html --max-time 20 http://127.0.0.1:5175/)",
+      "Bash(echo \"EXIT: $?\")",
+      "Read(//tmp/**)",
+      "Bash(curl *)",
+      "Bash(npx tsc --noEmit 2>&1 | head -100)"
     ]
   }
 }

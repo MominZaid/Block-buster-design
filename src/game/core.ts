@@ -312,7 +312,7 @@ export const GOOD_POOL: PowerKind[] = [
   "wide","multi","slow","magnet","bomb","split","sticky","shield","dilate","thunder","toxic","burst","helper",
   "hammer","cannon","drill","tag","golden",
   "beam","chain","acid","bbomb","igniter","shrinkray",
-  "meteor","freeze","nova",
+  "meteor","freeze","nova", "ghost",
 ];
 // weighted draw by rarity
 export function rollGoodPower(): PowerKind {
@@ -332,7 +332,7 @@ export const DUEL_CURSES: PowerKind[] = [
 ];
 
 export interface FxState {
-  wide: number; slow: number; magnet: number; freeze: number; fast: number; shrink: number; poison: number; chaos: number; chaosTick: number; gravity: number; invisible: number; dilate: number; thunder: number; blind: number; invert: number; frag: number;
+  wide: number; slow: number; magnet: number; freeze: number; ghost: number; fast: number; shrink: number; poison: number; chaos: number; chaosTick: number; gravity: number; invisible: number; dilate: number; thunder: number; blind: number; invert: number; frag: number;
   /** tilt: world tilt effect when prism laser hits paddle (radians) */
   tilt: number;
   /** helper: extra rescue paddle for a limited window. */
@@ -355,7 +355,7 @@ export interface FxState {
   ballshrink: number;
 }
 export const emptyFx = (): FxState => ({
-  wide:0,slow:0,magnet:0,freeze:0,fast:0,shrink:0,poison:0,chaos:0,chaosTick:0,gravity:0,invisible:0,dilate:0,thunder:0,blind:0,invert:0,frag:0,
+  wide:0,slow:0,magnet:0,freeze:0,ghost:0,fast:0,shrink:0,poison:0,chaos:0,chaosTick:0,gravity:0,invisible:0,dilate:0,thunder:0,blind:0,invert:0,frag:0,
   helper:0,grease:0,stun:0,teleport:0,tiny:0,twopaddle:0,stickybad:0,heavy:0,ballshrink:0,tilt:0,
 });
 
@@ -408,19 +408,25 @@ export interface BossDef {
   subtitle: string;
 }
 export const BOSSES: Record<BossId, BossDef> = {
-  titan:     { id:"titan",     name:"THE TITAN",      color:"#ff3d3d", edge:"#7a1220", baseHp:120, attacks:["titanBurst"], subtitle:"BURST CANNONADE" },
-  viper:     { id:"viper",     name:"VIPER PRIME",    color:"#c44dff", edge:"#5e1a8f", baseHp:150, attacks:["viperRain"], subtitle:"METEOR RAIN" },
+  titan:     { id:"titan",     name:"THE TITAN",      color:"#ff3d3d", edge:"#7a1220", baseHp:120, attacks:["titanBurst","summon"], subtitle:"BURST CANNONADE" },
+  viper:     { id:"viper",     name:"VIPER PRIME",    color:"#c44dff", edge:"#5e1a8f", baseHp:150, attacks:["viperRain","summon"], subtitle:"METEOR RAIN" },
   matriarch: { id:"matriarch", name:"THE MATRIARCH",  color:"#58ff9b", edge:"#1f8f4f", baseHp:170, attacks:["closingLasers"], subtitle:"CENTER LANE SQUEEZE" },
-  colossus:  { id:"colossus",  name:"COLOSSUS",       color:"#ff9d2e", edge:"#8f5a12", baseHp:190, attacks:["lightning"], subtitle:"CHAIN LIGHTNING" },
-  eclipse:   { id:"eclipse",   name:"ECLIPSE CORE",   color:"#3ef2ff", edge:"#0a4a66", baseHp:220, attacks:["eclipse"], subtitle:"TOTAL ECLIPSE" },
-  prism:     { id:"prism",     name:"PRISM SENTINEL", color:"#7ef0ff", edge:"#15607a", baseHp:150, attacks:["prismBeams"], subtitle:"MULTI-BEAM ARRAY" },
-  glitch:    { id:"glitch",    name:"THE GLITCH KING",color:"#ff2ea6", edge:"#5e0a38", baseHp:260, attacks:["glitchTeleport"], subtitle:"BALL DESYNC" },
+  colossus:  { id:"colossus",  name:"COLOSSUS",       color:"#ff9d2e", edge:"#8f5a12", baseHp:190, attacks:["lightning","colossusSummon","greaseBolt"], subtitle:"CHAIN LIGHTNING" },
+  eclipse:   { id:"eclipse",   name:"ECLIPSE CORE",   color:"#3ef2ff", edge:"#0a4a66", baseHp:220, attacks:["eclipse","summon"], subtitle:"TOTAL ECLIPSE" },
+  prism:     { id:"prism",     name:"PRISM SENTINEL", color:"#7ef0ff", edge:"#15607a", baseHp:150, attacks:["prismBeams","summon"], subtitle:"MULTI-BEAM ARRAY" },
+  glitch:    { id:"glitch",    name:"THE GLITCH KING",color:"#ff2ea6", edge:"#5e0a38", baseHp:260, attacks:["glitchTeleport","summon"], subtitle:"BALL DESYNC" },
 };
 export const BOSS_ORDER: BossId[] = ["prism","glitch"];
 
 // Campaign is 100 levels — bosses every 5 levels (5,10,15...100).
 export function bossForLevel(lvl: number): BossDef {
   if (lvl <= 5) return BOSSES.prism;
+  if (lvl <= 10) return BOSSES.glitch;
+  if (lvl <= 15) return BOSSES.titan;
+  if (lvl <= 20) return BOSSES.viper;
+  if (lvl <= 25) return BOSSES.matriarch;
+  if (lvl <= 30) return BOSSES.colossus;
+  if (lvl <= 35) return BOSSES.eclipse;
   return BOSSES.glitch;
 }
 

@@ -693,6 +693,7 @@ function drawChips(ctx: CanvasRenderingContext2D, e: Engine) {
   if (e.fx.slow > 0) add("SLOW", e.fx.slow, "#58ff9b");
   if (e.fx.magnet > 0) add("MAGNET", e.fx.magnet, "#ffd23e");
   if (e.fx.freeze > 0) add("FREEZE", e.fx.freeze, "#b96bff");
+  if (e.fx.ghost > 0) add("GHOST", e.fx.ghost, "#58ff9b");
   if (e.fx.fast > 0) add("FAST", e.fx.fast, "#ff7a2e");
   if (e.fx.shrink > 0) add("SHRINK", e.fx.shrink, "#ff4d4d");
   if (e.fx.poison > 0) add("POISON", e.fx.poison, "#4dff7c");
