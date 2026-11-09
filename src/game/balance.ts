@@ -12,17 +12,16 @@ export class SiegeGrid<T extends GridBrick> {
   remove(brick: T): void { this.members.delete(brick); }
   reset(): void { this.members.clear(); }
 
-  /** One advance per resolution, even if rows and columns clear together.
-   * Empty lanes never count; discarded/offscreen bricks must be removed first.
+  /** One advance per resolution. Only a fully-cleared ROW triggers descent —
+   * column clears do not move the formation. Empty lanes never count;
+   * discarded/offscreen bricks must be removed first.
    */
   consumeClear(): boolean {
     const rows = new Map<number, boolean>();
-    const columns = new Map<number, boolean>();
     for (const brick of this.members) {
       rows.set(brick.row, (rows.get(brick.row) ?? true) && brick.dead);
-      columns.set(brick.col, (columns.get(brick.col) ?? true) && brick.dead);
     }
-    const cleared = [...rows.values(), ...columns.values()].some(Boolean);
+    const cleared = [...rows.values()].some(Boolean);
     for (const brick of this.members) if (brick.dead) this.members.delete(brick);
     return cleared;
   }

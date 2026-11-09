@@ -1,4 +1,70 @@
-# Block Buster — gameplay update
+# Block Buster — Arcade Brick Siege
+
+## About
+
+Block Buster is a single-player and competitive arcade brick-breaker game built with **React + TypeScript + Vite + Tailwind CSS**. It blends classic Breakout mechanics with deep progression systems, multiple game modes, boss encounters, and a wide variety of power-ups and curses.
+
+### Game modes
+
+| Mode | Description |
+|------|-------------|
+| **Campaign** | Structured levels with escalating difficulty, boss fights, and a final goal |
+| **Siege** | Line-clear-driven descent — finish rows or columns to advance the formation |
+| **Endless Survive** | Survival mode with increasing difficulty and limited lives |
+| **Daily / Weekly** | Time-limited challenge variants with global leaderboards |
+| **Duel** | One-on-one competitive mode with a single shared ball and AI opponent |
+| **Custom** | Configurable rules for solo play |
+| **Builder** | Level editor for designing and sharing custom levels |
+
+### Core systems
+
+- **Boss system** — 7 unique bosses (titan, viper, matriarch, colossus, eclipse, prism, glitch), each with signature attacks and phases
+- **Power-up system** — 49 distinct pickups split into helpful powers and curses
+- **Time-based speed** — +10% per 30 active seconds, capped at 2.2× multiplier
+- **Multi-ball** — Split Ball and Multi-Ball drops with a 14-ball cap and solo guarantee
+- **Magma Ball** — Auto-activates after 30 seconds of survival
+- **Paddle skills** — Unlockable abilities with cooldowns
+- **Skins & cosmetics** — Customizable paddle, ball, and trail appearances
+- **Progression & stats** — XP, high scores, achievements, and daily/weekly tracking
+
+### Tech stack
+
+- **Frontend**: React 18, TypeScript, Vite 7, Tailwind CSS
+- **State**: React hooks and context
+- **Rendering**: HTML5 Canvas 2D with custom rendering pipeline
+- **Build**: Vite production build → `dist/`
+- **Android**: Capacitor wrapper with native plugins (Play Billing, OAuth)
+
+### Project structure
+
+```
+src/
+├── App.tsx           # Main app shell, routing, menu, pause, settings
+├── main.tsx          # Entry point
+├── game/             # Core game engine
+│   ├── engine.ts     # Game loop, collision, boss attacks, physics
+│   ├── core.ts       # Types, constants, boss definitions, powers
+│   ├── draw.ts       # Rendering pipeline
+│   ├── versus.ts     # Duel mode logic
+│   ├── levels.ts     # Level definitions and procedural generation
+│   ├── balance.ts    # Difficulty tuning, SiegeGrid, speed multipliers
+│   ├── skins.ts      # Cosmetic skins and visual effects
+│   └── ...           # Audio, FX, input, save, settings modules
+├── Settings.tsx      # Settings and player guide
+└── ...
+tests/
+└── run-tests.cjs     # 33 headless regression tests
+```
+
+### Running the game
+
+```bash
+npm install        # Install dependencies
+npm run dev        # Start Vite dev server
+npm run build      # Production build → dist/
+npm run preview     # Preview production build
+node tests/run-tests.cjs  # Run regression tests
+```
 
 This ZIP contains the updated React/TypeScript web-game source. It is not an Android APK, and no Android packaging/signing has been performed.
 
@@ -20,7 +86,7 @@ To work with Claude Code, open this folder and tell Claude to inspect this READM
 
 - Starts with four visible stationary rows.
 - Bricks never move downward just because time passes. Automatic timed spawning and vertical oscillation are disabled in Siege.
-- Finishing an occupied logical row **or** column advances the surviving formation by exactly 28 pixels and adds a new top row.
+- Finishing an occupied logical **row** advances the surviving formation by exactly 28 pixels and adds a new top row. Column clears do not trigger descent.
 - Simultaneous row/column clears from one resolved batch of damage cause one advance, not several stacked drops.
 - Empty lanes do not count as cleared lines. Losing a brick offscreen does not trigger a player clear.
 - Line detection supports balls, bombs, waves, projectiles, and other damage paths, including when the main brick array has already been cleaned up.

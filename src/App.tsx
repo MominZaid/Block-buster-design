@@ -793,7 +793,7 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,eng}:{hs
     "Watch rewarded ads in Loadout for +3 Gems.",
     "Bosses at levels 5,10,15...100 award 5 Gems on defeat.",
     "Gems buy premium galaxy skins in Loadout (PREMIUM tab).",
-    "In Siege, clear a row OR column to advance — no timer!",
+    "In Siege, clear a row to advance — no timer!",
     "Duel: cursed bricks fire at BOTH sides when broken.",
     "Shield barrier (bottom line) ricochets enemy shots back up!",
     "Magma Ball activates after 30s of survival — burns everything.",

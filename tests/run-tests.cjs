@@ -87,11 +87,16 @@ try {
     assert.equal(e.bricks.length, count);
     assert.deepEqual(e.bricks.map(b => b.y), positions);
   });
-  test('breaking only part of a row and column does not advance', () => {
+  test('breaking only part of a row does not advance', () => {
     const e = engine(), b = gridFixture(e);
     e.destroyBrick(b[0], false); e.advanceSiege();
     assert.equal(b[3].y, 114);
     assert.equal(e.bricks.length, 4);
+  });
+  test('breaking only part of a column does not advance', () => {
+    const e = engine(), b = gridFixture(e);
+    e.destroyBrick(b[0], false); e.destroyBrick(b[2], false); e.advanceSiege();
+    assert.equal(b[1].y, 86); assert.equal(b[3].y, 114);
   });
   test('clearing a row advances exactly 28px and adds one top row', () => {
     const e = engine(), b = gridFixture(e);
@@ -102,12 +107,7 @@ try {
     const count = e.bricks.length; e.advanceSiege();
     assert.equal(e.bricks.length, count); assert.equal(b[3].y, 142);
   });
-  test('clearing a column also advances exactly once', () => {
-    const e = engine(), b = gridFixture(e);
-    e.destroyBrick(b[0], false); e.destroyBrick(b[2], false); e.advanceSiege();
-    assert.equal(b[1].y, 114); assert.equal(b[3].y, 142);
-  });
-  test('simultaneous row and column clears do not cause a double drop', () => {
+  test('simultaneous row and column clears advance only by row', () => {
     const e = engine(), b = gridFixture(e);
     [b[0],b[1],b[2]].forEach(x => e.destroyBrick(x, false)); e.advanceSiege();
     assert.equal(b[3].y, 142);
