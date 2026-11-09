@@ -6,6 +6,7 @@ import {
   firebaseConfigured,
   readCloudSnapshot,
   saveCloudSnapshot,
+  signUpWithEmail,
   startGuestSession,
   watchAuth,
   type CloudSnapshot,
@@ -19,6 +20,9 @@ export function CloudAccountPanel({snapshot,onRestore,onClose}:{snapshot:CloudSn
   const [message,setMessage]=useState("");
   const [error,setError]=useState("");
   const [native,setNative]=useState(false);
+  const [email,setEmail]=useState("");
+  const [password,setPassword]=useState("");
+  const [name,setName]=useState("");
   const [adBusy,setAdBusy]=useState(false);
   const [adMsg,setAdMsg]=useState("");
   const [adErr,setAdErr]=useState(false);
@@ -68,6 +72,13 @@ export function CloudAccountPanel({snapshot,onRestore,onClose}:{snapshot:CloudSn
       {firebaseConfigured && <>
         <div className="border border-line bg-[#0b1022] p-3 text-[12px] text-dim">{user?<>Signed in as <strong className="text-ink">{user.email||user.displayName||`Player ${user.uid.slice(0,8)}`}</strong>{user.isAnonymous&&<span className="text-ember"> · guest account</span>}</>:"Not signed in. Start as a guest or connect Google/Facebook."}</div>
         {!user && <button disabled={busy||!firebaseConfigured} onClick={()=>run(async()=>{await startGuestSession();setMessage("Guest account ready. Connect Google or Facebook later to keep progress across devices.");})} className="border border-neon text-neon px-4 py-3 font-pixel text-[8px] disabled:opacity-50">PLAY AS GUEST</button>}
+        {!user && <div className="border border-line p-3 flex flex-col gap-2">
+          <h3 className="font-pixel text-[8px] text-flame">CREATE ACCOUNT</h3>
+          <input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="EMAIL" className="bg-black/40 border border-line text-ink px-3 py-2 text-[12px] outline-none focus:border-flame" />
+          <input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="PASSWORD" className="bg-black/40 border border-line text-ink px-3 py-2 text-[12px] outline-none focus:border-flame" />
+          <input type="text" value={name} onChange={e=>setName(e.target.value)} placeholder="DISPLAY NAME (optional)" className="bg-black/40 border border-line text-ink px-3 py-2 text-[12px] outline-none focus:border-flame" />
+          <button disabled={busy||!firebaseConfigured} onClick={()=>run(async()=>{await signUpWithEmail(email,password,name);setMessage("Account created. Your local progress is still on this device until you sync it.");})} className="border border-flame text-flame px-4 py-3 font-pixel text-[8px] disabled:opacity-50">CREATE ACCOUNT</button>
+        </div>}
         <div className="grid grid-cols-2 gap-2"><button disabled={busy||!firebaseConfigured||native} onClick={()=>signIn("google")} className="border border-line text-ink px-3 py-3 font-pixel text-[7px] disabled:opacity-40">{user?.isAnonymous?"LINK GOOGLE":"CONTINUE WITH GOOGLE"}</button><button disabled={busy||!firebaseConfigured||native} onClick={()=>signIn("facebook")} className="border border-line text-ink px-3 py-3 font-pixel text-[7px] disabled:opacity-40">{user?.isAnonymous?"LINK FACEBOOK":"CONTINUE WITH FACEBOOK"}</button></div>
         {nativeNote&&<p className="text-[11px] text-ember">{nativeNote}</p>}
         <div className="border-t border-line pt-3 flex flex-col gap-2"><h3 className="font-pixel text-[8px] text-flame">CLOUD SAVE · MANUAL SYNC</h3><p className="text-[11px] text-dim">Choose explicitly whether to upload this device or replace it with the cloud save. Avoid overwriting progress by accident.</p><div className="grid grid-cols-2 gap-2"><button disabled={busy||!user} onClick={()=>run(async()=>{await saveCloudSnapshot(user!.uid,snapshot);setMessage("This device's save was uploaded to your account.");})} className="border border-flame text-flame px-3 py-3 font-pixel text-[7px] disabled:opacity-40">UPLOAD THIS DEVICE</button><button disabled={busy||!user} onClick={()=>run(async()=>{const remote=await readCloudSnapshot(user!.uid);if(!remote){setMessage("No cloud save exists yet. Upload this device to create one.");return;}onRestore(remote);setMessage("Cloud save loaded on this device.");})} className="border border-line text-ink px-3 py-3 font-pixel text-[7px] disabled:opacity-40">LOAD CLOUD SAVE</button></div></div>

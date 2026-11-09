@@ -4,7 +4,7 @@
     <string name="title_activity_main">Block Buster</string>
     <string name="package_name">com.mominzaid.blockbuster</string>
     <string name="custom_url_scheme">com.mominzaid.blockbuster</string>
-    <string name="admob_app_id">ca-app-pub-3940256099942544~3347511713</string>
+    <string name="admob_app_id">ca-app-pub-7122536896719240~3363519065</string>
     <string name="stripe_publishable_key">pk_test_REPLACE_WITH_YOUR_STRIPE_KEY</string>
     <string name="privacy_policy_url">https://blockbuster.mominzaid.com/privacy</string>
     <string name="terms_of_service_url">https://blockbuster.mominzaid.com/terms</string>

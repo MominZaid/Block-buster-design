@@ -1,5 +1,6 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
 import {
+  createUserWithEmailAndPassword,
   FacebookAuthProvider,
   GoogleAuthProvider,
   getAuth,
@@ -8,6 +9,7 @@ import {
   signInAnonymously,
   signInWithPopup,
   signOut,
+  updateProfile,
   type User,
 } from "firebase/auth";
 import {
@@ -78,6 +80,20 @@ export async function authenticateProvider(providerName:"google"|"facebook") {
 }
 export async function endSession() {
   await signOut(requireAuth());
+}
+
+/** Create an account with email and password. Links to existing anonymous guest if present. */
+export async function signUpWithEmail(email: string, password: string, displayName?: string) {
+  const current = requireAuth();
+  const user = current.currentUser;
+  if (user && user.isAnonymous) {
+    const credential = await createUserWithEmailAndPassword(current, email, password);
+    await updateProfile(credential.user, displayName ? { displayName } : {});
+    return credential.user;
+  }
+  const credential = await createUserWithEmailAndPassword(current, email, password);
+  if (displayName) await updateProfile(credential.user, { displayName });
+  return credential.user;
 }
 
 function validateSnapshot(value:unknown): CloudSnapshot {

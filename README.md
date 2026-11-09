@@ -152,4 +152,28 @@ All other original source/configuration files and the original dependency lockfi
 
 See `ACCOUNT_ADS_DEPLOYMENT_PLAN.md` for the implementation status and setup steps. After adding Firebase/Capacitor dependencies, run `npm install` (not `npm ci` against the original lockfile) so npm updates `package-lock.json`; then run `npm run build`.
 
+### Firebase Authentication
+
+- **Web SDK** (`src/firebaseClient.ts`): Anonymous guest sign-in, Google/Facebook OAuth (popup/link), email-password sign-up (`signUpWithEmail`), and `onAuthStateChanged` auth monitoring.
+- **Android native** (`android/app/src/main/java/.../MainActivity.java`): `FirebaseAuth.getInstance()` initialized in `onCreate`.
+- **Gradle**: `google-services` plugin `4.5.0`, Firebase BoM `35.1.0`, `firebase-auth` dependency.
+- **`google-services.json`** is present at `android/app/google-services.json` for project `block-buster-d19ce`, package `com.mominzaid.blockbuster`.
+- **Web `.env`** (`VITE_FIREBASE_*`) is still required for web play; copy `.env.example` to `.env.local` and fill in your Firebase web app values.
+
+### AdMob Ads
+
+- **App ID**: `ca-app-pub-7122536896719240~3363519065` (in `strings.xml` + `AndroidManifest.xml` `APPLICATION_ID` meta-data).
+- **SDK**: `com.google.android.gms:play-services-ads:25.5.0`.
+- **Ad unit IDs**: Rewarded `ca-app-pub-7122536896719240/5261769149`, Banner `ca-app-pub-7122536896719240/9541914604`.
+- **Plugin**: `AdMobPlugin.java` — Rewarded, Interstitial, and Banner via Capacitor.
+- **AdMob policies**: Test ad unit IDs are used during development; switch to production IDs before going live. Ensure ad content complies with the [AdMob policies](https://google.com/admob/policies).
+
+### Android build
+
+```bash
+cd android && ./gradlew assembleDebug   # build APK
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n com.mominzaid.blockbuster/.MainActivity
+```
+
 The Account / Sync panel provides guest and web Google/Facebook auth plus deliberate upload/load of local BP loadout and high scores. Firebase credentials are not included. Android OAuth and rewarded ads remain disabled until their native/provider integrations and credentials are configured.

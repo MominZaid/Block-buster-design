@@ -73,13 +73,13 @@ dependencies {
     implementation "androidx.multidex:multidex:2.0.1"
 
     // AdMob Ads
-    implementation("com.google.android.gms:play-services-ads:23.5.0") {
+    implementation("com.google.android.gms:play-services-ads:25.5.0") {
         exclude group: 'com.google.android.gms', module: 'play-services-measurement-api'
         exclude group: 'com.google.android.gms', module: 'play-services-measurement-sdk-api'
     }
 
     // Firebase (for cloud saves & analytics)
-    implementation platform('com.google.firebase:firebase-bom:33.6.0')
+    implementation platform('com.google.firebase:firebase-bom:35.1.0')
     implementation('com.google.firebase:firebase-analytics') {
         exclude group: 'com.google.android.gms', module: 'play-services-measurement-api'
     }
