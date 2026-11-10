@@ -12,7 +12,20 @@
           "package_name": "com.mominzaid.blockbuster"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "763686408543-pagvidlcpd52rmv6lfogh36i66cuqjta.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.mominzaid.blockbuster",
+            "certificate_hash": "66609899720d1ffa3722cd168fba9b51832fd659"
+          }
+        },
+        {
+          "client_id": "763686408543-v7doq3faflljrm6dgtptcv0k65vtltbn.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyB75bpdFNudbDE4GBkQ1RmyGjPx1nIVnBs"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "763686408543-v7doq3faflljrm6dgtptcv0k65vtltbn.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
