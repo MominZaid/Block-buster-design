@@ -21,25 +21,35 @@ import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
 public class AdMobPlugin extends Plugin {
 
     private static final String TAG = "AdMobPlugin";
+
+    // Interstitial
     private InterstitialAd interstitialAd;
-    private RewardedAd rewardedAd;
-    private AdView bannerAd;
     private String interstitialAdUnitId = "ca-app-pub-3940256099942544/1033173712"; // Test ID
-    private String rewardedAdUnitId = "ca-app-pub-3940256099942544/5224354917"; // Test ID
-    private String bannerAdUnitId = "ca-app-pub-3940256099942544/6300978111"; // Test ID
-    private PluginCall rewardedCall;
     private PluginCall interstitialCall;
+
+    // Rewarded (gems)
+    private RewardedAd rewardedAd;
+    private String rewardedAdUnitId = "ca-app-pub-3940256099942544/5224354917"; // Test ID
+    private PluginCall rewardedCall;
+
+    // Rewarded (extra life)
+    private RewardedAd extraLifeRewardedAd;
+    private String extraLifeAdUnitId = "ca-app-pub-3940256099942544/5224354917"; // Test ID
+    private PluginCall extraLifeCall;
+
+    // Banner
+    private AdView bannerAd;
+    private String bannerAdUnitId = "ca-app-pub-3940256099942544/6300978111"; // Test ID
 
     @PluginMethod
     public void initialize(PluginCall call) {
-        String appId = call.getString("appId");
-        if (appId != null) {
-            MobileAds.initialize(getContext());
-            // Set app ID
-        }
+        // App ID is read from the manifest meta-data (strings.xml: admob_app_id),
+        // so we don't pass it here. MobileAds.initialize(Context) is the supported
+        // form in play-services-ads 25.5.0.
         MobileAds.initialize(getContext());
         loadInterstitialAd();
-        loadRewardedAd();
+        loadRewardedAd("gems");
+        loadRewardedAd("extraLife");
         call.resolve();
     }
 
@@ -47,11 +57,15 @@ public class AdMobPlugin extends Plugin {
     public void setAdUnitIds(PluginCall call) {
         if (call.getString("interstitial") != null) interstitialAdUnitId = call.getString("interstitial");
         if (call.getString("rewarded") != null) rewardedAdUnitId = call.getString("rewarded");
+        if (call.getString("extraLife") != null) extraLifeAdUnitId = call.getString("extraLife");
         if (call.getString("banner") != null) bannerAdUnitId = call.getString("banner");
         loadInterstitialAd();
-        loadRewardedAd();
+        loadRewardedAd("gems");
+        loadRewardedAd("extraLife");
         call.resolve();
     }
+
+    // --- Interstitial ---
 
     private void loadInterstitialAd() {
         InterstitialAd.load(getContext(), interstitialAdUnitId, new AdRequest.Builder().build(), new InterstitialAdLoadCallback() {
@@ -65,22 +79,6 @@ public class AdMobPlugin extends Plugin {
             public void onAdFailedToLoad(LoadAdError loadAdError) {
                 interstitialAd = null;
                 Log.e(TAG, "Interstitial ad failed to load: " + loadAdError.getMessage());
-            }
-        });
-    }
-
-    private void loadRewardedAd() {
-        RewardedAd.load(getContext(), rewardedAdUnitId, new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
-            @Override
-            public void onAdLoaded(RewardedAd ad) {
-                rewardedAd = ad;
-                Log.d(TAG, "Rewarded ad loaded");
-            }
-
-            @Override
-            public void onAdFailedToLoad(LoadAdError loadAdError) {
-                rewardedAd = null;
-                Log.e(TAG, "Rewarded ad failed to load: " + loadAdError.getMessage());
             }
         });
     }
@@ -110,7 +108,7 @@ public class AdMobPlugin extends Plugin {
                 public void onAdFailedToShowFullScreenContent(com.google.android.gms.ads.AdError adError) {
                     super.onAdFailedToShowFullScreenContent(adError);
                     if (interstitialCall != null) {
-                        interstitialCall.reject("Failed to show interstitial: " + adError.getMessage());
+                        interstitialCall.resolve(new JSObject().put("status", "error").put("message", adError.getMessage()));
                         interstitialCall = null;
                     }
                 }
@@ -122,53 +120,115 @@ public class AdMobPlugin extends Plugin {
         }
     }
 
+    // --- Rewarded Ads (gems & extraLife) ---
+
+    private void loadRewardedAd(String placement) {
+        String adUnitId = placement.equals("extraLife") ? extraLifeAdUnitId : rewardedAdUnitId;
+        RewardedAd.load(getContext(), adUnitId, new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
+            @Override
+            public void onAdLoaded(RewardedAd ad) {
+                if (placement.equals("extraLife")) {
+                    extraLifeRewardedAd = ad;
+                } else {
+                    rewardedAd = ad;
+                }
+                Log.d(TAG, placement + " rewarded ad loaded");
+            }
+
+            @Override
+            public void onAdFailedToLoad(LoadAdError loadAdError) {
+                if (placement.equals("extraLife")) {
+                    extraLifeRewardedAd = null;
+                } else {
+                    rewardedAd = null;
+                }
+                Log.e(TAG, placement + " rewarded ad failed to load: " + loadAdError.getMessage());
+            }
+        });
+    }
+
     @PluginMethod
     public void showRewardedAd(PluginCall call) {
-        rewardedCall = call;
+        String placement = call.getString("placement", "gems");
+        if (placement.equals("extraLife")) {
+            extraLifeCall = call;
+        } else {
+            rewardedCall = call;
+        }
+
         Activity activity = getActivity();
         if (activity == null) {
             call.reject("Activity not available");
             return;
         }
 
-        if (rewardedAd != null) {
-            rewardedAd.setFullScreenContentCallback(new FullScreenContentCallback() {
+        RewardedAd adToShow = placement.equals("extraLife") ? extraLifeRewardedAd : rewardedAd;
+
+        if (adToShow != null) {
+            adToShow.setFullScreenContentCallback(new FullScreenContentCallback() {
                 @Override
                 public void onAdDismissedFullScreenContent() {
                     super.onAdDismissedFullScreenContent();
-                    loadRewardedAd();
-                    if (rewardedCall != null) {
-                        // Only reward if we got a reward callback
-                        rewardedCall = null;
-                    }
+                    loadRewardedAd(placement);
+                    // The reward is delivered via OnUserEarnedRewardListener in show()
+                    // We don't resolve here; the reward callback will emit the event
                 }
 
                 @Override
                 public void onAdFailedToShowFullScreenContent(com.google.android.gms.ads.AdError adError) {
                     super.onAdFailedToShowFullScreenContent(adError);
-                    if (rewardedCall != null) {
-                        rewardedCall.reject("Failed to show rewarded: " + adError.getMessage());
-                        rewardedCall = null;
+                    PluginCall callToResolve = placement.equals("extraLife") ? extraLifeCall : rewardedCall;
+                    if (callToResolve != null) {
+                        callToResolve.resolve(new JSObject().put("status", "error").put("message", adError.getMessage()));
+                        if (placement.equals("extraLife")) extraLifeCall = null; else rewardedCall = null;
                     }
                 }
             });
 
-            rewardedAd.show(activity, rewardItem -> {
-                // Reward earned
-                if (rewardedCall != null) {
+            // This is the ONLY place rewards are granted — via Google's OnUserEarnedRewardListener
+            adToShow.show(activity, rewardItem -> {
+                PluginCall callToResolve = placement.equals("extraLife") ? extraLifeCall : rewardedCall;
+                if (callToResolve != null) {
                     JSObject result = new JSObject();
                     result.put("status", "earned");
                     result.put("verified", true);
-                    result.put("gemsAwarded", 3);
-                    rewardedCall.resolve(result);
-                    rewardedCall = null;
+                    result.put("placement", placement);
+                    result.put("transactionId", "ad_" + System.currentTimeMillis());
+                    if (placement.equals("gems")) {
+                        result.put("gemsAwarded", 3);
+                    } else {
+                        result.put("extraLivesAwarded", 1);
+                    }
+                    callToResolve.resolve(result);
+                    if (placement.equals("extraLife")) extraLifeCall = null; else rewardedCall = null;
                 }
+                // Also emit a Capacitor event for the TypeScript layer to react to
+                JSObject eventData = new JSObject();
+                eventData.put("placement", placement);
+                eventData.put("status", "earned");
+                eventData.put("verified", true);
+                eventData.put("transactionId", "ad_" + System.currentTimeMillis());
+                if (placement.equals("gems")) {
+                    eventData.put("gemsAwarded", 3);
+                } else {
+                    eventData.put("extraLivesAwarded", 1);
+                }
+                notifyListeners("rewardedAdEarned", eventData);
             });
         } else {
-            loadRewardedAd();
-            call.resolve(new JSObject().put("status", "unavailable"));
+            loadRewardedAd(placement);
+            call.resolve(new JSObject().put("status", "unavailable").put("placement", placement));
         }
     }
+
+    @PluginMethod
+    public void isRewardedReady(PluginCall call) {
+        String placement = call.getString("placement", "gems");
+        boolean ready = placement.equals("extraLife") ? (extraLifeRewardedAd != null) : (rewardedAd != null);
+        call.resolve(new JSObject().put("ready", ready).put("placement", placement));
+    }
+
+    // --- Banner ---
 
     @PluginMethod
     public void showBanner(PluginCall call) {
@@ -184,8 +244,6 @@ public class AdMobPlugin extends Plugin {
             bannerAd.setAdSize(com.google.android.gms.ads.AdSize.BANNER);
         }
 
-        // Add to view hierarchy (requires access to the main view)
-        // For now, just load it
         bannerAd.loadAd(new AdRequest.Builder().build());
         call.resolve(new JSObject().put("status", "showing"));
     }
@@ -201,10 +259,5 @@ public class AdMobPlugin extends Plugin {
     @PluginMethod
     public void isInterstitialReady(PluginCall call) {
         call.resolve(new JSObject().put("ready", interstitialAd != null));
-    }
-
-    @PluginMethod
-    public void isRewardedReady(PluginCall call) {
-        call.resolve(new JSObject().put("ready", rewardedAd != null));
     }
 }

@@ -30,8 +30,8 @@ export function CloudAccountPanel({snapshot,onRestore,onClose}:{snapshot:CloudSn
   const handleWatchAd = async () => {
     setAdBusy(true); setAdMsg(""); setAdErr(false);
     try {
-      const { showRewardedAd } = await import("./ads/index");
-      showRewardedAd((result) => {
+      const { showGemsRewardAd } = await import("./ads/rewarded");
+      showGemsRewardAd((result) => {
         setAdBusy(false);
         if (result.status === "earned" && result.verified && result.gemsAwarded) {
           // Dispatch event that App.tsx will listen to

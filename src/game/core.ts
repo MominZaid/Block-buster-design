@@ -34,6 +34,8 @@ export interface LoadoutState {
   /** Skill charges purchased in Loadout — available in all challenge modes. */
   skillCharges: Record<string, number>;
   duelDifficulty?: DuelDifficulty;
+  /** Permanent ad removal purchased once via Play Billing (non-consumable). Rewarded ads still work. */
+  noAds?: boolean;
 }
 export const SKILL_DEFS: {id:string;name:string;desc:string;color:string;cost:number;tag:string;costGems?:number}[] = [
   {id:"shield", name:"SHIELD", desc:"Absorbs one enemy shot. Blocks bullets and laser walls.", color:"#58c9ff", cost:620, tag:"SD"},

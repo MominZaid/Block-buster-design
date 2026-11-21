@@ -13,6 +13,8 @@ import { PADDLE_SKIN_DEFS, BALL_SKIN_DEFS, drawPaddleSkin, drawBallSkin, paddleD
 import { SKILL_DEFS } from "./game/core";
 import { CloudAccountPanel } from "./CloudAccountPanel";
 import { initAds, showInterstitial, setBannerVisible } from "./ads/index";
+import { showExtraLifeAd } from "./ads/rewarded";
+import { trackEvent } from "./firebaseClient";
 import type { CloudSnapshot } from "./firebaseClient";
 
 // ------------------------------------------------------------------ storage
@@ -37,6 +39,7 @@ const IconSound = ({off}:{off:boolean}) => (<svg viewBox="0 0 18 16" className="
 const IconCalendar = () => (<svg viewBox="0 0 16 16" className="w-4 h-4 fill-current"><rect x="2" y="3" width="12" height="10" rx="1"/><rect x="4" y="6" width="8" height="1"/><rect x="4" y="9" width="5" height="1"/><path d="M5 2v2M11 2v2" stroke="currentColor" strokeWidth="1.2"/></svg>);
 const IconWrench = () => (<svg viewBox="0 0 16 16" className="w-4 h-4 fill-current"><path d="M14 2a5 5 0 00-6 6l-5 5 2 2 5-5A5 5 0 0014 2z"/><circle cx="6" cy="10" r="1.5" fill="#04060f"/></svg>);
 const IconCoin = () => (<svg viewBox="0 0 16 16" className="w-3.5 h-3.5 fill-current"><circle cx="8" cy="8" r="6" fill="#ffcf4d"/><circle cx="8" cy="8" r="5" fill="none" stroke="#7a5e0a" strokeWidth="1"/><text x="8" y="11" textAnchor="middle" fontFamily='"Press Start 2P"' fontSize="6" fill="#7a5e0a">$</text></svg>);
+const IconRewardedAd = () => (<svg viewBox="0 0 16 16" className="w-4 h-4 fill-current"><rect x="2" y="2" width="12" height="12" rx="2" fill="none" stroke="currentColor" strokeWidth="1.2"/><circle cx="8" cy="6" r="1.8" fill="currentColor"/><path d="M5 10l3 2 3-2" fill="none" stroke="currentColor" strokeWidth="1.2" stroke-linecap="round"/></svg>);
 
 // ------------------------------------------------------------------ buttons
 function ABtn({children,onClick,color="fire",className="",disabled=false}:{children:React.ReactNode,onClick:()=>void,color?:"fire"|"cyan"|"ghost",className?:string,disabled?:boolean}){
@@ -269,31 +272,59 @@ const GEM_PACK_LABELS: Record<string,string> = {
 const GEM_PACK_PRICES: Record<string,string> = {
   starter: "$0.99", value: "$1.99", premium: "$4.99", mega: "$9.99",
 };
+const AD_REMOVAL_PRICE = "$7.99";
 function GemShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutState)=>void}) {
   const isNative = typeof window !== "undefined" && (window as any).Capacitor?.isNativePlatform?.();
   const purchaseGemPack = async (gems: number, packId: string) => {
+    const isNoAds = packId === "no_ads";
     if (isNative) {
       try {
-        const { Plugins } = await import("@capacitor/core");
-        const billing = (Plugins as any).PlayBillingPlugin;
+        const cap = await import("@capacitor/core");
+        const billing = (cap.Capacitor as any)?.Plugins?.PlayBillingPlugin ?? ((window as any)?.Capacitor?.Plugins?.PlayBillingPlugin);
         if (!billing) throw new Error("PlayBilling plugin not available");
         await billing.initialize();
         await billing.queryGemPacks();
+        // Re-credit purchases already made on this device/Play account
+        // (e.g. after a reinstall or switching devices).
+        try {
+          const restored = await billing.restorePurchases();
+          for (const key of Object.keys(restored)) {
+            const entry = restored[key];
+            if (entry && entry.gems > 0) {
+              onChange({...loadout, gems: loadout.gems + entry.gems});
+            }
+            if (entry && entry.noAds) {
+              onChange({...loadout, noAds: true});
+            }
+          }
+        } catch { /* restore is best-effort; do not block the purchase */ }
         const result = await billing.purchaseGemPack({ packId });
         if (result.status === "completed") {
-          onChange({...loadout, gems: loadout.gems + (result.gems || gems)});
+          if (isNoAds) {
+            onChange({...loadout, noAds: true});
+          } else {
+            onChange({...loadout, gems: loadout.gems + (result.gems || gems)});
+          }
           return;
         }
         if (result.status === "canceled") return;
         throw new Error("Purchase failed");
       } catch (e) {
         // Fallback for web preview
-        onChange({...loadout, gems: loadout.gems + gems});
+        if (isNoAds) {
+          onChange({...loadout, noAds: true});
+        } else {
+          onChange({...loadout, gems: loadout.gems + gems});
+        }
         return;
       }
     }
     // Web preview: simulate the purchase
-    onChange({...loadout, gems: loadout.gems + gems});
+    if (isNoAds) {
+      onChange({...loadout, noAds: true});
+    } else {
+      onChange({...loadout, gems: loadout.gems + gems});
+    }
   };
   return (
     <div className="panel-arcade p-3 max-w-[860px] w-full">
@@ -316,72 +347,26 @@ function GemShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutSta
             </button>
           );
         })}
+        {/* Ad Removal - non-consumable */}
+        <button
+          key="no_ads"
+          onClick={()=>purchaseGemPack(0, "no_ads")}
+          disabled={loadout.noAds}
+          className={`border border-emerald/50 bg-emerald/5 hover:bg-emerald/15 text-emerald px-3 py-3 cursor-pointer transition-all ${loadout.noAds ? "opacity-50 cursor-not-allowed" : ""}`}
+        >
+          <div className="font-pixel text-[10px] text-emerald">✦ REMOVE ADS</div>
+          <div className="font-pixel text-[7px] text-dim">{AD_REMOVAL_PRICE}</div>
+          {loadout.noAds && <div className="font-pixel text-[6px] text-emerald mt-1">OWNED</div>}
+        </button>
       </div>
       <div className="font-pixel text-[6px] text-dim mt-2">
         TIP: Earn 5 gems per boss defeat (levels 5,10,15,...,100). Watch rewarded ads for +3 gems.
       </div>
-    </div>
-  );
-}
-
-// ------------------------------------------------------------------ BP SHOP
-const BP_PACK_LABELS: Record<string,string> = {
-  thousand: "10K", twofive: "25K", fifty: "50K", hundo: "100K",
-};
-const BP_PACK_PRICES: Record<string,string> = {
-  thousand: "$0.99", twofive: "$2.49", fifty: "$4.99", hundo: "$8.99",
-};
-function BPShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutState)=>void}) {
-  const isNative = typeof window !== "undefined" && (window as any).Capacitor?.isNativePlatform?.();
-  const purchaseBPPack = async (bp: number, packId: string) => {
-    if (isNative) {
-      try {
-        const { Plugins } = await import("@capacitor/core");
-        const billing = (Plugins as any).PlayBillingPlugin;
-        if (!billing) throw new Error("PlayBilling plugin not available");
-        await billing.initialize();
-        await billing.queryGemPacks();
-        const result = await billing.purchaseGemPack({ packId: `bp_${packId}` });
-        if (result.status === "completed") {
-          onChange({...loadout, bp: loadout.bp + (result.gems || bp)});
-          return;
-        }
-        if (result.status === "canceled") return;
-        throw new Error("Purchase failed");
-      } catch (e) {
-        // Fallback for web preview
-        onChange({...loadout, bp: loadout.bp + bp});
-        return;
-      }
-    }
-    // Web preview: simulate the purchase
-    onChange({...loadout, bp: loadout.bp + bp});
-  };
-  return (
-    <div className="panel-arcade p-3 max-w-[860px] w-full">
-      <div className="flex items-center gap-2 mb-3">
-        <span className="text-flame font-pixel text-[10px]">✦ BP SHOP</span>
-        <span className="font-pixel text-[7px] text-dim">YOUR BALANCE: <span className="text-flame">{loadout.bp.toLocaleString()} BP</span></span>
-      </div>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-        {(["thousand","twofive","fifty","hundo"] as const).map(packId => {
-          const bp = packId==="thousand"?10000:packId==="twofive"?25000:packId==="fifty"?50000:100000;
-          const price = BP_PACK_PRICES[packId];
-          return (
-            <button
-              key={packId}
-              onClick={()=>purchaseBPPack(bp, packId)}
-              className="border border-flame/50 bg-flame/5 hover:bg-flame/15 text-flame px-3 py-3 cursor-pointer transition-all"
-            >
-              <div className="font-pixel text-[10px] text-flame">✦ {BP_PACK_LABELS[packId]} BP</div>
-              <div className="font-pixel text-[7px] text-dim">{price}</div>
-            </button>
-          );
-        })}
-      </div>
-      <div className="font-pixel text-[6px] text-dim mt-2">
-        TIP: Earn BP from bricks in Campaign (0.5 BP per brick). Complete levels to increase your total.
-      </div>
+      {loadout.noAds && (
+        <div className="font-pixel text-[6px] text-emerald mt-2 text-center">
+          BANNER ADS DISABLED · REWARDED ADS STILL WORK
+        </div>
+      )}
     </div>
   );
 }
@@ -582,7 +567,6 @@ function Loadout({loadout,onChange,onClose}:{loadout:LoadoutState,onChange:(l:Lo
   </Backdrop>
 )}
         <GemShop loadout={loadout} onChange={onChange} />
-        <BPShop loadout={loadout} onChange={onChange} />
         <SkillShop loadout={loadout} onChange={onChange} />
       </div>
     </div>
@@ -1003,9 +987,51 @@ function LevelClear({stats,onNext}:{stats:Stats,onNext:()=>void}){
     </Backdrop>
   );
 }
-function GameOver({stats,isHigh,onRetry,onMenu}:{stats:Stats,isHigh:boolean,onRetry:()=>void,onMenu:()=>void}){
+function GameOver({stats,isHigh,onRetry,onMenu,onExtraLife,extraLifeState,extraLifeError}:{stats:Stats,isHigh:boolean,onRetry:()=>void,onMenu:()=>void,onExtraLife:()=>void,extraLifeState:"idle"|"loading"|"earned"|"unavailable",extraLifeError:string|null}){
   const survival=stats.mode==="survival"; const challenge= stats.mode==="daily"||stats.mode==="weekly";
-  return <Backdrop><div className="panel-arcade anim-pop p-8 w-[460px] flex flex-col items-center gap-4"><h2 className="font-pixel text-[24px] text-blood text-glow-blood">GAME OVER</h2>{isHigh&&<div className="font-pixel text-[9px] text-flame anim-blink -mt-1">NEW HIGH SCORE</div>}{challenge? <p className="font-pixel text-[7px] text-dim text-center">{stats.challengeId} · {fmtTime(stats.time)}</p> : survival? <p className="font-pixel text-[8px] text-dim">SURVIVED {fmtTime(stats.time)} · PHASE {stats.phase}</p> : <p className="font-pixel text-[8px] text-dim">FELL AT LEVEL {stats.level}</p>}<div className="grid grid-cols-2 gap-2.5 w-full"><Stat label="FINAL SCORE" value={stats.score.toLocaleString()} accent="text-flame"/><Stat label="BEST COMBO" value={`x${stats.maxCombo.toFixed(1)}`}/><Stat label="BRICKS" value={String(stats.bricks)}/><Stat label="TIME" value={fmtTime(stats.time)}/></div>{challenge && (<div className="panel-arcade p-3 w-full"><div className="font-pixel text-[7px] text-flame">DAILY / WEEKLY QUESTS</div><div className="font-pixel text-[7px] text-ink mt-1">{stats.questsDone?.length ?? 0} COMPLETED · +BP CREDITED</div><div className="font-ui text-[11px] text-dim mt-1">{(stats.questsDone ?? []).join(" · ") || "No quests completed this run"}</div></div>)}<div className="flex gap-3 w-full mt-1"><ABtn color="fire" onClick={onRetry} className="flex-1 justify-center"><IconRetry/> {challenge?"RETRY CHALLENGE": "TRY AGAIN"}</ABtn><ABtn color="ghost" onClick={onMenu} className="flex-1 justify-center"><IconHome/> MENU</ABtn></div></div></Backdrop>;
+  const canExtraLife = (stats.mode==="campaign"||stats.mode==="survival") && extraLifeState !== "earned";
+  return (
+    <Backdrop>
+      <div className="panel-arcade anim-pop p-8 w-[460px] flex flex-col items-center gap-4">
+        <h2 className="font-pixel text-[24px] text-blood text-glow-blood">GAME OVER</h2>
+        {isHigh && <div className="font-pixel text-[9px] text-flame anim-blink -mt-1">NEW HIGH SCORE</div>}
+        {challenge ? (
+          <p className="font-pixel text-[7px] text-dim text-center">{stats.challengeId} · {fmtTime(stats.time)}</p>
+        ) : survival ? (
+          <p className="font-pixel text-[8px] text-dim">SURVIVED {fmtTime(stats.time)} · PHASE {stats.phase}</p>
+        ) : (
+          <p className="font-pixel text-[8px] text-dim">FELL AT LEVEL {stats.level}</p>
+        )}
+        <div className="grid grid-cols-2 gap-2.5 w-full">
+          <Stat label="FINAL SCORE" value={stats.score.toLocaleString()} accent="text-flame"/>
+          <Stat label="BEST COMBO" value={`x${stats.maxCombo.toFixed(1)}`}/>
+          <Stat label="BRICKS" value={String(stats.bricks)}/>
+          <Stat label="TIME" value={fmtTime(stats.time)}/>
+        </div>
+        {challenge && (
+          <div className="panel-arcade p-3 w-full">
+            <div className="font-pixel text-[7px] text-flame">DAILY / WEEKLY QUESTS</div>
+            <div className="font-pixel text-[7px] text-ink mt-1">{stats.questsDone?.length ?? 0} COMPLETED · +BP CREDITED</div>
+            <div className="font-ui text-[11px] text-dim mt-1">{(stats.questsDone ?? []).join(" · ") || "No quests completed this run"}</div>
+          </div>
+        )}
+        <div className="flex flex-col gap-2 w-full mt-1">
+          {canExtraLife && (
+            <div className="flex flex-col gap-1.5">
+              <button onClick={onExtraLife} disabled={extraLifeState==="loading"} className={`w-full py-3 border rounded text-[9px] font-pixel transition-all ${extraLifeState==="loading" ? "opacity-50 cursor-not-allowed" : "border-neon text-neon hover:bg-neon/10"}`}>
+                <IconRewardedAd/> {extraLifeState==="loading" ? "LOADING AD…" : "WATCH AD · +1 LIFE"}
+              </button>
+              {extraLifeError && <p className="font-ui text-[9px] text-ember text-center">{extraLifeError}</p>}
+            </div>
+          )}
+          <div className="flex gap-3 w-full">
+            <ABtn color="fire" onClick={onRetry} className="flex-1 justify-center"><IconRetry/> {challenge?"RETRY CHALLENGE": "TRY AGAIN"}</ABtn>
+            <ABtn color="ghost" onClick={onMenu} className="flex-1 justify-center"><IconHome/> MENU</ABtn>
+          </div>
+        </div>
+      </div>
+    </Backdrop>
+  );
 }
 function Victory({stats,onRetry,onMenu}:{stats:Stats,onRetry:()=>void,onMenu:()=>void}){
   const challenge = stats.mode==="daily"||stats.mode==="weekly";
@@ -1094,7 +1120,10 @@ export default function App(){
   const versusCleanupRef=useRef<(()=>void)|null>(null);
 
   const handleScreen=useCallback((s:Screen,st?:Stats)=>{
-    setScreen(s); if(st){
+    setScreen(s);
+    // Google Analytics screen_view event for every screen transition.
+    trackEvent("screen_view", { screen_name: s, ...(st ? { mode: st.mode, score: st.score } : {}) });
+    if(st){
       setStats(st);
       // Grant gems for daily/weekly victory or level clear
       if(s==="levelclear" && (st.mode==="daily" || st.mode==="weekly")){
@@ -1148,6 +1177,8 @@ export default function App(){
     initAds().catch(console.error);
     // Show banner on menu (will show when menu is active)
     setBannerVisible(true);
+    // Initial screen_view for the menu (subsequent transitions are logged in handleScreen).
+    trackEvent("screen_view", { screen_name: "menu" });
     const hash=window.location.hash.slice(1); if(hash && hash.length>20){ setImportBanner(hash); }
     return()=>{ eng.destroy(); engineRef.current=null; };
   },[handleScreen,handleBP]);
@@ -1298,6 +1329,44 @@ export default function App(){
     return () => window.removeEventListener("bb-gem-reward", onGemReward as EventListener);
   }, [handleGems]);
 
+  // Listen for extra-life rewards from rewarded ads (Campaign & Survival only)
+  const [extraLifeAdState, setExtraLifeAdState] = useState<"idle"|"loading"|"earned"|"unavailable">("idle");
+  const [extraLifeError, setExtraLifeError] = useState<string|null>(null);
+  useEffect(() => {
+    const onRewardEarned = (e: CustomEvent) => {
+      const result = e.detail as {status?:string; extraLivesAwarded?:number; placement?:string; gemsAwarded?:number};
+      if (result.placement === "extraLife" && result.status === "earned" && result.extraLivesAwarded) {
+        const e = eng();
+        if (e) e.reviveLife();
+        setExtraLifeAdState("earned");
+        setExtraLifeError(null);
+      }
+    };
+    window.addEventListener("bb-rewarded-ad-earned", onRewardEarned as EventListener);
+    return () => window.removeEventListener("bb-rewarded-ad-earned", onRewardEarned as EventListener);
+  }, []);
+
+  const requestExtraLifeAd = () => {
+    const e = eng();
+    if (!e || e.screen !== "gameover") return;
+    if (e.mode !== "campaign" && e.mode !== "survival") return;
+    setExtraLifeAdState("loading");
+    showExtraLifeAd((result) => {
+      if (result.status === "earned") {
+        const e = eng();
+        if (e) e.reviveLife();
+        setExtraLifeAdState("earned");
+        setExtraLifeError(null);
+      } else if (result.status === "unavailable") {
+        setExtraLifeAdState("unavailable");
+        setExtraLifeError("Ad not available. Try again later.");
+      } else {
+        setExtraLifeAdState("idle");
+        setExtraLifeError("Ad was not completed.");
+      }
+    });
+  };
+
   return (
     <div className="w-full h-full bg-void flex items-center justify-center font-ui text-ink select-none overflow-hidden">
       <div className="relative" style={{width:"min(100vw, calc(100dvh * 1.5484))", aspectRatio:"960 / 620"}}>
@@ -1378,7 +1447,7 @@ export default function App(){
             {screen==="menu" && <Menu hs={hs} muted={muted} onStart={start} onMute={toggleMute} onBuilder={()=>setBuilderOpen(true)} onLoadout={()=>setLoadoutOpen(true)} onDuelPrompt={()=>setDuelPrompt(true)} eng={eng}/>}
             {screen==="paused" && <Paused muted={muted} onResume={()=>{ui(); eng()?.togglePause();}} onRetry={()=>{ui(); eng()?.retry();}} onMenu={()=>{ui(); eng()?.toMenu();}} onMute={toggleMute}/>}
             {screen==="levelclear" && stats && <LevelClear stats={stats} onNext={()=>{ui(); eng()?.nextLevel();}}/>}
-            {screen==="gameover" && stats && <GameOver stats={stats} isHigh={isNewHigh} onRetry={()=>{ui(); eng()?.retry();}} onMenu={()=>{ui(); eng()?.toMenu();}}/>}
+            {screen==="gameover" && stats && <GameOver stats={stats} isHigh={isNewHigh} onRetry={()=>{ui(); eng()?.retry();}} onMenu={()=>{ui(); eng()?.toMenu();}} onExtraLife={requestExtraLifeAd} extraLifeState={extraLifeAdState} extraLifeError={extraLifeError}/>}
             {screen==="victory" && stats && <Victory stats={stats} onRetry={()=>{ui(); eng()?.retry();}} onMenu={()=>{ui(); eng()?.toMenu();}}/>}
           </>
         }

@@ -1,4 +1,4 @@
-/** Gem currency — premium currency earned in-game (boss defeats, rewarded ads) or bought with real money. */
+/** Gem currency — premium currency earned in-game (boss defeats, rewarded ads) or bought with real money via Play Billing. BP is earned in-game only and is NOT purchasable. */
 export const GEMS_PER_BOSS_DEFEAT = 5;
 export const GEMS_PER_REWARDED_AD = 3;
 

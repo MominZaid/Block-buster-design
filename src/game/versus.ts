@@ -55,6 +55,8 @@ export interface LoadoutState {
   /** Skill charges purchased in Loadout — available in all challenge modes. */
   skillCharges: Record<string, number>;
   duelDifficulty?: DuelDifficulty;
+  /** Permanent ad removal purchased once via Play Billing (non-consumable). Rewarded ads still work. */
+  noAds?: boolean;
 }
 export const MAX_SHIELDS = 10;
 export const SHIELD_PRICE = 150;
@@ -74,6 +76,7 @@ export const loadLoadout = (): LoadoutState => {
         shields: parsed.shields ?? 0,
         skillCharges: parsed.skillCharges ?? {},
         duelDifficulty: parsed.duelDifficulty ?? "noob",
+        noAds: parsed.noAds ?? false,
       };
     }
   } catch { /* Storage is optional. */ }

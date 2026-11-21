@@ -10,7 +10,10 @@
       "Read(//tmp/**)",
       "Bash(curl *)",
       "Bash(npx tsc --noEmit 2>&1 | head -100)",
-      "Bash(git commit *)"
+      "Bash(git commit *)",
+      "Bash(git *)",
+      "Bash(pkill *)",
+      "Bash(npx vite *)"
     ]
   }
 }

@@ -1,5 +1,10 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
 import {
+  getAnalytics,
+  logEvent,
+  type Analytics,
+} from "firebase/analytics";
+import {
   createUserWithEmailAndPassword,
   FacebookAuthProvider,
   GoogleAuthProvider,
@@ -27,13 +32,32 @@ const config = {
   authDomain: env.VITE_FIREBASE_AUTH_DOMAIN?.trim(),
   projectId: env.VITE_FIREBASE_PROJECT_ID?.trim(),
   appId: env.VITE_FIREBASE_APP_ID?.trim(),
+  measurementId: env.VITE_FIREBASE_MEASUREMENT_ID?.trim(),
 };
 export const firebaseConfigured = Object.values(config).every((value) => Boolean(value));
 const app = firebaseConfigured
-  ? (getApps().length ? getApp() : initializeApp(config as {apiKey:string; authDomain:string; projectId:string; appId:string}))
+  ? (getApps().length ? getApp() : initializeApp(config as {apiKey:string; authDomain:string; projectId:string; appId:string; measurementId:string}))
   : null;
 export const auth = app ? getAuth(app) : null;
 const db = app ? getFirestore(app) : null;
+
+/** Google Analytics for Firebase. `measurementId` (G-XXXXXXX) is optional —
+ *  Analytics still initializes and logs events when absent, but no data is
+ *  reported to GA4. The API secret is only needed for server-side measurement
+ *  protocol; the client SDK sends events automatically. */
+let analytics: Analytics | null = null;
+if (app && config.measurementId) {
+  // getAnalytics is safe to call once per app; it auto-creates the gtag script.
+  // The measurementId is read from the app config, so it is picked up automatically.
+  analytics = getAnalytics(app);
+}
+export const analyticsEnabled = Boolean(analytics);
+
+/** Log a custom analytics event. No-op when Analytics is unavailable. */
+export function trackEvent(name: string, params?: Record<string, unknown>): void {
+  if (!analytics) return;
+  try { logEvent(analytics, name, params); } catch { /* never block the UI */ }
+}
 
 export interface CloudSnapshot {
   schemaVersion: 1;
@@ -101,7 +125,7 @@ function validateSnapshot(value:unknown): CloudSnapshot {
   const raw=value as Partial<CloudSnapshot>;
   const l=raw.loadout as Partial<LoadoutState>|undefined;
   const h=raw.highScores as CloudSnapshot["highScores"]|undefined;
-  if (raw.schemaVersion!==1 || !l || !h || !Number.isInteger(l.bp) || (l.bp??-1)<0 || !Array.isArray(l.unlockedPaddles) || !Array.isArray(l.unlockedBalls) || typeof l.paddle!=="string" || typeof l.ball!=="string" || !Number.isInteger(l.shields) || (l.shields??-1)<0 || !Number.isFinite(h.c) || !Number.isFinite(h.s) || !Number.isFinite(h.sp)) {
+  if (raw.schemaVersion!==1 || !l || !h || !Number.isInteger(l.bp) || (l.bp??-1)<0 || !Array.isArray(l.unlockedPaddles) || !Array.isArray(l.unlockedBalls) || typeof l.paddle!=="string" || typeof l.ball!=="string" || !Number.isInteger(l.shields) || (l.shields??-1)<0 || (l.noAds!=null && typeof l.noAds!=="boolean") || !Number.isFinite(h.c) || !Number.isFinite(h.s) || !Number.isFinite(h.sp)) {
     throw new Error("Cloud save has an unsupported or invalid shape.");
   }
   return raw as CloudSnapshot;

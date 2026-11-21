@@ -10,6 +10,8 @@ import com.android.billingclient.api.Purchase;
 import com.android.billingclient.api.PurchasesUpdatedListener;
 import com.android.billingclient.api.QueryProductDetailsParams;
 import com.android.billingclient.api.ProductDetails;
+import com.android.billingclient.api.AcknowledgePurchaseParams;
+import com.android.billingclient.api.AcknowledgePurchaseResponseListener;
 import com.android.billingclient.api.QueryPurchasesParams;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -50,6 +52,8 @@ public class PlayBillingPlugin extends Plugin implements PurchasesUpdatedListene
                     productIdMap.put("value", "gem_pack_120");
                     productIdMap.put("premium", "gem_pack_300");
                     productIdMap.put("mega", "gem_pack_800");
+                    // Non-consumable: permanent banner ad removal ($7.99)
+                    productIdMap.put("no_ads", "no_ads");
                     call.resolve(new JSObject().put("connected", true));
                 } else {
                     isConnected = false;
@@ -203,9 +207,19 @@ public class PlayBillingPlugin extends Plugin implements PurchasesUpdatedListene
             return;
         }
 
-        // Acknowledge the purchase
-        // In production, you'd use billingClient.acknowledgePurchase()
-        call.resolve(new JSObject().put("acknowledged", true));
+        AcknowledgePurchaseParams params = AcknowledgePurchaseParams.newBuilder()
+            .setPurchaseToken(purchaseToken)
+            .build();
+        billingClient.acknowledgePurchase(params, new AcknowledgePurchaseResponseListener() {
+            @Override
+            public void onAcknowledgePurchaseResponse(BillingResult billingResult) {
+                if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK) {
+                    call.resolve(new JSObject().put("acknowledged", true));
+                } else {
+                    call.reject("Failed to acknowledge purchase: " + billingResult.getDebugMessage());
+                }
+            }
+        });
     }
 
     @Override
