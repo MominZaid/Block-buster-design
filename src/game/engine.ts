@@ -270,8 +270,12 @@ export class Engine {
     this.sfx.over();
     this.onScreen("gameover", this.stats());
   }
-  /** Grant 1 life back via a rewarded ad. Campaign & survival only; keeps level/progress. */
-  reviveLife(){ if(this.screen!=="gameover") return; if(this.mode!=="campaign"&&this.mode!=="survival") return; if(this.extraLifeUsed) return;
+  /** Grant 1 life back via a rewarded ad. Campaign, Survival, Daily, Weekly only; keeps level/progress. */
+  reviveLife(){ if(this.screen!=="gameover") return;
+    // Allow in campaign, survival, daily, weekly - NOT builder, NOT duel/versus
+    const allowedModes = ["campaign", "survival", "daily", "weekly"];
+    if(!allowedModes.includes(this.mode)) return;
+    if(this.extraLifeUsed) return;
     this.extraLifeUsed=true;
     this.lives=1;
     this.magmaChargeT=0; this.invuln=0.8; this.lifeFlash=0.55; this.shake=Math.max(this.shake,12);

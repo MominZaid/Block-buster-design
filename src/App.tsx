@@ -1022,7 +1022,7 @@ function LevelClear({stats,onNext}:{stats:Stats,onNext:()=>void}){
 }
 function GameOver({stats,isHigh,onRetry,onMenu,onExtraLife,extraLifeState,extraLifeError}:{stats:Stats,isHigh:boolean,onRetry:()=>void,onMenu:()=>void,onExtraLife:()=>void,extraLifeState:"idle"|"loading"|"earned"|"unavailable",extraLifeError:string|null}){
   const survival=stats.mode==="survival"; const challenge= stats.mode==="daily"||stats.mode==="weekly";
-  const canExtraLife = (stats.mode==="campaign"||stats.mode==="survival") && extraLifeState !== "earned";
+  const canExtraLife = (stats.mode==="campaign"||stats.mode==="survival"||stats.mode==="daily"||stats.mode==="weekly") && extraLifeState !== "earned";
   return (
     <Backdrop>
       <div className="panel-arcade anim-pop p-8 w-[460px] flex flex-col items-center gap-4">
