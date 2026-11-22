@@ -27,3 +27,23 @@ export function requestExtraLifeAd(): Promise<RewardedAdResult> {
 export function showExtraLifeAd(onComplete: (result: RewardedAdResult) => void): void {
   showRewardedAd("extraLife", onComplete);
 }
+
+/** Request the rewarded ad that grants 400 BP. */
+export function requestBPAd(): Promise<RewardedAdResult> {
+  return requestRewardedAd("bp");
+}
+
+/** Show the rewarded ad that grants 400 BP. */
+export function showBPAd(onComplete: (result: RewardedAdResult) => void): void {
+  showRewardedAd("bp", onComplete);
+}
+
+/** Request the rewarded ad for a skill charge. */
+export function requestSkillChargeAd(): Promise<RewardedAdResult> {
+  return requestRewardedAd("skillCharge");
+}
+
+/** Show the rewarded ad for a skill charge (1 charge per ad). */
+export function showSkillChargeAd(onComplete: (result: RewardedAdResult) => void): void {
+  showRewardedAd("skillCharge", onComplete);
+}

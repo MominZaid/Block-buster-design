@@ -8,10 +8,12 @@ export const AD_UNITS = {
   rewarded: {
     gems: import.meta.env.VITE_ADMOB_GEMS_REWARDED_ID ?? "",
     extraLife: import.meta.env.VITE_ADMOB_EXTRA_LIFE_REWARDED_ID ?? "",
+    bp: import.meta.env.VITE_ADMOB_BP_REWARDED_ID ?? "",
+    skillCharge: import.meta.env.VITE_ADMOB_SKILL_REWARDED_ID ?? "",
   },
 } as const;
 
-export type RewardedPlacement = "gems" | "extraLife";
+export type RewardedPlacement = "gems" | "extraLife" | "bp" | "skillCharge";
 type AdStatus = "unavailable" | "loading" | "ready" | "earned";
 
 export interface RewardedAdResult {
@@ -21,6 +23,8 @@ export interface RewardedAdResult {
   verified?: boolean;
   gemsAwarded?: number;
   extraLivesAwarded?: number;
+  bpAwarded?: number;
+  skillId?: string;
 }
 
 export interface InterstitialResult {
@@ -34,7 +38,7 @@ export interface BannerResult {
 // Capacitor plugin types
 interface AdMobPlugin {
   initialize(options: { appId?: string }): Promise<void>;
-  setAdUnitIds(options: { interstitial?: string; rewarded?: string; extraLife?: string; banner?: string }): Promise<void>;
+  setAdUnitIds(options: { interstitial?: string; rewarded?: string; extraLife?: string; bp?: string; skillCharge?: string; banner?: string }): Promise<void>;
   showRewardedAd(options: { placement: RewardedPlacement }): Promise<RewardedAdResult>;
   showInterstitial(): Promise<InterstitialResult>;
   showBanner(): Promise<BannerResult>;
@@ -64,6 +68,8 @@ function makeRewardResult(
     verified,
     gemsAwarded: placement === "gems" && verified ? GEMS_PER_REWARDED_AD : 0,
     extraLivesAwarded: placement === "extraLife" && verified ? 1 : 0,
+    bpAwarded: placement === "bp" && verified ? 400 : 0,
+    skillId: placement === "skillCharge" ? undefined : undefined, // skillId passed by UI
   };
 }
 
@@ -94,11 +100,15 @@ export async function initAds(): Promise<void> {
     banner: AD_UNITS.banner || undefined,
     rewarded: AD_UNITS.rewarded.gems || undefined,
     extraLife: AD_UNITS.rewarded.extraLife || undefined,
+    bp: AD_UNITS.rewarded.bp || undefined,
+    skillCharge: AD_UNITS.rewarded.skillCharge || undefined,
   });
 
-  // Preload both rewarded placements
+  // Preload all rewarded placements
   await plugin.showRewardedAd({ placement: "gems" }).catch(() => {}); // triggers load
   await plugin.showRewardedAd({ placement: "extraLife" }).catch(() => {}); // triggers load
+  await plugin.showRewardedAd({ placement: "bp" }).catch(() => {}); // triggers load
+  await plugin.showRewardedAd({ placement: "skillCharge" }).catch(() => {}); // triggers load
 
   // Listen for rewarded ad events from native (emitted ONLY via OnUserEarnedRewardListener)
   if (!rewardedListenerRemover) {

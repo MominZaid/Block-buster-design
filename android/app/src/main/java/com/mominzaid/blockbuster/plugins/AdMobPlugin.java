@@ -37,6 +37,16 @@ public class AdMobPlugin extends Plugin {
     private String extraLifeAdUnitId = "ca-app-pub-3940256099942544/5224354917"; // Test ID
     private PluginCall extraLifeCall;
 
+    // Rewarded (BP)
+    private RewardedAd bpRewardedAd;
+    private String bpAdUnitId = "ca-app-pub-3940256099942544/5224354917"; // Test ID
+    private PluginCall bpCall;
+
+    // Rewarded (skill charge)
+    private RewardedAd skillRewardedAd;
+    private String skillAdUnitId = "ca-app-pub-3940256099942544/5224354917"; // Test ID
+    private PluginCall skillCall;
+
     // Banner
     private AdView bannerAd;
     private String bannerAdUnitId = "ca-app-pub-3940256099942544/6300978111"; // Test ID
@@ -50,6 +60,8 @@ public class AdMobPlugin extends Plugin {
         loadInterstitialAd();
         loadRewardedAd("gems");
         loadRewardedAd("extraLife");
+        loadRewardedAd("bp");
+        loadRewardedAd("skillCharge");
         call.resolve();
     }
 
@@ -58,10 +70,14 @@ public class AdMobPlugin extends Plugin {
         if (call.getString("interstitial") != null) interstitialAdUnitId = call.getString("interstitial");
         if (call.getString("rewarded") != null) rewardedAdUnitId = call.getString("rewarded");
         if (call.getString("extraLife") != null) extraLifeAdUnitId = call.getString("extraLife");
+        if (call.getString("bp") != null) bpAdUnitId = call.getString("bp");
+        if (call.getString("skillCharge") != null) skillAdUnitId = call.getString("skillCharge");
         if (call.getString("banner") != null) bannerAdUnitId = call.getString("banner");
         loadInterstitialAd();
         loadRewardedAd("gems");
         loadRewardedAd("extraLife");
+        loadRewardedAd("bp");
+        loadRewardedAd("skillCharge");
         call.resolve();
     }
 
@@ -120,17 +136,30 @@ public class AdMobPlugin extends Plugin {
         }
     }
 
-    // --- Rewarded Ads (gems & extraLife) ---
+    // --- Rewarded Ads (gems, extraLife, bp, skillCharge) ---
 
     private void loadRewardedAd(String placement) {
-        String adUnitId = placement.equals("extraLife") ? extraLifeAdUnitId : rewardedAdUnitId;
+        String adUnitId;
+        if (placement.equals("extraLife")) {
+            adUnitId = extraLifeAdUnitId;
+        } else if (placement.equals("bp")) {
+            adUnitId = bpAdUnitId;
+        } else if (placement.equals("skillCharge")) {
+            adUnitId = skillAdUnitId;
+        } else {
+            adUnitId = rewardedAdUnitId; // gems
+        }
         RewardedAd.load(getContext(), adUnitId, new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
             @Override
             public void onAdLoaded(RewardedAd ad) {
                 if (placement.equals("extraLife")) {
                     extraLifeRewardedAd = ad;
+                } else if (placement.equals("bp")) {
+                    bpRewardedAd = ad;
+                } else if (placement.equals("skillCharge")) {
+                    skillRewardedAd = ad;
                 } else {
-                    rewardedAd = ad;
+                    rewardedAd = ad; // gems
                 }
                 Log.d(TAG, placement + " rewarded ad loaded");
             }
@@ -139,8 +168,12 @@ public class AdMobPlugin extends Plugin {
             public void onAdFailedToLoad(LoadAdError loadAdError) {
                 if (placement.equals("extraLife")) {
                     extraLifeRewardedAd = null;
+                } else if (placement.equals("bp")) {
+                    bpRewardedAd = null;
+                } else if (placement.equals("skillCharge")) {
+                    skillRewardedAd = null;
                 } else {
-                    rewardedAd = null;
+                    rewardedAd = null; // gems
                 }
                 Log.e(TAG, placement + " rewarded ad failed to load: " + loadAdError.getMessage());
             }
@@ -152,8 +185,12 @@ public class AdMobPlugin extends Plugin {
         String placement = call.getString("placement", "gems");
         if (placement.equals("extraLife")) {
             extraLifeCall = call;
+        } else if (placement.equals("bp")) {
+            bpCall = call;
+        } else if (placement.equals("skillCharge")) {
+            skillCall = call;
         } else {
-            rewardedCall = call;
+            rewardedCall = call; // gems
         }
 
         Activity activity = getActivity();
@@ -162,7 +199,16 @@ public class AdMobPlugin extends Plugin {
             return;
         }
 
-        RewardedAd adToShow = placement.equals("extraLife") ? extraLifeRewardedAd : rewardedAd;
+        RewardedAd adToShow;
+        if (placement.equals("extraLife")) {
+            adToShow = extraLifeRewardedAd;
+        } else if (placement.equals("bp")) {
+            adToShow = bpRewardedAd;
+        } else if (placement.equals("skillCharge")) {
+            adToShow = skillRewardedAd;
+        } else {
+            adToShow = rewardedAd; // gems
+        }
 
         if (adToShow != null) {
             adToShow.setFullScreenContentCallback(new FullScreenContentCallback() {
@@ -177,17 +223,28 @@ public class AdMobPlugin extends Plugin {
                 @Override
                 public void onAdFailedToShowFullScreenContent(com.google.android.gms.ads.AdError adError) {
                     super.onAdFailedToShowFullScreenContent(adError);
-                    PluginCall callToResolve = placement.equals("extraLife") ? extraLifeCall : rewardedCall;
+                    PluginCall callToResolve;
+                    if (placement.equals("extraLife")) callToResolve = extraLifeCall;
+                    else if (placement.equals("bp")) callToResolve = bpCall;
+                    else if (placement.equals("skillCharge")) callToResolve = skillCall;
+                    else callToResolve = rewardedCall;
                     if (callToResolve != null) {
                         callToResolve.resolve(new JSObject().put("status", "error").put("message", adError.getMessage()));
-                        if (placement.equals("extraLife")) extraLifeCall = null; else rewardedCall = null;
+                        if (placement.equals("extraLife")) extraLifeCall = null;
+                        else if (placement.equals("bp")) bpCall = null;
+                        else if (placement.equals("skillCharge")) skillCall = null;
+                        else rewardedCall = null;
                     }
                 }
             });
 
             // This is the ONLY place rewards are granted — via Google's OnUserEarnedRewardListener
             adToShow.show(activity, rewardItem -> {
-                PluginCall callToResolve = placement.equals("extraLife") ? extraLifeCall : rewardedCall;
+                PluginCall callToResolve;
+                if (placement.equals("extraLife")) callToResolve = extraLifeCall;
+                else if (placement.equals("bp")) callToResolve = bpCall;
+                else if (placement.equals("skillCharge")) callToResolve = skillCall;
+                else callToResolve = rewardedCall;
                 if (callToResolve != null) {
                     JSObject result = new JSObject();
                     result.put("status", "earned");
@@ -196,11 +253,18 @@ public class AdMobPlugin extends Plugin {
                     result.put("transactionId", "ad_" + System.currentTimeMillis());
                     if (placement.equals("gems")) {
                         result.put("gemsAwarded", 3);
+                    } else if (placement.equals("bp")) {
+                        result.put("bpAwarded", 400);
+                    } else if (placement.equals("skillCharge")) {
+                        // skillId is passed by UI layer
                     } else {
                         result.put("extraLivesAwarded", 1);
                     }
                     callToResolve.resolve(result);
-                    if (placement.equals("extraLife")) extraLifeCall = null; else rewardedCall = null;
+                    if (placement.equals("extraLife")) extraLifeCall = null;
+                    else if (placement.equals("bp")) bpCall = null;
+                    else if (placement.equals("skillCharge")) skillCall = null;
+                    else rewardedCall = null;
                 }
                 // Also emit a Capacitor event for the TypeScript layer to react to
                 JSObject eventData = new JSObject();
@@ -210,6 +274,10 @@ public class AdMobPlugin extends Plugin {
                 eventData.put("transactionId", "ad_" + System.currentTimeMillis());
                 if (placement.equals("gems")) {
                     eventData.put("gemsAwarded", 3);
+                } else if (placement.equals("bp")) {
+                    eventData.put("bpAwarded", 400);
+                } else if (placement.equals("skillCharge")) {
+                    // skillId passed by UI
                 } else {
                     eventData.put("extraLivesAwarded", 1);
                 }
@@ -224,7 +292,16 @@ public class AdMobPlugin extends Plugin {
     @PluginMethod
     public void isRewardedReady(PluginCall call) {
         String placement = call.getString("placement", "gems");
-        boolean ready = placement.equals("extraLife") ? (extraLifeRewardedAd != null) : (rewardedAd != null);
+        boolean ready;
+        if (placement.equals("extraLife")) {
+            ready = extraLifeRewardedAd != null;
+        } else if (placement.equals("bp")) {
+            ready = bpRewardedAd != null;
+        } else if (placement.equals("skillCharge")) {
+            ready = skillRewardedAd != null;
+        } else {
+            ready = rewardedAd != null; // gems
+        }
         call.resolve(new JSObject().put("ready", ready).put("placement", placement));
     }
 
