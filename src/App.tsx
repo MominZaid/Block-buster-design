@@ -13,7 +13,7 @@ import { PADDLE_SKIN_DEFS, BALL_SKIN_DEFS, drawPaddleSkin, drawBallSkin, paddleD
 import { SKILL_DEFS } from "./game/core";
 import { CloudAccountPanel } from "./CloudAccountPanel";
 import { initAds, showInterstitial, setBannerVisible } from "./ads/index";
-import { showExtraLifeAd, showBPAd } from "./ads/rewarded";
+import { showExtraLifeAd, showBPAd, showSkillChargeAd } from "./ads/rewarded";
 import { trackEvent } from "./firebaseClient";
 import type { CloudSnapshot } from "./firebaseClient";
 
@@ -700,6 +700,26 @@ function SkillShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutS
                 )}
               </div>
               {priceGems > 0 && <div className="font-pixel text-[4px] text-mag/70">PREMIUM</div>}
+              {/* Watch Ad for skill charge (1 per ad, no daily limit) */}
+              {!lockedByOtherCharge && !atMax && owned > 0 && (
+                <button
+                  onClick={() => {
+                    setBuyError(null);
+                    showSkillChargeAd((result) => {
+                      if (result.status === "earned") {
+                        const nextCharges = { ...loadout.skillCharges, [s.id]: owned + 1 };
+                        onChange({ ...loadout, skillCharges: nextCharges });
+                        saveLoadout({ ...loadout, skillCharges: nextCharges });
+                      }
+                    });
+                  }}
+                  className="mt-2 w-full flex items-center justify-center gap-1 px-2 py-1.5 border-neon text-neon hover:bg-neon/10 text-[7px] font-pixel cursor-pointer transition-all"
+                  title="Watch a rewarded ad to earn 1 charge"
+                >
+                  <IconRewardedAd/>
+                  <span>WATCH AD · +1 CHARGE</span>
+                </button>
+              )}
             </button>
           );
         })}
