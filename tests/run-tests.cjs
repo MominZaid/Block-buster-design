@@ -36,7 +36,14 @@ try {
   const { POWERS, MAX_BALLS, BAD_POOL } = require(path.join(cache, 'src/game/core.js'));
   const { makeSurvivalBrick } = require(path.join(cache, 'src/game/levels.js'));
   const { startVersus, updateVersus } = require(path.join(cache, 'src/game/versus.js'));
+  const { computeDDATier, DDAMetrics, saveDDAMetrics, loadDDAMetrics, resetDDAMetrics } = require(path.join(cache, 'src/game/dda.js'));
   global.window = { devicePixelRatio: 1, addEventListener() {}, removeEventListener() {} };
+  global.localStorage = {
+    store: {},
+    getItem(key) { return this.store[key] || null; },
+    setItem(key, value) { this.store[key] = value; },
+    removeItem(key) { delete this.store[key]; }
+  };
   global.document = {};
   global.requestAnimationFrame = () => 1;
   global.cancelAnimationFrame = () => {};
@@ -222,6 +229,41 @@ try {
     }
   });
   console.log(`\n${passed} regression tests passed.`);
+
+  // ============================================================
+  // NEW TESTS: DDA (Adaptive Difficulty Engine) Task 1
+  // ============================================================
+
+  test('computeDDATier returns tier 0 for new player', () => {
+    const metrics = { levelsPlayed: 0, totalLivesLost: 0, totalBricks: 0, avgCombo: 1, avgTimePerLevel: 0, bossesDefeated: 0 };
+    assert.equal(computeDDATier(metrics), 0);
+  });
+
+  test('computeDDATier increases with strong performance', () => {
+    const metrics = { levelsPlayed: 5, totalLivesLost: 0, totalBricks: 200, avgCombo: 4.5, avgTimePerLevel: 45, bossesDefeated: 1 };
+    assert.ok(computeDDATier(metrics) > 0);
+  });
+
+  test('computeDDATier decreases with poor performance', () => {
+    const metrics = { levelsPlayed: 5, totalLivesLost: 8, totalBricks: 50, avgCombo: 1.2, avgTimePerLevel: 120, bossesDefeated: 0 };
+    assert.ok(computeDDATier(metrics) <= 1);
+  });
+
+  test('DDAMetrics save/load roundtrip', () => {
+    const m = { levelsPlayed: 3, totalLivesLost: 1, totalBricks: 120, avgCombo: 2.5, avgTimePerLevel: 60, bossesDefeated: 0 };
+    saveDDAMetrics(m);
+    const loaded = loadDDAMetrics();
+    assert.deepEqual(loaded, m);
+  });
+
+  test('resetDDAMetrics clears storage', () => {
+    saveDDAMetrics({ levelsPlayed: 10, totalLivesLost: 5, totalBricks: 500, avgCombo: 3, avgTimePerLevel: 80, bossesDefeated: 2 });
+    resetDDAMetrics();
+    const loaded = loadDDAMetrics();
+    assert.equal(loaded.levelsPlayed, 0);
+  });
+
+  console.log(`\n${passed} regression tests + DDA tests passed.`);
 } finally {
   fs.rmSync(cache, { recursive: true, force: true });
 }
@@ -328,7 +370,7 @@ test('moving bricks stay within bounds during animation', () => {
     const b = movingBricks[i];
     const minY = b.move.baseY - b.move.amp;
     const maxY = b.move.baseY + b.move.amp;
-    assert.ok(b.y >= minY - 1 && b.y <= maxY + 1, 
+    assert.ok(b.y >= minY - 1 && b.y <= maxY + 1,
       `Moving brick went out of bounds: y=${b.y}, range=[${minY},${maxY}]`);
   }
 });
