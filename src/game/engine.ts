@@ -9,6 +9,7 @@ import { Sfx } from "./audio";
 import { buildLevel, buildChallengeLevel, buildFromCode, buildFromBuilderCells, phaseName, survivalWeights, standardHp, makeSurvivalBrick, SURV_COLS, B } from "./levels";
 import { draw } from "./draw";
 import { paddleDef } from "./skins";
+import { loadDDAMetrics, saveDDAMetrics, resetDDAMetrics, computeDDATier, getDDAAdjustments, type DDAMetrics, type DDATier, type DDAAdjustments } from "./dda";
 
 const FX_KEYS: (keyof FxState)[] = ["wide","slow","magnet","freeze","ghost","fast","shrink","poison","chaos","chaosTick","gravity","invisible","dilate","thunder","blind","invert","frag","helper","grease","stun","teleport","tiny","twopaddle","stickybad","heavy","ballshrink","tilt"];
 
@@ -84,6 +85,11 @@ export class Engine {
   builderW = 10; builderH = 7;
   /** One rewarded-ad extra life per game over, Campaign & survival only. */
   extraLifeUsed = false;
+
+  // DDA (Dynamic Difficulty Adjustment) - tracks per-run metrics, resets on boss defeat
+  ddaMetrics: DDAMetrics = loadDDAMetrics();
+  ddaTier: DDATier = 0;
+  ddaAdjustments: DDAAdjustments = getDDAAdjustments(0);
 
   private keys={left:false,right:false}; private mouseX:number|null=null; private lastInput:"keys"|"mouse"="keys"; private onBuilder:()=>void=()=>{};
   private raf=0; private last=0; private destroyed=false;
@@ -183,9 +189,20 @@ export class Engine {
       this.banner={title:`LEVEL ${this.level} CLEAR`,sub:`+${gems} GEMS REWARDED`,t:2.0};
       this.sfx.powerGood();
     }
+
+    // Check for boss defeat (levels 5, 10, 15...100) - reset DDA metrics
+    const bossDefeated = this.level % 5 === 0;
+
     this.level++;
     if(this.level>100){ this.win(); return; } // campaign is 100 levels, bosses every 5 levels
     this.balls=[this.stuckBall()]; this.powerups=[]; this.projectiles=[]; this.fragments=[]; this.lasers=[]; this.waves=[];
+
+    if (bossDefeated && (this.mode === "campaign" || this.mode === "survival")) {
+      // Reset DDA metrics on boss defeat
+      resetDDAMetrics();
+      this.ddaMetrics = loadDDAMetrics(); // reload defaults
+    }
+
     this.loadLevel(); this.screen="playing"; this.paused=false; this.onScreen("playing");
   }
   retry(){
@@ -193,6 +210,10 @@ export class Engine {
       // Restart the same builder preview level
       this.startBuilderPreview(this.builderCells, this.builderW, this.builderH);
       return;
+    }
+    // Reload DDA metrics from storage for campaign/survival retries
+    if (this.mode === "campaign" || this.mode === "survival") {
+      this.ddaMetrics = loadDDAMetrics();
     }
     if(this.mode==="campaign") this.startCampaign();
     else if(this.mode==="survival") this.startSiegeSwarm();
@@ -228,7 +249,12 @@ export class Engine {
     this.levelBrickTotal = bricks.filter((b)=>!b.armor).length;
   }
   private loadLevel(){
-    const def=buildLevel(this.level); this.mapId=def.map??"void"; this.setBricks(def.bricks); this.balls=[this.stuckBall()]; this.banner={title:`LEVEL ${this.level}`,sub:def.name,t:2.4};
+    // Compute DDA tier and adjustments for campaign/survival modes
+    if (this.mode === "campaign" || this.mode === "survival") {
+      this.ddaTier = computeDDATier(this.ddaMetrics);
+      this.ddaAdjustments = getDDAAdjustments(this.ddaTier);
+    }
+    const def=buildLevel(this.level, this.ddaAdjustments); this.mapId=def.map??"void"; this.setBricks(def.bricks); this.balls=[this.stuckBall()]; this.banner={title:`LEVEL ${this.level}`,sub:def.name,t:2.4};
     const levelBoss=this.bricks.find(b=>b.kind==="boss");
     this.bossId=(levelBoss as unknown as {bossId?:BossId}|undefined)?.bossId ?? null;
     this.bossPhase=1; this.bossTelegraph=null; this.bossTelegraphT=0; this.bossVulnerable=0;
@@ -314,6 +340,13 @@ export class Engine {
   private ignite(){ this.fireball=true; this.fireT+=MAGMA_DURATION; this.magmaChargeT=0; this.heat=MAX_HEAT; this.shake=Math.max(this.shake,10); this.toast={text:"MAGMA BALL!",color:"#ff6a1f",t:1.6}; for(const b of this.balls) this.burst(b.x,b.y,"#ff6a1f",28,true); this.sfx.ignite(); }
   private consumeFire(){ this.fireball=false; this.fireT=0; this.heat=0; }
   private loseLife(src:"ball"|"projectile"|"brick"){ if(this.screen!=="playing") return; if(src!=="ball"&&this.invuln>0) return; this.lives--; this.magmaChargeT=0; this.invuln=0.8; this.lifeFlash=0.55; this.shake=Math.max(this.shake,12); this.sfx.lifeLost();
+
+    // Track DDA metrics for campaign/survival
+    if (this.mode === "campaign" || this.mode === "survival") {
+      this.ddaMetrics.totalLivesLost++;
+      saveDDAMetrics(this.ddaMetrics);
+    }
+
     // Boss mock/taunt when losing a life during boss battle
     const boss = this.bricks.find(b => b.kind === "boss" && !b.dead);
     if(boss) {
@@ -621,6 +654,14 @@ export class Engine {
     this.score+=gain;
     // Block Points are earned only in Campaign and Siege (not Duel/Daily/Builder).
     if(this.mode==="campaign"||this.mode==="survival") this.onBP(0.5);
+
+    // Track DDA metrics for campaign/survival
+    if (this.mode === "campaign" || this.mode === "survival") {
+      this.ddaMetrics.totalBricks++;
+      this.ddaMetrics.avgCombo = (this.ddaMetrics.avgCombo * (this.ddaMetrics.totalBricks - 1) + this.comboMult()) / this.ddaMetrics.totalBricks;
+      saveDDAMetrics(this.ddaMetrics);
+    }
+
     this.burst(b.x+b.w/2,b.y+b.h/2,b.color,fire?26:14,fire); this.sfx.brick(this.chain); this.dropPower(b);
     // Boss fight: every destroyed brick respawns a normal brick with a random powerup
     if(this.mode==="campaign" && this.level%5===0 && this.bricks.some(bb=>bb.kind==="boss"&&!bb.dead)){
@@ -1603,6 +1644,17 @@ export class Engine {
         if(this.mode!=="daily" && this.mode!=="weekly") this.lives = Math.min(10, this.lives+1);
         // Capture the "Clear in 4:00" quest before leaving the playing state.
         this.checkChallengeQuests();
+
+        // Track DDA metrics for campaign/survival
+        if (this.mode === "campaign" || this.mode === "survival") {
+          this.ddaMetrics.levelsPlayed++;
+          this.ddaMetrics.avgTimePerLevel = (this.ddaMetrics.avgTimePerLevel * (this.ddaMetrics.levelsPlayed - 1) + this.runT) / this.ddaMetrics.levelsPlayed;
+          if (this.level % 5 === 0) {
+            this.ddaMetrics.bossesDefeated++;
+          }
+          saveDDAMetrics(this.ddaMetrics);
+        }
+
         // Ball speed increases as time goes by - reset ball on level transition
         this.balls = [this.stuckBall()];
         // Builder preview: return to menu instead of advancing to level 6

@@ -1,5 +1,6 @@
 import type { Brick, BrickKind, BossId, ChallengeSpec, BuilderCell, Quest, MapId } from "./core";
 import { W, chance, seededRng, BOSSES, bossForLevel, decodeBuilder } from "./core";
+import type { DDAAdjustments } from "./dda";
 
 const M = 48;
 const GAP = 6;
@@ -156,12 +157,13 @@ function level4(): LevelDef { const bricks:Brick[]=[]; const cols=10; const w=ce
 function level5(): LevelDef { const bricks:Brick[]=[]; const cols=10; const w=cellW(cols); for(let r=0;r<6;r++) for(let c=0;c<cols;c++){ const cursed=chance(0.5); const hp=chance(0.25)?2:1; const p=cursed?C.cursed:ROWS[r%ROWS.length]; const b=B(colX(cols,c),88+r*28,w,22,"normal",hp,p[0],p[1]); b.cursed=cursed; b.row=r;b.col=c; bricks.push(b);} return {name:LEVEL_NAMES[4],bricks}; }
 
 // generic boss builder
-export function buildBossLevel(level:number, bossId?: BossId): LevelDef {
+export function buildBossLevel(level:number, bossId?: BossId, adjustments?: DDAAdjustments): LevelDef {
   const bricks:Brick[]=[];
   const def = bossForLevel(level);
   const id = bossId ?? def.id;
   const colsInfo = BOSS_COLORS[id] ?? C.boss;
-  const hp = Math.min(95, (BOSSES[id]?.baseHp ?? 120) + Math.floor(level/5)*18 + (level%5)*4);
+  const baseHp = Math.min(95, (BOSSES[id]?.baseHp ?? 120) + Math.floor(level/5)*18 + (level%5)*4);
+  const hp = Math.floor(baseHp * (adjustments?.bossHpMult ?? 1.0));
   const boss = B(W/2 - 190, 96, 380, 62, "boss", hp, colsInfo[0], colsInfo[1]);
   (boss as any).bossId = id;
   boss.cool = 2.2;
@@ -258,21 +260,25 @@ function level9(): LevelDef { // HIVE OUTBREAK — healers + suicide swarm
 }
 
 // procedural campaign beyond 6
-function procLevel(n:number): LevelDef {
+function procLevel(n:number, adjustments?: DDAAdjustments): LevelDef {
   const rng = seededRng(n*9991+12345);
   const bricks:Brick[]=[]; const cols=10; const w=cellW(cols);
   // Higher levels pack more bricks — later levels feel denser and harder.
-  const rows = 6 + Math.floor(rng()*3); // 6-8 (was 5-7)
+  const baseRows = 6 + Math.floor(rng()*3); // 6-8 (was 5-7)
+  const rows = baseRows + (adjustments?.rows ?? 0);
   const startY = 84;
+  // DDA adjustments with fallbacks to level-based values
+  const holeChance = adjustments?.holeChance ?? (n<20 ? 0.10 : n<50 ? 0.06 : 0.03);
+  const shooterBoost = (adjustments?.shooterBoost ?? 0) + (n<20 ? 0 : n<50 ? 0.05 : 0.10);
+  const cursedBoost = (adjustments?.cursedBoost ?? 0) + (n<20 ? 0 : n<50 ? 0.08 : 0.15);
+
   for(let r=0;r<rows;r++){
     for(let c=0;c<cols;c++){
       // Fewer holes on later levels so the board stays packed.
-      const holeChance = n<20 ? 0.10 : n<50 ? 0.06 : 0.03;
       if(rng()<holeChance) continue;
       const roll=rng();
       let kind:BrickKind="normal"; let p:[string,string]=ROWS[Math.floor(rng()*ROWS.length)];
       // More enemy shooters on later levels.
-      const shooterBoost = n<20 ? 0 : n<50 ? 0.05 : 0.10;
       if(roll<0.08-shooterBoost){ kind="spitter"; p=[...C.spitter] as any; }
       else if(roll<0.14-shooterBoost){ kind="sniper"; p=[...C.sniper] as any; }
       else if(roll<0.19){ kind="shielder"; p=[...C.shielder] as any; }
@@ -280,7 +286,6 @@ function procLevel(n:number): LevelDef {
       else if(roll<0.26){ kind="healer"; p=[...C.healer] as any; }
       else if(roll<0.34){ p=[...C.cursed] as any; }
       // More cursed bricks on later levels — they drop helpful powerups when broken.
-      const cursedBoost = n<20 ? 0 : n<50 ? 0.08 : 0.15;
       const isCursed = roll>=0.26 && roll<0.34 + cursedBoost;
       const hp = rng()<0.3?2:1;
       const b=B(colX(cols,c), startY+r*27, w, 20, kind, hp, p[0], p[1]);
@@ -298,37 +303,37 @@ function procLevel(n:number): LevelDef {
 
 const MAP_FOR_LEVEL = {1:"void",2:"crystal",3:"nebula",4:"ice",5:"crystal",6:"factory",7:"organic",8:"volcano",9:"nebula",10:"void",15:"abyss",20:"volcano",25:"ice",30:"crystal",35:"nebula",40:"void",45:"factory",50:"organic",55:"volcano",60:"ice",65:"crystal",70:"nebula",75:"void",80:"factory",85:"organic",90:"volcano",95:"ice",100:"abyss"} as Record<number, MapId>;
 
-export function buildLevel(n: number): LevelDef {
+export function buildLevel(n: number, adjustments?: DDAAdjustments): LevelDef {
   if(n===1) return level1();
   if(n===2) return level2();
   if(n===3) return level3();
   if(n===4) return level4();
-  if(n===5) return buildBossLevel(5, "prism");    // BOSS 1
+  if(n===5) return buildBossLevel(5, "prism", adjustments);    // BOSS 1
   if(n===6) return level5();                       // minefield
   if(n===7) return level7();
   if(n===8) return level8();
   if(n===9) return level9();
-  if(n===10) return buildBossLevel(10, "glitch");  // BOSS 2 (final)
-  if(n===15) return buildBossLevel(15, "titan");
-  if(n===20) return buildBossLevel(20, "viper");
-  if(n===25) return buildBossLevel(25, "matriarch");
-  if(n===30) return buildBossLevel(30, "colossus");
-  if(n===35) return buildBossLevel(35, "eclipse");
-  if(n===40) return buildBossLevel(40, "prism");
-  if(n===45) return buildBossLevel(45, "glitch");
-  if(n===50) return buildBossLevel(50, "titan");
-  if(n===55) return buildBossLevel(55, "viper");
-  if(n===60) return buildBossLevel(60, "prism");
-  if(n===65) return buildBossLevel(65, "glitch");
-  if(n===70) return buildBossLevel(70, "titan");
-  if(n===75) return buildBossLevel(75, "viper");
-  if(n===80) return buildBossLevel(80, "prism");
-  if(n===85) return buildBossLevel(85, "glitch");
-  if(n===90) return buildBossLevel(90, "titan");
-  if(n===95) return buildBossLevel(95, "viper");
-  if(n===100) return buildBossLevel(100, "glitch"); // FINAL BOSS
-  if(n%5===0) return buildBossLevel(n);
-  const def=procLevel(n); def.map=MAP_FOR_LEVEL[n] ?? (n%2===0?"nebula":"void"); return def;
+  if(n===10) return buildBossLevel(10, "glitch", adjustments);  // BOSS 2 (final)
+  if(n===15) return buildBossLevel(15, "titan", adjustments);
+  if(n===20) return buildBossLevel(20, "viper", adjustments);
+  if(n===25) return buildBossLevel(25, "matriarch", adjustments);
+  if(n===30) return buildBossLevel(30, "colossus", adjustments);
+  if(n===35) return buildBossLevel(35, "eclipse", adjustments);
+  if(n===40) return buildBossLevel(40, "prism", adjustments);
+  if(n===45) return buildBossLevel(45, "glitch", adjustments);
+  if(n===50) return buildBossLevel(50, "titan", adjustments);
+  if(n===55) return buildBossLevel(55, "viper", adjustments);
+  if(n===60) return buildBossLevel(60, "prism", adjustments);
+  if(n===65) return buildBossLevel(65, "glitch", adjustments);
+  if(n===70) return buildBossLevel(70, "titan", adjustments);
+  if(n===75) return buildBossLevel(75, "viper", adjustments);
+  if(n===80) return buildBossLevel(80, "prism", adjustments);
+  if(n===85) return buildBossLevel(85, "glitch", adjustments);
+  if(n===90) return buildBossLevel(90, "titan", adjustments);
+  if(n===95) return buildBossLevel(95, "viper", adjustments);
+  if(n===100) return buildBossLevel(100, "glitch", adjustments); // FINAL BOSS
+  if(n%5===0) return buildBossLevel(n, undefined, adjustments);
+  const def=procLevel(n, adjustments); def.map=MAP_FOR_LEVEL[n] ?? (n%2===0?"nebula":"void"); return def;
 }
 
 // ---------------------------------------------------------------------------
