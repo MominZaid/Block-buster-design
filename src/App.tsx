@@ -13,7 +13,7 @@ import { PADDLE_SKIN_DEFS, BALL_SKIN_DEFS, drawPaddleSkin, drawBallSkin, paddleD
 import { SKILL_DEFS } from "./game/core";
 import { CloudAccountPanel } from "./CloudAccountPanel";
 import { initAds, showInterstitial, setBannerVisible } from "./ads/index";
-import { showExtraLifeAd, showBPAd, showSkillChargeAd } from "./ads/rewarded";
+import { showExtraLifeAd, showBPAd, showSkillChargeAd, showGemsRewardAd } from "./ads/rewarded";
 import { trackEvent } from "./firebaseClient";
 import type { CloudSnapshot } from "./firebaseClient";
 
@@ -427,19 +427,34 @@ function Loadout({loadout,onChange,onClose}:{loadout:LoadoutState,onChange:(l:Lo
             <span className="font-pixel text-[12px] text-mag">✦</span><span className="font-pixel text-[10px] text-mag">{loadout.gems}</span>
             <span className="font-pixel text-[6px] text-dim ml-1">GEMS</span>
           </div>
-          <button
-            onClick={() => showBPAd((result) => {
-              if (result.status === "earned") {
-                onChange({...loadout, bp: loadout.bp + 400});
-                saveLoadout({...loadout, bp: loadout.bp + 400});
-              }
-            })}
-            className="flex items-center gap-2 panel-arcade px-3 py-1.5 border-neon text-neon hover:bg-neon/10 cursor-pointer transition-all"
-            title="Watch a rewarded ad to earn 400 BP"
-          >
-            <IconRewardedAd/>
-            <span className="font-pixel text-[8px]">WATCH AD · +400 BP</span>
-          </button>
+          <div className="flex gap-2">
+            <button
+              onClick={() => showGemsRewardAd((result) => {
+                if (result.status === "earned" && result.verified && result.gemsAwarded) {
+                  onChange({...loadout, gems: loadout.gems + result.gemsAwarded});
+                  saveLoadout({...loadout, gems: loadout.gems + result.gemsAwarded});
+                }
+              })}
+              className="flex items-center gap-2 panel-arcade px-3 py-1.5 border-mag text-mag hover:bg-mag/10 cursor-pointer transition-all"
+              title="Watch a rewarded ad to earn 3 Gems"
+            >
+              <IconRewardedAd/>
+              <span className="font-pixel text-[8px]">WATCH AD · +3 GEMS</span>
+            </button>
+            <button
+              onClick={() => showBPAd((result) => {
+                if (result.status === "earned") {
+                  onChange({...loadout, bp: loadout.bp + 400});
+                  saveLoadout({...loadout, bp: loadout.bp + 400});
+                }
+              })}
+              className="flex items-center gap-2 panel-arcade px-3 py-1.5 border-neon text-neon hover:bg-neon/10 cursor-pointer transition-all"
+              title="Watch a rewarded ad to earn 400 BP"
+            >
+              <IconRewardedAd/>
+              <span className="font-pixel text-[8px]">WATCH AD · +400 BP</span>
+            </button>
+          </div>
         </div>
 
         <SkinDemoStage paddleId={previewPaddle ?? loadout.paddle} ballId={previewBall ?? loadout.ball}/>
