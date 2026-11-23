@@ -380,7 +380,8 @@ function Loadout({loadout,onChange,onClose}:{loadout:LoadoutState,onChange:(l:Lo
   const [audition,setAudition]=useState<{kind:"paddle"|"ball", id:string}|null>(null);
   const [buyError,setBuyError]=useState<string|null>(null);
   // Confirmation dialog before a purchase goes through.
-  const [confirmBuy,setConfirmBuy]=useState<{kind:"paddle"|"ball", id:string, cost:number, costGems?:number}|null>(null);
+  const [confirmBuy,setConfirmBuy]=useState<{kind:"paddle"|"ball", id:string, cost:number, costGems?:number, x:number, y:number}|null>(null);
+const [lastClick,setLastClick]=useState<{kind:"paddle"|"ball", id:string, time:number}|null>(null);
   const setPaddle=(id:string)=>{ onChange({...loadout, paddle:id}); };
   const setBall=(id:string)=>{ onChange({...loadout, ball:id}); };
   // Duel match counts are not a Loadout progression currency; cosmetics use BP or Gems.
@@ -409,6 +410,11 @@ function Loadout({loadout,onChange,onClose}:{loadout:LoadoutState,onChange:(l:Lo
     setBuyError(null); setConfirmBuy(null);
     if(kind==="paddle") buyPaddle({id,cost,costGems});
     else buyBall({id,cost,costGems});
+  };
+  const getScreenPos=(ref:React.RefObject<HTMLButtonElement>)=>{
+    if(!ref.current) return {x:window.innerWidth/2,y:window.innerHeight/2};
+    const r=ref.current.getBoundingClientRect();
+    return {x:r.left+r.width/2,y:r.top+r.height/2};
   };
   return (
     <div className="absolute inset-0 z-10 bg-arcade overflow-auto">
@@ -479,13 +485,25 @@ function Loadout({loadout,onChange,onClose}:{loadout:LoadoutState,onChange:(l:Lo
                     const active = loadout.paddle === p.id;
                     return (
                       <button key={p.id}
+                        ref={(el)=>{ if(el){ (p as any)._ref = el; }}}
                         onClick={()=>{
+                          setBuyError(null);
+                          const now = Date.now();
+                          const last = lastClick;
+                          if (last && last.kind==="paddle" && last.id===p.id && now - last.time < 300) {
+                            // Double click - show confirm at click position
+                            const pos = getScreenPos((p as any)._ref);
+                            setConfirmBuy({kind:"paddle", id:p.id, cost:p.cost, costGems:p.costGems, x:pos.x, y:pos.y});
+                            setLastClick({kind:"paddle", id:p.id, time:0}); // prevent triple
+                            return;
+                          }
+                          setLastClick({kind:"paddle", id:p.id, time:now});
                           setBuyError(null);
                           setPreviewPaddle(p.id);
                           if(owned){ setPaddle(p.id); return; }
                           const already=audition?.kind==="paddle"&&audition.id===p.id;
                           if(!already){ setAudition({kind:"paddle",id:p.id}); return; }
-                          if(canBuy) setConfirmBuy({kind:"paddle", id:p.id, cost:p.cost, costGems:p.costGems});
+                          if(canBuy) setConfirmBuy({kind:"paddle", id:p.id, cost:p.cost, costGems:p.costGems, x:0, y:0});
                         }}
                         className={`relative p-2 flex flex-col items-center gap-1 border-2 cursor-pointer transition-all ${active? "border-neon bg-neon/10": owned? "border-line bg-[#0b1022] hover:border-dim": unlockable? (isPremium?"border-mag bg-mag/10 hover:border-mag":"border-flame/50 bg-[#0b1022] hover:border-flame"):"border-line/30 bg-[#0a0f26] opacity-55"}`}
                         title={p.blurb}
@@ -527,13 +545,25 @@ function Loadout({loadout,onChange,onClose}:{loadout:LoadoutState,onChange:(l:Lo
                     const active = loadout.ball === b.id;
                     return (
                       <button key={b.id}
+                        ref={(el)=>{ if(el){ (b as any)._ref = el; }}}
                         onClick={()=>{
+                          setBuyError(null);
+                          const now = Date.now();
+                          const last = lastClick;
+                          if (last && last.kind==="ball" && last.id===b.id && now - last.time < 300) {
+                            // Double click - show confirm at click position
+                            const pos = getScreenPos((b as any)._ref);
+                            setConfirmBuy({kind:"ball", id:b.id, cost:b.cost, costGems:b.costGems, x:pos.x, y:pos.y});
+                            setLastClick({kind:"ball", id:b.id, time:0}); // prevent triple
+                            return;
+                          }
+                          setLastClick({kind:"ball", id:b.id, time:now});
                           setBuyError(null);
                           setPreviewBall(b.id);
                           if(owned){ setBall(b.id); return; }
                           const already=audition?.kind==="ball"&&audition.id===b.id;
                           if(!already){ setAudition({kind:"ball",id:b.id}); return; }
-                          if(canBuy) setConfirmBuy({kind:"ball", id:b.id, cost:b.cost, costGems:b.costGems});
+                          if(canBuy) setConfirmBuy({kind:"ball", id:b.id, cost:b.cost, costGems:b.costGems, x:0, y:0});
                         }}
                         className={`relative p-2 flex flex-col items-center gap-1 border-2 cursor-pointer transition-all ${active? "border-flame bg-flame/10": owned? "border-line bg-[#0b1022] hover:border-dim": unlockable? (isPremium?"border-mag bg-mag/10 hover:border-mag":"border-neon/50 bg-[#0b1022] hover:border-neon"):"border-line/30 bg-[#0a0f26] opacity-55"}`}
                         title={b.blurb}
@@ -573,8 +603,15 @@ function Loadout({loadout,onChange,onClose}:{loadout:LoadoutState,onChange:(l:Lo
   </Backdrop>
 )}
 {confirmBuy && (
-  <Backdrop>
-    <div className="panel-arcade anim-pop p-7 w-[440px] flex flex-col items-center gap-4">
+  <div className="fixed inset-0 z-30 pointer-events-none">
+    <div
+      className="panel-arcade anim-pop p-7 w-[440px] flex flex-col items-center gap-4 pointer-events-auto"
+      style={{
+        left: Math.min(Math.max(confirmBuy.x, 220), window.innerWidth - 220),
+        top: Math.min(Math.max(confirmBuy.y, 200), window.innerHeight - 200),
+        transform: 'translate(-50%, -50%)',
+      }}
+    >
       <h2 className="font-pixel text-[16px] text-flame text-glow-fire">BUY THIS ITEM?</h2>
       <div className="flex flex-col items-center gap-2">
         {confirmBuy.kind==="paddle"
@@ -592,7 +629,7 @@ function Loadout({loadout,onChange,onClose}:{loadout:LoadoutState,onChange:(l:Lo
         <ABtn color="fire" onClick={doConfirmBuy} className="flex-1 justify-center">CONFIRM BUY</ABtn>
       </div>
     </div>
-  </Backdrop>
+  </div>
 )}
         <GemShop loadout={loadout} onChange={onChange} />
         <SkillShop loadout={loadout} onChange={onChange} />
@@ -605,7 +642,8 @@ function Loadout({loadout,onChange,onClose}:{loadout:LoadoutState,onChange:(l:Lo
 // Charges refill each run - max 7 of each type, one type at a time
 function SkillShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutState)=>void}){
   const [buyError,setBuyError]=useState<string|null>(null);
-  const [confirmBuy,setConfirmBuy]=useState<{id:string,cost:number,costGems?:number}|null>(null);
+  const [confirmBuy,setConfirmBuy]=useState<{id:string,cost:number,costGems?:number,x:number,y:number}|null>(null);
+  const [lastClick,setLastClick]=useState<{id:string,time:number}|null>(null);
   const charges = loadout.skillCharges ?? {};
   const activeChargeId =
     SKILL_DEFS.find(skill => (charges[skill.id] ?? 0) > 0)?.id ?? null;
@@ -648,6 +686,11 @@ function SkillShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutS
     setBuyError(null);
     if (skill) buySkill(skill);
   };
+  const getScreenPos=(ref:React.RefObject<HTMLButtonElement>)=>{
+    if(!ref.current) return {x:window.innerWidth/2,y:window.innerHeight/2};
+    const r=ref.current.getBoundingClientRect();
+    return {x:r.left+r.width/2,y:r.top+r.height/2};
+  };
   return (
     <div className="panel-arcade p-4 max-w-[860px] w-full">
       <div className="flex items-center gap-2 mb-3">
@@ -668,6 +711,7 @@ function SkillShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutS
               : loadout.bp >= s.cost;
           return (
             <button key={s.id}
+              ref={(el)=>{ if(el){ (s as any)._ref = el; }}}
               onClick={() => {
                 setBuyError(null);
                 if (lockedByOtherCharge) return;
@@ -683,11 +727,17 @@ function SkillShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutS
                   setBuyError("This charge is already at the 7-charge maximum.");
                   return;
                 }
-                setConfirmBuy({
-                  id: s.id,
-                  cost: s.cost,
-                  costGems: s.costGems,
-                });
+                const now = Date.now();
+                const last = lastClick;
+                if (last && last.id===s.id && now - last.time < 300) {
+                  // Double click - show confirm at click position
+                  const pos = getScreenPos((s as any)._ref);
+                  setConfirmBuy({id:s.id, cost:s.cost, costGems:s.costGems, x:pos.x, y:pos.y});
+                  setLastClick({id:s.id, time:0}); // prevent triple
+                  return;
+                }
+                setLastClick({id:s.id, time:now});
+                setConfirmBuy({id:s.id, cost:s.cost, costGems:s.costGems, x:0, y:0});
               }}
               className={`relative p-2 flex flex-col items-center gap-1 border-2 cursor-pointer transition-all ${
                 owned>0 ? "border-neon bg-neon/10 hover:border-neon" :
@@ -739,7 +789,7 @@ function SkillShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutS
           );
         })}
       </div>
-      {buyError && (
+        {buyError && (
         <Backdrop>
           <div className="panel-arcade anim-pop p-7 w-[420px] flex flex-col items-center gap-4">
             <h2 className="font-pixel text-[16px] text-blood text-glow-blood">CANNOT AFFORD</h2>
@@ -755,8 +805,15 @@ function SkillShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutS
         </Backdrop>
       )}
       {confirmBuy && (
-        <Backdrop>
-          <div className="panel-arcade anim-pop p-7 w-[440px] flex flex-col items-center gap-4">
+        <div className="fixed inset-0 z-30 pointer-events-none">
+          <div
+            className="panel-arcade anim-pop p-7 w-[440px] flex flex-col items-center gap-4 pointer-events-auto"
+            style={{
+              left: Math.min(Math.max(confirmBuy.x, 220), window.innerWidth - 220),
+              top: Math.min(Math.max(confirmBuy.y, 200), window.innerHeight - 200),
+              transform: 'translate(-50%, -50%)',
+            }}
+          >
             <h2 className="font-pixel text-[16px] text-flame text-glow-fire">BUY THIS SKILL?</h2>
             <div className="flex flex-col items-center gap-2">
               <div className="font-pixel text-[18px] text-center" style={{color:SKILL_DEFS.find(s=>s.id===confirmBuy?.id)?.color}}>
@@ -774,7 +831,7 @@ function SkillShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutS
               <ABtn color="fire" onClick={doConfirmBuy} className="flex-1 justify-center">CONFIRM BUY</ABtn>
             </div>
           </div>
-        </Backdrop>
+        </div>
       )}
     </div>
   );
