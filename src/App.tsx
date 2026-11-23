@@ -1224,7 +1224,7 @@ export default function App(){
     const canvas=canvasRef.current; if(!canvas) return; const eng=new Engine(canvas, handleScreen, handleBP, handleGems); engineRef.current=eng;
     initAds().catch(console.error);
     // Show banner on menu (will show when menu is active)
-    setBannerVisible(true);
+    if (!loadout.noAds) setBannerVisible(true);
     // Initial screen_view for the menu (subsequent transitions are logged in handleScreen).
     trackEvent("screen_view", { screen_name: "menu" });
     const hash=window.location.hash.slice(1); if(hash && hash.length>20){ setImportBanner(hash); }
@@ -1236,6 +1236,14 @@ export default function App(){
   useEffect(()=>{ engineRef.current?.setShields(loadout.shields ?? 0); },[loadout.shields]);
   useEffect(()=>{ engineRef.current?.applySkillCharges(loadout.skillCharges ?? {}); },[loadout.skillCharges]);
   const toggleMute=()=>{ const e=eng(); if(!e) return; e.sfx.ensure(); e.sfx.setMuted(!e.sfx.muted); setMuted(e.sfx.muted); };
+
+  // Hide banner when Remove Ads is purchased
+  useEffect(() => {
+    if (loadout.noAds) {
+      setBannerVisible(false);
+    }
+  }, [loadout.noAds]);
+
   const start=(m:Mode)=>{
     ui();
     eng()?.setShields(loadout.shields ?? 0);
