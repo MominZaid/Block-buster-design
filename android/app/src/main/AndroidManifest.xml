@@ -44,7 +44,7 @@
             android:theme="@style/AppTheme.NoActionBarLaunch"
             android:launchMode="singleTask"
             android:exported="true"
-            android:screenOrientation="portrait">
+            android:screenOrientation="landscape">
 
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -70,14 +70,7 @@
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
 
-        <!-- WorkManager for background tasks -->
-        <provider
-            android:name="androidx.work.impl.WorkManagerInitializer"
-            android:authorities="${applicationId}.workmanager-init"
-            android:exported="false"
-            android:enabled="true"
-            tools:node="merge" />
-    </application>
+            </application>
 
     <!-- Required for AdMob -->
     <queries>

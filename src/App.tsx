@@ -66,7 +66,7 @@ const PALETTE: {label:string, kind:BrickKind|"empty", color:string, hp:number, i
   {label:"SUICIDE",     kind:"suicide",  color:"#ff9d2e", hp:1,    icon:"⚡"},
   {label:"HEALER",      kind:"healer",   color:"#58ff9b", hp:3,    icon:"+"},
   {label:"ARMOR",       kind:"armor",    color:"#6a7488", hp:9999, icon:"▩", armor:true},
-  {label:"BOSS TITAN",  kind:"boss",     color:"#ff3d3d", hp:120,  icon:"♦", bossId:"titan"},
+  {label:"BOSS TITAN",  kind:"boss",     color:"#ff3d3d", hp:100,  icon:"♦", bossId:"titan"},
   {label:"BOSS VIPER",  kind:"boss",     color:"#c44dff", hp:150,  icon:"♦", bossId:"viper"},
   {label:"BOSS MATRI",  kind:"boss",     color:"#58ff9b", hp:170,  icon:"♦", bossId:"matriarch"},
   {label:"BOSS COLOS",  kind:"boss",     color:"#ff9d2e", hp:190,  icon:"♦", bossId:"colossus"},
@@ -105,7 +105,6 @@ function Builder({onClose, engineRef}:{onClose:()=>void, engineRef: React.Mutabl
         <div className="flex items-center gap-3 w-full max-w-[860px]">
           <button onClick={onClose} className="font-pixel text-[8px] border border-line px-3 py-2 bg-[#0b1022] text-dim hover:text-ink flex items-center gap-2 cursor-pointer"><IconBack/> BACK</button>
           <h2 className="font-pixel text-[13px] text-neon">SANDBOX BUILDER</h2>
-          <span className="font-pixel text-[7px] text-dim">DESIGN · PLAY</span>
           <div className="flex-1"/>
           <button onClick={handleClear} className="font-pixel text-[7px] border border-line px-3 py-2 bg-[#0b1022] text-dim hover:text-ink cursor-pointer">CLEAR</button>
         </div>
@@ -179,14 +178,14 @@ function PaddleThumb({id}:{id:string}){
     let raf = 0; const t0 = performance.now();
     const tick = (now:number)=>{
       const t = (now - t0)/1000;
-      ctx.clearRect(0,0,92,28);
-      drawPaddleSkin(ctx, id, 10, 7, 72, 14, { t, hit: (Math.sin(t*3)>0.85?0.6:0), combo: 4, mult: 1.8, side: "P", vx: Math.cos(t*2)*240 });
+      ctx.clearRect(0,0,110,34);
+      drawPaddleSkin(ctx, id, 12, 9, 86, 16, { t, hit: (Math.sin(t*3)>0.85?0.6:0), combo: 4, mult: 1.8, side: "P", vx: Math.cos(t*2)*240 });
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return ()=> cancelAnimationFrame(raf);
   },[id]);
-  return <canvas ref={ref} width={92} height={28} className="w-[76px] h-[23px] block"/>;
+  return <canvas ref={ref} width={110} height={34} className="w-[92px] h-[28px] block"/>;
 }
 
 function BallThumb({id}:{id:string}){
@@ -197,14 +196,14 @@ function BallThumb({id}:{id:string}){
     let raf = 0; const t0 = performance.now();
     const tick = (now:number)=>{
       const t = (now - t0)/1000;
-      ctx.clearRect(0,0,40,32);
-      drawBallSkin(ctx, id, 20, 16, 7.5, { t, side: "P", fire: false, hit: 0 });
+      ctx.clearRect(0,0,50,40);
+      drawBallSkin(ctx, id, 25, 20, 9.5, { t, side: "P", fire: false, hit: 0 });
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return ()=> cancelAnimationFrame(raf);
   },[id]);
-  return <canvas ref={ref} width={40} height={32} className="w-[34px] h-[27px] block"/>;
+  return <canvas ref={ref} width={50} height={40} className="w-[42px] h-[33px] block"/>;
 }
 
 /** Live animated demo arena showing the hovered/selected paddle + ball in action. */
@@ -213,37 +212,37 @@ function SkinDemoStage({paddleId, ballId}:{paddleId:string, ballId:string}){
   useEffect(()=>{
     const c = ref.current; if(!c) return;
     const ctx = c.getContext("2d"); if(!ctx) return;
-    const W2 = 360, H2 = 112;
-    let bx = W2/2, by = 34, vx = 155, vy = 145, hit = 0;
+    const W2 = 400, H2 = 130;
+    let bx = W2/2, by = 40, vx = 165, vy = 155, hit = 0;
     const trail:{x:number,y:number}[] = [];
     let last = performance.now(), raf = 0;
     const tick = (now:number)=>{
       const dt = Math.min(0.033, (now - last)/1000); last = now;
       const t = now/1000;
       hit = Math.max(0, hit - dt*3.4);
-      const px = clampLocal(bx + Math.sin(t*2.2)*26, 56, W2-56);
-      const py = H2 - 24;
+      const px = clampLocal(bx + Math.sin(t*2.2)*30, 60, W2-60);
+      const py = H2 - 28;
       bx += vx*dt; by += vy*dt;
-      if(bx < 12){ bx = 12; vx = Math.abs(vx); }
-      if(bx > W2-12){ bx = W2-12; vx = -Math.abs(vx); }
-      if(by < 12){ by = 12; vy = Math.abs(vy); }
-      if(vy > 0 && by + 8 >= py && Math.abs(bx - px) < 52){
-        by = py - 8; vy = -Math.abs(vy); hit = 1;
+      if(bx < 14){ bx = 14; vx = Math.abs(vx); }
+      if(bx > W2-14){ bx = W2-14; vx = -Math.abs(vx); }
+      if(by < 14){ by = 14; vy = Math.abs(vy); }
+      if(vy > 0 && by + 10 >= py && Math.abs(bx - px) < 58){
+        by = py - 10; vy = -Math.abs(vy); hit = 1;
       }
-      if(by > H2){ by = 22; vy = Math.abs(vy); }
+      if(by > H2){ by = 26; vy = Math.abs(vy); }
       trail.push({x:bx,y:by}); if(trail.length>8) trail.shift();
 
       ctx.fillStyle = "#050919"; ctx.fillRect(0,0,W2,H2);
       ctx.strokeStyle = "rgba(62,242,255,0.06)";
-      for(let gx=30;gx<W2;gx+=30){ ctx.beginPath(); ctx.moveTo(gx,0); ctx.lineTo(gx,H2); ctx.stroke(); }
+      for(let gx=35;gx<W2;gx+=35){ ctx.beginPath(); ctx.moveTo(gx,0); ctx.lineTo(gx,H2); ctx.stroke(); }
       for(let i=0;i<trail.length;i++){
         const f=(i+1)/trail.length;
         ctx.globalAlpha = f*0.32; ctx.fillStyle = paddleDef(paddleId).swatch;
-        ctx.beginPath(); ctx.arc(trail[i].x, trail[i].y, 7*f, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(trail[i].x, trail[i].y, 8*f, 0, Math.PI*2); ctx.fill();
       }
       ctx.globalAlpha = 1;
-      drawPaddleSkin(ctx, paddleId, px - 48, py, 96, 15, { t, hit, combo: 5, mult: 2.2, side: "P", vx: Math.cos(t*2.2)*220 });
-      drawBallSkin(ctx, ballId, bx, by, 7.5, { t, side: "P", fire: false });
+      drawPaddleSkin(ctx, paddleId, px - 55, py, 110, 18, { t, hit, combo: 5, mult: 2.2, side: "P", vx: Math.cos(t*2.2)*240 });
+      drawBallSkin(ctx, ballId, bx, by, 9, { t, side: "P", fire: false });
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -252,13 +251,13 @@ function SkinDemoStage({paddleId, ballId}:{paddleId:string, ballId:string}){
   const pDef = paddleDef(paddleId);
   const bDef = ballDef(ballId);
   return (
-    <div className="panel-arcade p-3 max-w-[860px] w-full flex items-center gap-4">
-      <canvas ref={ref} width={360} height={112} className="w-[300px] h-[94px] border border-line rounded bg-[#050919] shrink-0"/>
+    <div className="panel-arcade p-4 max-w-[860px] w-full flex items-center gap-5">
+      <canvas ref={ref} width={400} height={130} className="w-[340px] h-[110px] border border-line rounded bg-[#050919] shrink-0"/>
       <div className="flex-1 min-w-0">
-        <div className="font-pixel text-[7px] text-neon mb-1">LIVE SKIN DEMO · CLICK ANY SKIN TO PREVIEW</div>
-        <div className="font-pixel text-[10px] text-ink">{pDef.name} <span className="text-dim">+</span> <span className="text-flame">{bDef.name}</span></div>
-        <div className="font-ui text-[11px] text-dim mt-1 leading-snug">{pDef.blurb}</div>
-        <div className="font-ui text-[11px] text-dim leading-snug">{bDef.blurb}{bDef.passive!=="none"?` (${bDef.passive.toUpperCase()} passive)`:""}</div>
+        <div className="font-pixel text-[8px] text-neon mb-2">LIVE SKIN DEMO · CLICK ANY SKIN TO PREVIEW</div>
+        <div className="font-pixel text-[11px] text-ink">{pDef.name} <span className="text-dim">+</span> <span className="text-flame">{bDef.name}</span></div>
+        <div className="font-ui text-[12px] text-dim mt-2 leading-snug">{pDef.blurb}</div>
+        <div className="font-ui text-[12px] text-dim leading-snug">{bDef.blurb}{bDef.passive!=="none"?` (${bDef.passive.toUpperCase()} passive)`:""}</div>
       </div>
     </div>
   );
@@ -419,62 +418,59 @@ const [lastClick,setLastClick]=useState<{kind:"paddle"|"ball", id:string, time:n
   return (
     <div className="absolute inset-0 z-10 bg-arcade overflow-auto">
       <div className="absolute inset-0 bg-grid opacity-30"/>
-      <div className="relative min-h-full flex flex-col items-center p-4 gap-3">
-        <div className="flex items-center gap-3 w-full max-w-[860px]">
-          <button onClick={onClose} className="font-pixel text-[8px] border border-line px-3 py-2 bg-[#0b1022] text-dim hover:text-ink flex items-center gap-2 cursor-pointer"><IconBack/> BACK</button>
-          <h2 className="font-pixel text-[14px] text-flame text-glow-fire">LOADOUT</h2>
-          <span className="font-pixel text-[7px] text-dim">PREVIEW · BUY · EQUIP</span>
+      <div className="relative min-h-full flex flex-col items-center p-5 gap-4">
+        <div className="flex items-center gap-4 w-full max-w-[960px]">
+          <button onClick={onClose} className="font-pixel text-[9px] border border-line px-4 py-2.5 bg-[#0b1022] text-dim hover:text-ink flex items-center gap-2 cursor-pointer"><IconBack/> BACK</button>
+          <h2 className="font-pixel text-[16px] text-flame text-glow-fire">LOADOUT</h2>
           <div className="flex-1"/>
-          <div className="flex items-center gap-2 panel-arcade px-3 py-1.5">
-            <IconCoin/><span className="font-pixel text-[10px] text-flame">{loadout.bp.toLocaleString()}</span>
-            <span className="font-pixel text-[6px] text-dim ml-1">BP</span>
+          <div className="flex items-center gap-3 panel-arcade px-4 py-2">
+            <IconCoin/><span className="font-pixel text-[11px] text-flame">{loadout.bp.toLocaleString()}</span>
+            <span className="font-pixel text-[7px] text-dim ml-1">BP</span>
           </div>
-          <div className="flex items-center gap-1.5 panel-arcade px-3 py-1.5 border-mag">
-            <span className="font-pixel text-[12px] text-mag">✦</span><span className="font-pixel text-[10px] text-mag">{loadout.gems}</span>
-            <span className="font-pixel text-[6px] text-dim ml-1">GEMS</span>
+          <div className="flex items-center gap-2 panel-arcade px-4 py-2 border-mag">
+            <span className="font-pixel text-[14px] text-mag">✦</span><span className="font-pixel text-[11px] text-mag">{loadout.gems}</span>
+            <span className="font-pixel text-[7px] text-dim ml-1">GEMS</span>
           </div>
           <div className="flex gap-2">
             <button
               onClick={() => showGemsRewardAd((result) => {
                 if (result.status === "earned" && result.verified && result.gemsAwarded) {
-                  onChange({...loadout, gems: loadout.gems + result.gemsAwarded});
+                  setLoadoutState({...loadout, gems: loadout.gems + result.gemsAwarded});
                   saveLoadout({...loadout, gems: loadout.gems + result.gemsAwarded});
                 }
               })}
-              className="flex items-center gap-2 panel-arcade px-3 py-1.5 border-mag text-mag hover:bg-mag/10 cursor-pointer transition-all"
-              title="Watch a rewarded ad to earn 3 Gems"
+              className="border border-mag bg-[#0b1022] text-mag p-2 font-pixel text-[7px] cursor-pointer transition-all hover:bg-mag/10 flex-1"
+              title="Watch Ad · +3 GEMS"
             >
-              <IconRewardedAd/>
-              <span className="font-pixel text-[8px]">WATCH AD · +3 GEMS</span>
+              <IconRewardedAd/> +3 GEMS
             </button>
             <button
               onClick={() => showBPAd((result) => {
                 if (result.status === "earned") {
-                  onChange({...loadout, bp: loadout.bp + 400});
+                  setLoadoutState({...loadout, bp: loadout.bp + 400});
                   saveLoadout({...loadout, bp: loadout.bp + 400});
                 }
               })}
-              className="flex items-center gap-2 panel-arcade px-3 py-1.5 border-neon text-neon hover:bg-neon/10 cursor-pointer transition-all"
-              title="Watch a rewarded ad to earn 400 BP"
+              className="border border-neon bg-[#0b1022] text-neon p-2 font-pixel text-[7px] cursor-pointer transition-all hover:bg-neon/10 flex-1"
+              title="Watch Ad · +400 BP"
             >
-              <IconRewardedAd/>
-              <span className="font-pixel text-[8px]">WATCH AD · +400 BP</span>
+              <IconRewardedAd/> +400 BP
             </button>
           </div>
         </div>
 
         <SkinDemoStage paddleId={previewPaddle ?? loadout.paddle} ballId={previewBall ?? loadout.ball}/>
 
-        <div className="grid md:grid-cols-2 gap-3 max-w-[860px] w-full">
-          <div className="panel-arcade p-4">
-            <div className="flex items-center gap-2 mb-3">
-              <div className="w-3 h-3 bg-neon"/>
-              <h3 className="font-pixel text-[10px] text-neon">PADDLE SKINS ({PADDLE_SKIN_DEFS.length})</h3>
+        <div className="grid md:grid-cols-2 gap-4 max-w-[960px] w-full">
+          <div className="panel-arcade p-5">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-4 h-4 bg-neon"/>
+              <h3 className="font-pixel text-[11px] text-neon">PADDLE SKINS ({PADDLE_SKIN_DEFS.length})</h3>
             </div>
             {(["ARCADE","ELEMENTAL","CHARACTER","ABSTRACT"] as const).map(cat => (
-              <div key={cat} className="mb-2.5 last:mb-0">
-                <div className="font-pixel text-[6px] text-dim mb-1.5">{cat}</div>
-                <div className="grid grid-cols-3 gap-2">
+              <div key={cat} className="mb-3 last:mb-0">
+                <div className="font-pixel text-[7px] text-dim mb-2">{cat}</div>
+                <div className="grid grid-cols-3 gap-3">
                   {PADDLE_SKIN_DEFS.filter(p=>p.category===cat).map(p=>{
                     const owned = loadout.unlockedPaddles.includes(p.id);
                     const unlockable = isUnlocked(p);
@@ -905,7 +901,7 @@ function DuelPrompt({
 }
 
 // ------------------------------------------------------------------ screens
-function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,eng}:{hs:Hs,muted:boolean,onStart:(m:Mode)=>void,onMute:()=>void,onBuilder:()=>void,onLoadout:()=>void,onDuelPrompt:()=>void,eng:()=>Engine|null}){
+function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,eng,onWatchGemsAd,onWatchBPAd}:{hs:Hs,muted:boolean,onStart:(m:Mode)=>void,onMute:()=>void,onBuilder:()=>void,onLoadout:()=>void,onDuelPrompt:()=>void,eng:()=>Engine|null,onWatchGemsAd:()=>void,onWatchBPAd:()=>void}){
   const isAndroid = /Android/i.test(navigator.userAgent || "");
   const daily=getChallenge("daily"); const weekly=getChallenge("weekly");
   const dailyBest= Number(localStorage.getItem(`bb_best_${daily.id}`)??0);
@@ -945,7 +941,7 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,eng}:{hs
     <div className="absolute inset-0 z-10 bg-arcade overflow-auto">
       <div className="absolute inset-0 bg-grid"/>
       <button onClick={onMute} className="absolute top-3 right-3 z-30 text-dim hover:text-ink p-2 cursor-pointer" title="Mute (M)"><IconSound off={muted}/></button>
-      <div className="relative min-h-full flex flex-col items-center justify-center gap-2.5 px-4 py-5">
+      <div className="relative min-h-full flex flex-col items-center justify-start gap-2.5 px-4 py-5 overflow-y-auto">
         <div className="flex items-center gap-2 mb-1">
           {["#ff4d6d","#ff9d2e","#ffd23e","#58ff9b","#3ef2ff"].map((c,i)=>(<div key={i} className="w-8 h-2.5 anim-float" style={{background:c, animationDelay:`${i*0.15}s`, boxShadow:`0 0 10px ${c}`}}/>))}
         </div>
@@ -979,7 +975,24 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,eng}:{hs
         <div className="flex gap-3 max-w-[520px] w-full">
           <button onClick={onBuilder} className="group flex-1 panel-arcade p-3 text-left transition-all hover:-translate-y-0.5 hover:border-neon hover:shadow-[0_0_24px_rgba(62,242,255,0.3)] cursor-pointer">
             <div className="text-neon flex items-center gap-2 mb-1.5"><IconWrench/><span className="font-pixel text-[9px]">BUILDER</span></div>
-            <div className="font-pixel text-[6px] text-dim">DESIGN · PLAY</div>
+          </button>
+        </div>
+
+        {/* Ad Rewards - full width, two equal columns matching Tips section */}
+        <div className="max-w-[520px] w-full grid grid-cols-2 gap-2 mb-2">
+          <button
+            onClick={onWatchGemsAd}
+            className="panel-arcade p-3 border border-mag bg-[#0b1022] text-mag font-pixel text-[7px] cursor-pointer transition-all hover:bg-mag/10"
+            title="Watch Ad · +3 GEMS"
+          >
+            <IconRewardedAd/> +3 GEMS
+          </button>
+          <button
+            onClick={onWatchBPAd}
+            className="panel-arcade p-3 border border-neon bg-[#0b1022] text-neon font-pixel text-[7px] cursor-pointer transition-all hover:bg-neon/10"
+            title="Watch Ad · +400 BP"
+          >
+            <IconRewardedAd/> +400 BP
           </button>
         </div>
 
@@ -1039,7 +1052,6 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,eng}:{hs
         {isAndroid ? null : <div className="flex items-center gap-2 text-[10px] text-dim font-semibold">
           <span className="keycap">A</span><span className="keycap">D</span><span className="mr-1">or</span><span className="keycap">MOUSE</span><span className="mr-2">MOVE</span><span className="keycap">SPACE</span><span className="mr-2">LAUNCH</span><span className="keycap">P</span><span className="mr-1">PAUSE</span><span className="keycap">M</span><span className="mr-1">MUTE</span>
         </div>}
-        {now && <div className="font-pixel text-[6px] text-dim/60">DESIGN · PLAY</div>}
       </div>
     </div>
   );
@@ -1557,7 +1569,7 @@ export default function App(){
         {builderOpen ? <Builder onClose={()=>setBuilderOpen(false)} engineRef={engineRef}/> :
          loadoutOpen ? <Loadout loadout={loadout} onChange={(l)=>{ setLoadoutState(l); saveLoadout(l); }} onClose={()=>setLoadoutOpen(false)}/> :
           <>
-            {screen==="menu" && <Menu hs={hs} muted={muted} onStart={start} onMute={toggleMute} onBuilder={()=>setBuilderOpen(true)} onLoadout={()=>setLoadoutOpen(true)} onDuelPrompt={()=>setDuelPrompt(true)} eng={eng}/>}
+            {screen==="menu" && <Menu hs={hs} muted={muted} onStart={start} onMute={toggleMute} onBuilder={()=>setBuilderOpen(true)} onLoadout={()=>setLoadoutOpen(true)} onDuelPrompt={()=>setDuelPrompt(true)} eng={eng} onWatchGemsAd={handleWatchGemsAd} onWatchBPAd={handleWatchBPAd}/>}
             {screen==="paused" && <Paused muted={muted} onResume={()=>{ui(); eng()?.togglePause();}} onRetry={()=>{ui(); eng()?.retry();}} onMenu={()=>{ui(); eng()?.toMenu();}} onMute={toggleMute}/>}
             {screen==="levelclear" && stats && <LevelClear stats={stats} onNext={()=>{ui(); eng()?.nextLevel();}}/>}
             {screen==="gameover" && stats && <GameOver stats={stats} isHigh={isNewHigh} onRetry={()=>{ui(); eng()?.retry();}} onMenu={()=>{ui(); eng()?.toMenu();}} onExtraLife={requestExtraLifeAd} extraLifeState={extraLifeAdState} extraLifeError={extraLifeError}/>}
@@ -1567,8 +1579,8 @@ export default function App(){
 
         {(screen==="menu"||screen==="paused") && !builderOpen && !loadoutOpen && !duelPrompt && !settingsOpen && (
           <>
-            <button type="button" onClick={()=>setSettingsOpen(true)} className="absolute top-3 left-3 z-40 border border-neon bg-[#0b1022] text-neon px-3 py-2 font-pixel text-[8px] cursor-pointer">SETTINGS / GUIDE</button>
-            <button type="button" onClick={()=>setAccountOpen(true)} className="absolute top-14 left-3 z-40 border border-flame bg-[#0b1022] text-flame px-3 py-2 font-pixel text-[8px] cursor-pointer">ACCOUNT / SYNC</button>
+            <button type="button" onClick={()=>setSettingsOpen(true)} className="absolute top-3 left-3 z-40 border border-neon bg-[#0b1022] text-neon p-2 font-pixel text-[8px] cursor-pointer" title="Settings / Guide"><IconWrench/></button>
+            <button type="button" onClick={()=>setAccountOpen(true)} className="absolute top-14 left-3 z-40 border border-flame bg-[#0b1022] text-flame p-2 font-pixel text-[8px] cursor-pointer" title="Account / Sync"><IconCoin/></button>
           </>
         )}
         {settingsOpen && <Settings muted={muted} onMute={toggleMute} onClose={()=>setSettingsOpen(false)}/>}

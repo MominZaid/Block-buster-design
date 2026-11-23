@@ -7,8 +7,8 @@ android {
         applicationId "com.mominzaid.blockbuster"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 4
-        versionName "1.2.1"
+        versionCode 5
+        versionName "1.2.2"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
@@ -92,7 +92,8 @@ dependencies {
     // Stripe (for web payments fallback)
     implementation "com.stripe:stripe-android:20.46.0"
 
-    // WorkManager (for background tasks)
+    // WorkManager (for background tasks) - need both runtime and ktx
+    implementation "androidx.work:work-runtime:2.9.0"
     implementation "androidx.work:work-runtime-ktx:2.9.0"
 
     testImplementation "junit:junit:$junitVersion"
