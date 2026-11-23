@@ -23,34 +23,7 @@ export function CloudAccountPanel({snapshot,onRestore,onClose}:{snapshot:CloudSn
   const [email,setEmail]=useState("");
   const [password,setPassword]=useState("");
   const [name,setName]=useState("");
-  const [adBusy,setAdBusy]=useState(false);
-  const [adMsg,setAdMsg]=useState("");
-  const [adErr,setAdErr]=useState(false);
 
-  const handleWatchAd = async () => {
-    setAdBusy(true); setAdMsg(""); setAdErr(false);
-    try {
-      const { showGemsRewardAd } = await import("./ads/rewarded");
-      showGemsRewardAd((result) => {
-        setAdBusy(false);
-        if (result.status === "earned" && result.verified && result.gemsAwarded) {
-          // Dispatch event that App.tsx will listen to
-          window.dispatchEvent(new CustomEvent("bb-gem-reward", { detail: { gems: result.gemsAwarded } }));
-          setAdMsg(`+${result.gemsAwarded} GEMS AWARDED!`);
-        } else if (result.status === "earned" && !result.verified) {
-          setAdMsg("Ad completed but reward not verified.");
-          setAdErr(true);
-        } else {
-          setAdMsg("Ad not ready. Please try again.");
-          setAdErr(true);
-        }
-      });
-    } catch {
-      setAdBusy(false);
-      setAdMsg("Ad system unavailable.");
-      setAdErr(true);
-    }
-  };
   useEffect(()=>{
     setNative(Boolean((window as Window & {Capacitor?:{isNativePlatform?:()=>boolean}}).Capacitor?.isNativePlatform?.()));
     return watchAuth(setUser);
@@ -84,7 +57,6 @@ export function CloudAccountPanel({snapshot,onRestore,onClose}:{snapshot:CloudSn
         <div className="border-t border-line pt-3 flex flex-col gap-2"><h3 className="font-pixel text-[8px] text-flame">CLOUD SAVE · MANUAL SYNC</h3><p className="text-[11px] text-dim">Choose explicitly whether to upload this device or replace it with the cloud save. Avoid overwriting progress by accident.</p><div className="grid grid-cols-2 gap-2"><button disabled={busy||!user} onClick={()=>run(async()=>{await saveCloudSnapshot(user!.uid,snapshot);setMessage("This device's save was uploaded to your account.");})} className="border border-flame text-flame px-3 py-3 font-pixel text-[7px] disabled:opacity-40">UPLOAD THIS DEVICE</button><button disabled={busy||!user} onClick={()=>run(async()=>{const remote=await readCloudSnapshot(user!.uid);if(!remote){setMessage("No cloud save exists yet. Upload this device to create one.");return;}onRestore(remote);setMessage("Cloud save loaded on this device.");})} className="border border-line text-ink px-3 py-3 font-pixel text-[7px] disabled:opacity-40">LOAD CLOUD SAVE</button></div></div>
         {user&&<button disabled={busy} onClick={()=>run(async()=>{await endSession();setMessage("Signed out. This device's local save remains available.");})} className="self-start border border-line text-dim px-3 py-2 font-pixel text-[7px] disabled:opacity-50">SIGN OUT</button>}
       </>}
-      <div className="border border-line bg-black/20 p-3"><h3 className="font-pixel text-[8px] text-ember mb-2">REWARDED ADS</h3><p className="text-[11px] text-dim">Watch a short video to earn <span className="text-mag">3 GEMS</span>. Gems buy premium galaxy skins.</p><button onClick={handleWatchAd} disabled={adBusy} className="mt-2 border border-mag text-mag px-3 py-2 font-pixel text-[7px] hover:bg-mag/10 cursor-pointer disabled:opacity-50">{adBusy?"LOADING…":"WATCH AD · +3 GEMS"}</button>{adMsg && <p className="text-[10px] mt-1" style={{color: adErr?"#ff3d5a":"#3ef2ff"}}>{adMsg}</p>}</div>
       <p className="text-[10px] leading-relaxed text-dim">Cloud saves are tied to your Firebase user ID. Client-side game currency can be changed by a modified client; do not treat BP or local scores as purchases or trusted competitive results.</p>
       {message&&<p role="status" className="text-[11px] text-neon">{message}</p>}{error&&<p role="alert" className="text-[11px] text-blood">{error}</p>}{busy&&<p className="text-[10px] text-dim">Working…</p>}
     </section>
