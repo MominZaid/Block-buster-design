@@ -373,7 +373,7 @@ function GemShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutSta
 
 // ------------------------------------------------------------------ LOADOUT
 
-function Loadout({loadout,onChange,onClose}:{loadout:LoadoutState,onChange:(l:LoadoutState)=>void,onClose:()=>void}){
+function Loadout({loadout,onChange,onClose,onWatchGemsAd,onWatchBPAd}:{loadout:LoadoutState,onChange:(l:LoadoutState)=>void,onClose:()=>void,onWatchGemsAd:()=>void,onWatchBPAd:()=>void}){
   const [previewPaddle,setPreviewPaddle]=useState<string|null>(null);
   const [previewBall,setPreviewBall]=useState<string|null>(null);
   // Click (not hover) selects a skin for the demo stage; a second click asks to buy.
@@ -427,35 +427,7 @@ function Loadout({loadout,onChange,onClose}:{loadout:LoadoutState,onChange:(l:Lo
             <span className="font-pixel text-[12px] text-mag">✦</span><span className="font-pixel text-[10px] text-mag">{loadout.gems}</span>
             <span className="font-pixel text-[6px] text-dim ml-1">GEMS</span>
           </div>
-          <div className="flex gap-2">
-            <button
-              onClick={() => showGemsRewardAd((result) => {
-                if (result.status === "earned" && result.verified && result.gemsAwarded) {
-                  onChange({...loadout, gems: loadout.gems + result.gemsAwarded});
-                  saveLoadout({...loadout, gems: loadout.gems + result.gemsAwarded});
-                }
-              })}
-              className="flex items-center gap-2 panel-arcade px-3 py-1.5 border-mag text-mag hover:bg-mag/10 cursor-pointer transition-all"
-              title="Watch a rewarded ad to earn 3 Gems"
-            >
-              <IconRewardedAd/>
-              <span className="font-pixel text-[8px]">WATCH AD · +3 GEMS</span>
-            </button>
-            <button
-              onClick={() => showBPAd((result) => {
-                if (result.status === "earned") {
-                  onChange({...loadout, bp: loadout.bp + 400});
-                  saveLoadout({...loadout, bp: loadout.bp + 400});
-                }
-              })}
-              className="flex items-center gap-2 panel-arcade px-3 py-1.5 border-neon text-neon hover:bg-neon/10 cursor-pointer transition-all"
-              title="Watch a rewarded ad to earn 400 BP"
-            >
-              <IconRewardedAd/>
-              <span className="font-pixel text-[8px]">WATCH AD · +400 BP</span>
-            </button>
-          </div>
-        </div>
+                  </div>
 
         <SkinDemoStage paddleId={previewPaddle ?? loadout.paddle} ballId={previewBall ?? loadout.ball}/>
 
@@ -1244,6 +1216,35 @@ export default function App(){
     }
   }, [loadout.noAds]);
 
+  // Watch ad handlers - exposed globally for inline onclick handlers
+  const handleWatchGemsAd=useCallback(()=>{
+    showGemsRewardAd((result) => {
+      if (result.status === "earned" && result.verified && result.gemsAwarded) {
+        handleGems(result.gemsAwarded);
+      }
+    });
+  },[handleGems]);
+
+  const handleWatchBPAd=useCallback(()=>{
+    showBPAd((result) => {
+      if (result.status === "earned") {
+        handleBP(400);
+      }
+    });
+  },[handleBP]);
+
+  // Expose handlers globally IMMEDIATELY for inline onclick in Loadout/Menu
+  window.handleWatchGemsAd = handleWatchGemsAd;
+  window.handleWatchBPAd = handleWatchBPAd;
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      delete window.handleWatchGemsAd;
+      delete window.handleWatchBPAd;
+    };
+  }, []);
+
   const start=(m:Mode)=>{
     ui();
     eng()?.setShields(loadout.shields ?? 0);
@@ -1498,9 +1499,9 @@ export default function App(){
         )}
 
         {builderOpen ? <Builder onClose={()=>setBuilderOpen(false)} engineRef={engineRef}/> :
-         loadoutOpen ? <Loadout loadout={loadout} onChange={(l)=>{ setLoadoutState(l); saveLoadout(l); }} onClose={()=>setLoadoutOpen(false)}/> :
+         loadoutOpen ? <Loadout loadout={loadout} onChange={(l)=>{ setLoadoutState(l); saveLoadout(l); }} onClose={()=>setLoadoutOpen(false)} onWatchGemsAd={handleWatchGemsAd} onWatchBPAd={handleWatchBPAd}/> :
           <>
-            {screen==="menu" && <Menu hs={hs} muted={muted} onStart={start} onMute={toggleMute} onBuilder={()=>setBuilderOpen(true)} onLoadout={()=>setLoadoutOpen(true)} onDuelPrompt={()=>setDuelPrompt(true)} eng={eng}/>}
+            {screen==="menu" && <Menu hs={hs} muted={muted} onStart={start} onMute={toggleMute} onBuilder={()=>setBuilderOpen(true)} onLoadout={()=>setLoadoutOpen(true)} onDuelPrompt={()=>setDuelPrompt(true)} eng={eng} onWatchGemsAd={handleWatchGemsAd} onWatchBPAd={handleWatchBPAd}/>}
             {screen==="paused" && <Paused muted={muted} onResume={()=>{ui(); eng()?.togglePause();}} onRetry={()=>{ui(); eng()?.retry();}} onMenu={()=>{ui(); eng()?.toMenu();}} onMute={toggleMute}/>}
             {screen==="levelclear" && stats && <LevelClear stats={stats} onNext={()=>{ui(); eng()?.nextLevel();}}/>}
             {screen==="gameover" && stats && <GameOver stats={stats} isHigh={isNewHigh} onRetry={()=>{ui(); eng()?.retry();}} onMenu={()=>{ui(); eng()?.toMenu();}} onExtraLife={requestExtraLifeAd} extraLifeState={extraLifeAdState} extraLifeError={extraLifeError}/>}

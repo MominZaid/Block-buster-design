@@ -57,11 +57,14 @@ public class AdMobPlugin extends Plugin {
         // so we don't pass it here. MobileAds.initialize(Context) is the supported
         // form in play-services-ads 25.5.0.
         MobileAds.initialize(getContext());
-        loadInterstitialAd();
-        loadRewardedAd("gems");
-        loadRewardedAd("extraLife");
-        loadRewardedAd("bp");
-        loadRewardedAd("skillCharge");
+        // Ad loading must happen on the main UI thread
+        getActivity().runOnUiThread(() -> {
+            loadInterstitialAd();
+            loadRewardedAd("gems");
+            loadRewardedAd("extraLife");
+            loadRewardedAd("bp");
+            loadRewardedAd("skillCharge");
+        });
         call.resolve();
     }
 
@@ -73,29 +76,33 @@ public class AdMobPlugin extends Plugin {
         if (call.getString("bp") != null) bpAdUnitId = call.getString("bp");
         if (call.getString("skillCharge") != null) skillAdUnitId = call.getString("skillCharge");
         if (call.getString("banner") != null) bannerAdUnitId = call.getString("banner");
-        loadInterstitialAd();
-        loadRewardedAd("gems");
-        loadRewardedAd("extraLife");
-        loadRewardedAd("bp");
-        loadRewardedAd("skillCharge");
+        getActivity().runOnUiThread(() -> {
+            loadInterstitialAd();
+            loadRewardedAd("gems");
+            loadRewardedAd("extraLife");
+            loadRewardedAd("bp");
+            loadRewardedAd("skillCharge");
+        });
         call.resolve();
     }
 
     // --- Interstitial ---
 
     private void loadInterstitialAd() {
-        InterstitialAd.load(getContext(), interstitialAdUnitId, new AdRequest.Builder().build(), new InterstitialAdLoadCallback() {
-            @Override
-            public void onAdLoaded(InterstitialAd ad) {
-                interstitialAd = ad;
-                Log.d(TAG, "Interstitial ad loaded");
-            }
+        getActivity().runOnUiThread(() -> {
+            InterstitialAd.load(getContext(), interstitialAdUnitId, new AdRequest.Builder().build(), new InterstitialAdLoadCallback() {
+                @Override
+                public void onAdLoaded(InterstitialAd ad) {
+                    interstitialAd = ad;
+                    Log.d(TAG, "Interstitial ad loaded");
+                }
 
-            @Override
-            public void onAdFailedToLoad(LoadAdError loadAdError) {
-                interstitialAd = null;
-                Log.e(TAG, "Interstitial ad failed to load: " + loadAdError.getMessage());
-            }
+                @Override
+                public void onAdFailedToLoad(LoadAdError loadAdError) {
+                    interstitialAd = null;
+                    Log.e(TAG, "Interstitial ad failed to load: " + loadAdError.getMessage());
+                }
+            });
         });
     }
 
@@ -149,34 +156,36 @@ public class AdMobPlugin extends Plugin {
         } else {
             adUnitId = rewardedAdUnitId; // gems
         }
-        RewardedAd.load(getContext(), adUnitId, new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
-            @Override
-            public void onAdLoaded(RewardedAd ad) {
-                if (placement.equals("extraLife")) {
-                    extraLifeRewardedAd = ad;
-                } else if (placement.equals("bp")) {
-                    bpRewardedAd = ad;
-                } else if (placement.equals("skillCharge")) {
-                    skillRewardedAd = ad;
-                } else {
-                    rewardedAd = ad; // gems
+        getActivity().runOnUiThread(() -> {
+            RewardedAd.load(getContext(), adUnitId, new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
+                @Override
+                public void onAdLoaded(RewardedAd ad) {
+                    if (placement.equals("extraLife")) {
+                        extraLifeRewardedAd = ad;
+                    } else if (placement.equals("bp")) {
+                        bpRewardedAd = ad;
+                    } else if (placement.equals("skillCharge")) {
+                        skillRewardedAd = ad;
+                    } else {
+                        rewardedAd = ad; // gems
+                    }
+                    Log.d(TAG, placement + " rewarded ad loaded");
                 }
-                Log.d(TAG, placement + " rewarded ad loaded");
-            }
 
-            @Override
-            public void onAdFailedToLoad(LoadAdError loadAdError) {
-                if (placement.equals("extraLife")) {
-                    extraLifeRewardedAd = null;
-                } else if (placement.equals("bp")) {
-                    bpRewardedAd = null;
-                } else if (placement.equals("skillCharge")) {
-                    skillRewardedAd = null;
-                } else {
-                    rewardedAd = null; // gems
+                @Override
+                public void onAdFailedToLoad(LoadAdError loadAdError) {
+                    if (placement.equals("extraLife")) {
+                        extraLifeRewardedAd = null;
+                    } else if (placement.equals("bp")) {
+                        bpRewardedAd = null;
+                    } else if (placement.equals("skillCharge")) {
+                        skillRewardedAd = null;
+                    } else {
+                        rewardedAd = null; // gems
+                    }
+                    Log.e(TAG, placement + " rewarded ad failed to load: " + loadAdError.getMessage());
                 }
-                Log.e(TAG, placement + " rewarded ad failed to load: " + loadAdError.getMessage());
-            }
+            });
         });
     }
 
@@ -315,14 +324,16 @@ public class AdMobPlugin extends Plugin {
             return;
         }
 
-        if (bannerAd == null) {
-            bannerAd = new AdView(activity);
-            bannerAd.setAdUnitId(bannerAdUnitId);
-            bannerAd.setAdSize(com.google.android.gms.ads.AdSize.BANNER);
-        }
+        activity.runOnUiThread(() -> {
+            if (bannerAd == null) {
+                bannerAd = new AdView(activity);
+                bannerAd.setAdUnitId(bannerAdUnitId);
+                bannerAd.setAdSize(com.google.android.gms.ads.AdSize.BANNER);
+            }
 
-        bannerAd.loadAd(new AdRequest.Builder().build());
-        call.resolve(new JSObject().put("status", "showing"));
+            bannerAd.loadAd(new AdRequest.Builder().build());
+            call.resolve(new JSObject().put("status", "showing"));
+        });
     }
 
     @PluginMethod
