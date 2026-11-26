@@ -290,8 +290,12 @@ function GemShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutSta
           const restored = await billing.restorePurchases();
           for (const key of Object.keys(restored)) {
             const entry = restored[key];
-            if (entry && entry.gems > 0) {
-              onChange({...loadout, gems: loadout.gems + entry.gems});
+            if (entry && (entry.gems > 0 || entry.bp > 0)) {
+              onChange({
+                ...loadout,
+                gems: loadout.gems + (entry.gems || 0),
+                bp: loadout.bp + (entry.bp || 0)
+              });
             }
             if (entry && entry.noAds) {
               onChange({...loadout, noAds: true});
@@ -303,7 +307,11 @@ function GemShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutSta
           if (isNoAds) {
             onChange({...loadout, noAds: true});
           } else {
-            onChange({...loadout, gems: loadout.gems + (result.gems || gems)});
+            onChange({
+              ...loadout,
+              gems: loadout.gems + (result.gems || gems),
+              bp: loadout.bp + (result.bp || 0)
+            });
           }
           return;
         }
@@ -313,6 +321,8 @@ function GemShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutSta
         // Fallback for web preview
         if (isNoAds) {
           onChange({...loadout, noAds: true});
+        } else if (packId === "watch_rewards_bonus") {
+          onChange({...loadout, gems: loadout.gems + 3, bp: loadout.bp + 400});
         } else {
           onChange({...loadout, gems: loadout.gems + gems});
         }
@@ -322,6 +332,8 @@ function GemShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutSta
     // Web preview: simulate the purchase
     if (isNoAds) {
       onChange({...loadout, noAds: true});
+    } else if (packId === "watch_rewards_bonus") {
+      onChange({...loadout, gems: loadout.gems + 3, bp: loadout.bp + 400});
     } else {
       onChange({...loadout, gems: loadout.gems + gems});
     }
@@ -622,6 +634,32 @@ function SkillShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutS
   };
   return (
     <div className="panel-arcade p-4 max-w-[860px] w-full">
+      {/* Watch Rewarded Ads One-Time Offer - similar to Tip section layout */}
+      <div className="max-w-[860px] w-full panel-arcade p-3 border-ember/50 mb-3">
+        <div className="flex items-center gap-2 mb-1">
+          <span className="text-ember font-pixel text-[7px]">💎 OFFER</span>
+          <span className="font-pixel text-[6px] text-dim ml-auto">One-time purchase</span>
+        </div>
+        <div className="font-pixel text-[7px] text-ink mb-2 leading-snug">
+          Watch Rewarded Ads +3 Gems &amp; +400 BP
+        </div>
+        <button
+          onClick={() => {
+            // One-time purchase handler would go here
+            // For now, give the rewards directly (simulating purchase)
+            onChange({
+              ...loadout,
+              gems: loadout.gems + 3,
+              bp: loadout.bp + 400
+            });
+          }}
+          className="w-full p-3 border border-mag bg-[#0b1022] text-mag font-pixel text-[7px] cursor-pointer transition-all hover:bg-mag/10"
+          title="Purchase · +3 GEMS & +400 BP"
+        >
+          <IconRewardedAd/> +3 GEMS & +400 BP
+        </button>
+      </div>
+
       <div className="flex items-center gap-2 mb-3">
         <div className="w-3 h-3 bg-flame"/>
         <h3 className="font-pixel text-[10px] text-flame">SKILLS — BUY CHARGES</h3>
@@ -820,7 +858,7 @@ function DuelPrompt({
 }
 
 // ------------------------------------------------------------------ screens
-function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,eng}:{hs:Hs,muted:boolean,onStart:(m:Mode)=>void,onMute:()=>void,onBuilder:()=>void,onLoadout:()=>void,onDuelPrompt:()=>void,eng:()=>Engine|null}){
+function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,eng,onWatchGemsAd,onWatchBPAd}:{hs:Hs,muted:boolean,onStart:(m:Mode)=>void,onMute:()=>void,onBuilder:()=>void,onLoadout:()=>void,onDuelPrompt:()=>void,eng:()=>Engine|null,onWatchGemsAd:()=>void,onWatchBPAd:()=>void}){
   const isAndroid = /Android/i.test(navigator.userAgent || "");
   const daily=getChallenge("daily"); const weekly=getChallenge("weekly");
   const dailyBest= Number(localStorage.getItem(`bb_best_${daily.id}`)??0);
@@ -896,6 +934,26 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,eng}:{hs
             <div className="text-neon flex items-center gap-2 mb-1.5"><IconWrench/><span className="font-pixel text-[9px]">BUILDER</span></div>
             <div className="font-pixel text-[6px] text-dim">DESIGN · PLAY</div>
           </button>
+        </div>
+
+        {/* Ad Rewards - full width, two equal columns matching Tips section */}
+        <div className="max-w-[520px] w-full panel-arcade p-3 border-ember/50 mb-2">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              onClick={onWatchGemsAd}
+              className="w-full p-3 border border-mag bg-[#0b1022] text-mag font-pixel text-[7px] cursor-pointer transition-all hover:bg-mag/10"
+              title="Watch Ad · +3 GEMS"
+            >
+              <IconRewardedAd/> +3 GEMS
+            </button>
+            <button
+              onClick={onWatchBPAd}
+              className="w-full p-3 border border-neon bg-[#0b1022] text-neon font-pixel text-[7px] cursor-pointer transition-all hover:bg-neon/10"
+              title="Watch Ad · +400 BP"
+            >
+              <IconRewardedAd/> +400 BP
+            </button>
+          </div>
         </div>
 
         {/* Random Tips */}

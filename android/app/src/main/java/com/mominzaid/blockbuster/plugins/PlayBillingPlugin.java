@@ -54,6 +54,8 @@ public class PlayBillingPlugin extends Plugin implements PurchasesUpdatedListene
                     productIdMap.put("mega", "gem_pack_800");
                     // Non-consumable: permanent banner ad removal ($7.99)
                     productIdMap.put("no_ads", "no_ads");
+                    // One-time offer: Watch Rewarded Ads +3 Gems & +400 BP
+                    productIdMap.put("watch_rewards_bonus", "watch_rewards_bonus");
                     call.resolve(new JSObject().put("connected", true));
                 } else {
                     isConnected = false;
@@ -232,11 +234,13 @@ public class PlayBillingPlugin extends Plugin implements PurchasesUpdatedListene
                     String productId = purchase.getProducts().get(0);
                     String packId = getPackIdFromProductId(productId);
                     int gems = getGemsForPack(packId);
+                    int bp = getBPForPack(packId);
 
                     JSObject response = new JSObject();
                     response.put("status", "completed");
                     response.put("packId", packId);
                     response.put("gems", gems);
+                    response.put("bp", bp);
                     response.put("orderId", purchase.getOrderId());
                     response.put("purchaseToken", purchase.getPurchaseToken());
                     purchaseCall.resolve(response);
@@ -268,6 +272,14 @@ public class PlayBillingPlugin extends Plugin implements PurchasesUpdatedListene
             case "value": return 120;
             case "premium": return 300;
             case "mega": return 800;
+            case "watch_rewards_bonus": return 3;
+            default: return 0;
+        }
+    }
+
+    private int getBPForPack(String packId) {
+        switch (packId) {
+            case "watch_rewards_bonus": return 400;
             default: return 0;
         }
     }
