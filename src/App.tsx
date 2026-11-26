@@ -1031,9 +1031,10 @@ function loadoutProgress(): { bp: number } {
 function Paused({muted,onResume,onRetry,onMenu,onMute}:{muted:boolean,onResume:()=>void,onRetry:()=>void,onMenu:()=>void,onMute:()=>void}){
   return <Backdrop><div className="panel-arcade anim-pop p-8 w-[400px] flex flex-col items-center gap-5"><div className="text-neon flex items-center gap-3"><IconPause/><h2 className="font-pixel text-[20px] text-glow-neon">PAUSED</h2></div><p className="text-[12px] text-dim text-center font-medium">Enemy fire costs a life. Grab SHIELD for a barrier.</p><div className="flex flex-col gap-3 w-full"><ABtn color="cyan" onClick={onResume} className="justify-center w-full"><IconPlay/> RESUME</ABtn><ABtn color="fire" onClick={onRetry} className="justify-center w-full"><IconRetry/> RESTART RUN</ABtn><div className="flex gap-3"><ABtn color="ghost" onClick={onMenu} className="flex-1 justify-center"><IconHome/> MENU</ABtn><ABtn color="ghost" onClick={onMute} className="flex-1 justify-center"><IconSound off={muted}/> {muted?"UNMUTE":"MUTE"}</ABtn></div></div></div></Backdrop>;
 }
-function LevelClear({stats,onNext}:{stats:Stats,onNext:()=>void}){
+function LevelClear({stats,onNext,onSkillCharge,onExtraLife,skillChargeState,extraLifeState}:{stats:Stats,onNext:()=>void,onSkillCharge?:()=>void,onExtraLife?:()=>void,skillChargeState?:any,extraLifeState?:"idle"|"loading"|"earned"|"unavailable",extraLifeError?:string|null}){
   const isBoss= stats.level%5===0; const last=stats.level>=100;
   const isChallenge = stats.mode==="daily"||stats.mode==="weekly";
+  const isCampaignOrSurvival = stats.mode==="campaign"||stats.mode==="survival";
   const challengeGems = isChallenge ? (stats.mode==="daily" ? 5 : 10) : 0;
   const milestoneGems = !isChallenge && stats.level>0 && stats.level%10===0 ? stats.level : 0;
   const gems = challengeGems + milestoneGems;
@@ -1057,6 +1058,31 @@ function LevelClear({stats,onNext}:{stats:Stats,onNext:()=>void}){
           <Stat label="SCORE" value={stats.score.toLocaleString()} accent="text-flame"/>
           <Stat label="BEST COMBO" value={`x${stats.maxCombo.toFixed(1)}`}/>
         </div>
+
+        {/* Offer buttons for Campaign/Survival modes only */}
+        {isCampaignOrSurvival && (extraLifeState !== "earned" || skillChargeState !== "earned") && (
+          <div className="flex flex-col gap-2 w-full mt-2">
+            {onExtraLife && extraLifeState !== "earned" && (
+              <button
+                onClick={onExtraLife}
+                disabled={extraLifeState === "loading"}
+                className={`w-full py-2 border rounded text-[9px] font-pixel transition-all ${extraLifeState === "loading" ? "opacity-50 cursor-not-allowed" : "border-neon text-neon hover:bg-neon/10"}`}
+              >
+                <IconRewardedAd/> {extraLifeState === "loading" ? "LOADING…" : "WATCH AD · +1 LIFE"}
+              </button>
+            )}
+            {onSkillCharge && skillChargeState !== "earned" && (
+              <button
+                onClick={onSkillCharge}
+                disabled={skillChargeState === "loading"}
+                className={`w-full py-2 border rounded text-[9px] font-pixel transition-all ${skillChargeState === "loading" ? "opacity-50 cursor-not-allowed" : "border-mag text-mag hover:bg-mag/10"}`}
+              >
+                <IconRewardedAd/> {skillChargeState === "loading" ? "LOADING…" : "WATCH AD · +1 SKILL CHARGE"}
+              </button>
+            )}
+          </div>
+        )}
+
         <ABtn color="fire" onClick={onNext} className="mt-1 w-full justify-center">
           <IconPlay/> {last?"CLAIM VICTORY":`NEXT — LEVEL ${stats.level+1}`}
         </ABtn>
@@ -1461,6 +1487,52 @@ export default function App(){
     return () => window.removeEventListener("bb-rewarded-ad-earned", onRewardEarned as EventListener);
   }, []);
 
+  // Listen for skill-charge rewards from rewarded ads (Campaign & Survival only)
+  const [skillChargeAdState, setSkillChargeAdState] = useState<"idle"|"loading"|"earned"|"unavailable">("idle");
+  const [skillChargeError, setSkillChargeError] = useState<string|null>(null);
+  useEffect(() => {
+    const onRewardEarned = (e: CustomEvent) => {
+      const result = e.detail as {status?:string; placement?:string; skillId?:string};
+      if (result.placement === "skillCharge" && result.status === "earned" && result.skillId) {
+        const engine = eng();
+        if (engine) {
+          const nextCharges = {...loadout.skillCharges, [result.skillId]: (loadout.skillCharges?.[result.skillId] ?? 0) + 1};
+          setLoadoutState({...loadout, skillCharges: nextCharges});
+          saveLoadout({...loadout, skillCharges: nextCharges});
+          engine.applySkillCharges(nextCharges);
+        }
+        setSkillChargeAdState("earned");
+        setSkillChargeError(null);
+      }
+    };
+    window.addEventListener("bb-rewarded-ad-earned", onRewardEarned as EventListener);
+    return () => window.removeEventListener("bb-rewarded-ad-earned", onRewardEarned as EventListener);
+  }, [loadout.skillCharges]);
+
+  // Request skill charge ad for LevelClear screen
+  const requestSkillChargeAd = useCallback((skillId: string) => {
+    const engine = eng();
+    if (!engine || engine.screen !== "levelclear") return;
+    if (engine.mode !== "campaign" && engine.mode !== "survival") return;
+    setSkillChargeAdState("loading");
+    showSkillChargeAd((result) => {
+      if (result.status === "earned" && result.skillId) {
+        const nextCharges = {...loadout.skillCharges, [result.skillId]: (loadout.skillCharges?.[result.skillId] ?? 0) + 1};
+        setLoadoutState({...loadout, skillCharges: nextCharges});
+        saveLoadout({...loadout, skillCharges: nextCharges});
+        engine.applySkillCharges(nextCharges);
+        setSkillChargeAdState("earned");
+        setSkillChargeError(null);
+      } else if (result.status === "unavailable") {
+        setSkillChargeAdState("unavailable");
+        setSkillChargeError("Ad not available. Try again later.");
+      } else {
+        setSkillChargeAdState("idle");
+        setSkillChargeError("Ad was not completed.");
+      }
+    });
+  }, [loadout.skillCharges]);
+
   const requestExtraLifeAd = () => {
     const e = eng();
     if (!e || e.screen !== "gameover") return;
@@ -1561,7 +1633,22 @@ export default function App(){
           <>
             {screen==="menu" && <Menu hs={hs} muted={muted} onStart={start} onMute={toggleMute} onBuilder={()=>setBuilderOpen(true)} onLoadout={()=>setLoadoutOpen(true)} onDuelPrompt={()=>setDuelPrompt(true)} eng={eng} onWatchGemsAd={handleWatchGemsAd} onWatchBPAd={handleWatchBPAd}/>}
             {screen==="paused" && <Paused muted={muted} onResume={()=>{ui(); eng()?.togglePause();}} onRetry={()=>{ui(); eng()?.retry();}} onMenu={()=>{ui(); eng()?.toMenu();}} onMute={toggleMute}/>}
-            {screen==="levelclear" && stats && <LevelClear stats={stats} onNext={()=>{ui(); eng()?.nextLevel();}}/>}
+            {screen==="levelclear" && stats && (
+          <LevelClear
+            stats={stats}
+            onNext={()=>{ui(); eng()?.nextLevel();}}
+            onSkillCharge={()=>{
+              const firstSkill = SKILL_DEFS[0];
+              if (loadout.skillCharges?.[firstSkill.id] < 7) {
+                requestSkillChargeAd(firstSkill.id);
+              }
+            }}
+            onExtraLife={requestExtraLifeAd}
+            skillChargeState={loadout.skillCharges && loadout.skillCharges[SKILL_DEFS[0].id] > 0 ? "idle" : "idle"}
+            extraLifeState={extraLifeAdState}
+            extraLifeError={extraLifeError}
+          />
+        )}
             {screen==="gameover" && stats && <GameOver stats={stats} isHigh={isNewHigh} onRetry={()=>{ui(); eng()?.retry();}} onMenu={()=>{ui(); eng()?.toMenu();}} onExtraLife={requestExtraLifeAd} extraLifeState={extraLifeAdState} extraLifeError={extraLifeError}/>}
             {screen==="victory" && stats && <Victory stats={stats} onRetry={()=>{ui(); eng()?.retry();}} onMenu={()=>{ui(); eng()?.toMenu();}}/>}
           </>
