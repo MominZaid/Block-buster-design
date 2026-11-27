@@ -656,16 +656,16 @@ function Loadout({loadout,onChange,onClose}:{loadout:LoadoutState,onChange:(l:Lo
             <button
               onClick={handleWatchGemsAd}
               className="w-full p-3 border border-mag bg-[#0b1022] text-mag font-pixel text-[7px] cursor-pointer transition-all hover:bg-mag/10"
-              title="Watch Ad · +3 GEMS"
+              title="Watch Rewarded Ad · +3 GEMS"
             >
-              <IconRewardedAd/> +3 GEMS
+              <IconRewardedAd/> WATCH REWARDED AD · +3 GEMS
             </button>
             <button
               onClick={handleWatchBPAd}
               className="w-full p-3 border border-neon bg-[#0b1022] text-neon font-pixel text-[7px] cursor-pointer transition-all hover:bg-neon/10"
-              title="Watch Ad · +400 BP"
+              title="Watch Rewarded Ad · +400 BP"
             >
-              <IconRewardedAd/> +400 BP
+              <IconRewardedAd/> WATCH REWARDED AD · +400 BP
             </button>
           </div>
         </div>
@@ -726,33 +726,12 @@ function SkillShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutS
   };
   return (
     <div className="panel-arcade p-4 max-w-[860px] w-full">
-      {/* Watch Rewarded Ads One-Time Offer - similar to Tip section layout */}
-      <div className="max-w-[860px] w-full panel-arcade p-3 border-ember/50 mb-3">
-        <div className="flex items-center gap-2 mb-1">
-          <span className="text-ember font-pixel text-[7px]">💎 OFFER</span>
-          <span className="font-pixel text-[6px] text-dim ml-auto">One-time purchase</span>
-        </div>
-        <div className="font-pixel text-[7px] text-ink mb-2 leading-snug">
-          Watch Rewarded Ads +3 Gems &amp; +400 BP
-        </div>
-        <button
-          onClick={() => {
-            // One-time purchase handler would go here
-            // For now, give the rewards directly (simulating purchase)
-            onChange({
-              ...loadout,
-              gems: loadout.gems + 3,
-              bp: loadout.bp + 400
-            });
-          }}
-          className="w-full p-3 border border-mag bg-[#0b1022] text-mag font-pixel text-[7px] cursor-pointer transition-all hover:bg-mag/10"
-          title="Purchase · +3 GEMS & +400 BP"
-        >
-          <IconRewardedAd/> +3 GEMS & +400 BP
-        </button>
-      </div>
-
       <div className="flex items-center gap-2 mb-3">
+        <div className="w-3 h-3 bg-flame"/>
+        <h3 className="font-pixel text-[10px] text-flame">SKILLS — BUY CHARGES</h3>
+        <span className="font-pixel text-[7px] text-dim ml-auto">Used in all challenges</span>
+      </div>
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2">
         <div className="w-3 h-3 bg-flame"/>
         <h3 className="font-pixel text-[10px] text-flame">SKILLS — BUY CHARGES</h3>
         <span className="font-pixel text-[7px] text-dim ml-auto">Used in all challenges</span>
