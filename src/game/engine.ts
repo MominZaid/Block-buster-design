@@ -1355,8 +1355,7 @@ export class Engine {
               this.consumeFire();
               this.bounceOff(ball,b,dx,dy);
             }
-            else if(b.armor){ this.consumeFire(); this.bounceOff(ball,b,dx,dy); this.sfx.armor(); this.sparks(ball.x,ball.y,"#9aa7ff",8); this.heat=0; }
-            else this.destroyBrick(b,true);
+            else { this.consumeFire(); this.destroyBrick(b,true); this.sparks(ball.x,ball.y,"#ff6a1f",10); this.heat=0; }
             continue;
           }
           // THUNDER BALL — lightning chain on brick hit
