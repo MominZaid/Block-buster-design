@@ -122,6 +122,7 @@ export type PowerKind =
   | "chaos"
   | "gravity"
   | "invisible"
+  | "teleport"
   | "blind"
   | "invert"
   | "frag"
@@ -272,6 +273,7 @@ export const POWERS: Record<PowerKind, PowerMeta> = {
   chaos: { name: "CHAOS", tag: "CH", color: "#ff2ea6", good: false, duration: 7 },
   gravity: { name: "GRAVITY", tag: "GV", color: "#ffa02e", good: false, duration: 7 },
   invisible: { name: "INVISIBLE", tag: "IV", color: "#9aa7ff", good: false, duration: 7 },
+  teleport: { name: "PHASE SHIFT", tag: "TP", color: "#ff2ea6", good: false, duration: 7 },
   blind: { name: "BLIND SPOT", tag: "BD", color: "#8a93a8", good: false, duration: 7 },
   invert: { name: "INVERTED", tag: "IN", color: "#ff8833", good: false, duration: 7 },
   frag: { name: "FRAGMENTED", tag: "FR", color: "#c46bff", good: false, duration: 7 },
@@ -326,11 +328,11 @@ export function rollGoodPower(): PowerKind {
 }
 /** Every negative power-up is available in every challenge. */
 export const BAD_POOL: PowerKind[] = [
-  "fast","shrink","poison","chaos","gravity","invisible","blind","invert","frag",
+  "fast","shrink","poison","chaos","gravity","teleport","blind","invert","frag",
   "grease","tiny","twopaddle","stickybad","heavy","ballshrink",
 ];
 export const DUEL_CURSES: PowerKind[] = [
-  "grease","tiny","twopaddle","stickybad","heavy","ballshrink","invert","poison","chaos","frag","fast","shrink","gravity","invisible","blind",
+  "grease","tiny","twopaddle","stickybad","heavy","ballshrink","invert","poison","chaos","frag","fast","shrink","gravity","teleport","blind",
 ];
 
 export interface FxState {

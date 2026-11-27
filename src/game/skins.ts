@@ -1364,7 +1364,7 @@ export function drawBallSkin(
 ) {
   const t = s.t;
   const hit = s.hit ?? 0;
-  const tint = s.side === "P" ? "#3ef2ff" : "#ff3d5a";
+  // const tint = s.side === "P" ? "#3ef2ff" : "#ff3d5a"; // unused
   ctx.save();
   switch (id) {
     case "classic":
@@ -2482,7 +2482,7 @@ export function drawBallSkin(
     }
     case "galaxyball": {
       // Galaxy Spiral: Dark sphere with luminous spiral arms around golden center
-      const pulse = 1 + Math.sin(t * 5) * 0.03;
+      // const pulse = 1 + Math.sin(t * 5) * 0.03; // unused
       // Outer dark matter halo
       const halo = ctx.createRadialGradient(x, y, r * 0.7, x, y, r * 2.5);
       halo.addColorStop(0, `rgba(30,10,50,${0.3 + 0.1 * Math.sin(t * 2)})`);
@@ -2499,7 +2499,7 @@ export function drawBallSkin(
         ctx.translate(x, y);
         for (let turn = 0; turn < 2; turn++) {
           const points = 20;
-          const grad = ctx.createLinearGradient(0, 0, 0, 0);
+          // const grad = ctx.createLinearGradient(0, 0, 0, 0); // unused
           for (let p = 0; p <= points; p++) {
             const progress = p / points;
             const angle = t * 0.6 + armOffset + progress * Math.PI * 2 * 1.5 + turn * Math.PI;
@@ -2591,7 +2591,7 @@ export function drawBallSkin(
           else ctx.lineTo(sx, sy);
         }
         // Ribbon glow
-        const ribbonGrad = ctx.createLinearGradient(0, 0, 0, 0);
+        // const ribbonGrad = ctx.createLinearGradient(0, 0, 0, 0); // unused
         ctx.strokeStyle = `rgba(${parseInt(ribbonColors[ribbon].glow.slice(1,3),16)},${parseInt(ribbonColors[ribbon].glow.slice(3,5),16)},${parseInt(ribbonColors[ribbon].glow.slice(5,7),16)},${0.4 + 0.3 * Math.sin(t * 3 + ribbon)})`;
         ctx.lineWidth = Math.max(1.5, r * 0.12);
         ctx.shadowColor = ribbonColors[ribbon].glow;

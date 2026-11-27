@@ -410,13 +410,50 @@ export function buildChallengeLevel(spec: ChallengeSpec): LevelDef {
       bricks.push(b);
     }
   }
-  // center boss-ish mini boss for intensity
-  if(rng()<0.5){
-    const mb = B(W/2 - 90, 86, 180, 32, "boss", 40 + Math.floor(rng()*40), "#ff3d3d","#7a1220");
-    (mb as any).bossId = "titan";
-    mb.cool=3.5;
-    bricks.push(mb);
+  // PHASE 3 BOSS — appears in Daily/Weekly challenges with aggressive brick attacks
+  // More intense than the random mini-boss, with aggressive brick attack patterns
+  const bossRng = seededRng(spec.seed * 99991);
+  const bossType = ["viper", "matriarch", "colossus", "eclipse", "prism", "glitch"][Math.floor(bossRng() * 6)];
+  const bossColors = BOSS_COLORS[bossType as BossId] ?? ["#ff3d3d", "#7a1220"];
+
+  const mb = B(W/2 - 100, 70, 200, 36, "boss",
+    60 + Math.floor(bossRng() * 60),
+    bossColors[0], bossColors[1]);
+  (mb as any).bossId = bossType;
+  mb.cool = 3.0; // faster attacks
+  mb.maxHp = mb.hp;
+  // Add aggressive movement pattern
+  mb.move = {baseY: 70, amp: 30, speed: 1.2, ph: 0};
+  bricks.push(mb);
+
+  // PHASE 3 AGGRESSIVE BRICK ATTACKS — add surrounding attack formation
+  // Add aggressive shooter bricks around the boss
+  const attackRows = 2;
+  for(let r = 0; r < attackRows; r++) {
+    for(let c = 0; c < cols; c++) {
+      if(rng() < 0.15) continue; // some gaps
+      const t = rng();
+      let kind:BrickKind = "normal";
+      let p:[string,string] = ROWS[r%ROWS.length];
+      let hp = 2; // higher HP for attack bricks
+
+      // More aggressive brick types for Phase 3
+      if(t < 0.25) { kind = "spitter"; p = [...C.spitter] as any; hp = 2; }
+      else if(t < 0.45) { kind = "sniper"; p = [...C.sniper] as any; hp = 2; }
+      else if(t < 0.60) { kind = "suicide"; p = [...C.suicide] as any; hp = 1; }
+      else if(t < 0.72) { kind = "shielder"; p = [...C.shielder] as any; hp = 3; }
+      else if(t < 0.80) { kind = "healer"; p = [...C.healer] as any; hp = 3; }
+      else if(rng() < 0.25) { p = [...C.cursed] as any; }
+
+      const b = B(colX(cols,c), 115 + r*24, w, 16, kind, hp, p[0], p[1]);
+      if(p === C.cursed as any) b.cursed = true;
+      // Aggressive movement - faster and wider
+      b.move = {baseY: 115 + r*24, amp: 20, speed: 1.1, ph: c * 0.6};
+      b.cool = 2.5; // faster shooting
+      bricks.push(b);
+    }
   }
+
   return { name: spec.title, bricks };
 }
 

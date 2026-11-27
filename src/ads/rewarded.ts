@@ -44,6 +44,9 @@ export function requestSkillChargeAd(): Promise<RewardedAdResult> {
 }
 
 /** Show the rewarded ad for a skill charge (1 charge per ad). */
-export function showSkillChargeAd(onComplete: (result: RewardedAdResult) => void): void {
-  showRewardedAd("skillCharge", onComplete);
+export function showSkillChargeAd(
+  onComplete: (result: RewardedAdResult) => void,
+  skillId?: string,
+): void {
+  showRewardedAd("skillCharge", onComplete, skillId);
 }

@@ -732,11 +732,6 @@ function SkillShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutS
         <span className="font-pixel text-[7px] text-dim ml-auto">Used in all challenges</span>
       </div>
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2">
-        <div className="w-3 h-3 bg-flame"/>
-        <h3 className="font-pixel text-[10px] text-flame">SKILLS — BUY CHARGES</h3>
-        <span className="font-pixel text-[7px] text-dim ml-auto">Used in all challenges</span>
-      </div>
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2">
         {SKILL_DEFS.map(s=>{
           const owned = charges[s.id] ?? 0;
           const priceGems = s.costGems ?? 0;
@@ -1043,16 +1038,16 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,onWatchG
             <button
               onClick={onWatchGemsAd}
               className="w-full p-3 border border-mag bg-[#0b1022] text-mag font-pixel text-[7px] cursor-pointer transition-all hover:bg-mag/10"
-              title="Watch Ad · +3 GEMS"
+              title="Watch Rewarded Ad · +3 GEMS"
             >
-              <IconRewardedAd/> +3 GEMS
+              <IconRewardedAd/> WATCH REWARDED AD · +3 GEMS
             </button>
             <button
               onClick={onWatchBPAd}
               className="w-full p-3 border border-neon bg-[#0b1022] text-neon font-pixel text-[7px] cursor-pointer transition-all hover:bg-neon/10"
-              title="Watch Ad · +400 BP"
+              title="Watch Rewarded Ad · +400 BP"
             >
-              <IconRewardedAd/> +400 BP
+              <IconRewardedAd/> WATCH REWARDED AD · +400 BP
             </button>
           </div>
         </div>

@@ -140,6 +140,10 @@ export class Sfx {
   launch() {
     this.tone(300, 640, 0.1, "square", 0.22);
   }
+  warp() {
+    this.tone(800, 300, 0.15, "sine", 0.3);
+    this.noise(0.12, 0.15, 2000);
+  }
   ui() {
     this.tone(600, 920, 0.06, "square", 0.18);
   }

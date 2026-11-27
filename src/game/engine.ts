@@ -390,6 +390,7 @@ export class Engine {
       if(solo && ++this.soloDropMisses>=12) kind="split";
       else if(roll<multiChance) kind=roll<multiChance*0.65?"split":"multi";
       const r=(roll-multiChance)/(1-multiChance);
+      const isChallenge = this.mode==="daily" || this.mode==="weekly";
       if(!kind && this.mode==="survival"){
         // Siege: skills are extremely rare. Player must rely on aggressive brick clearing.
         // Life: 2%, Skills: 0.5%, Curses: 10%, Nothing: ~87%
@@ -397,6 +398,12 @@ export class Engine {
         if(r<0.02) kind="life";
         else if(r<0.022) kind=rollGoodPower();
         else if(r<skillCap) kind=pick(BAD_POOL);
+      } else if(!kind && isChallenge) {
+        // Challenge modes (Daily/Weekly): reduced helpful drops except multi-ball
+        // Life: 1%, Skills: 3%, Curses: 15%, Nothing: ~81%
+        if(r<0.01) kind="life";
+        else if(r<0.04) kind=rollGoodPower();
+        else if(r<0.19) kind=pick(BAD_POOL);
       } else if(!kind) {
         if(r<0.03) kind="life";
         else if(r<0.12) kind=rollGoodPower();
@@ -426,6 +433,7 @@ export class Engine {
       case "chaos": fx.chaos += dur; fx.chaosTick = 0.01; break;
       case "gravity": fx.gravity += dur; break;
       case "invisible": fx.invisible += dur; break;
+      case "teleport": fx.teleport += dur; this.toast={text:"PHASE SHIFT CURSE!",color:"#ff2ea6",t:1.2}; break;
       case "blind": fx.blind += dur; break;
       case "invert": fx.invert += dur; this.shake = Math.max(this.shake, 9); break;
       case "frag": fx.frag += dur; break;
@@ -692,7 +700,7 @@ export class Engine {
       this.powerups.push({x:nb.x+nb.w/2,y:nb.y+nb.h/2,vy:110,kind,dead:false,sway:Math.random()*6});
     } else {
       // 30% chance it drops a curse
-      const badPowers:PowerKind[]=["shrink","poison","chaos","gravity","invisible","blind","invert","frag","grease","tiny","twopaddle","stickybad","heavy","ballshrink"];
+      const badPowers:PowerKind[]=["shrink","poison","chaos","gravity","teleport","blind","invert","frag","grease","tiny","twopaddle","stickybad","heavy","ballshrink"];
       const kind=badPowers[Math.floor(Math.random()*badPowers.length)];
       this.powerups.push({x:nb.x+nb.w/2,y:nb.y+nb.h/2,vy:110,kind,dead:false,sway:Math.random()*6});
     }
@@ -731,7 +739,7 @@ export class Engine {
       {k:"blind",n:"CURSE: BLIND SPOT",t:2.5},
       {k:"invert",n:"CURSE: INVERTED",t:7},
       {k:"shrink",n:"CURSE: HEAVY HANDS",t:8},
-      {k:"invisible",n:"CURSE: STATIC NOISE",t:7},
+      {k:"teleport",n:"CURSE: PHASE SHIFT",t:7},
     ];
     const c=pick(curses);
     (this.fx[c.k] as number)+=c.t;
@@ -1266,6 +1274,25 @@ export class Engine {
         ball.x+=ball.vx*h*ballScale; ball.y+=ball.vy*h*ballScale;
 
         if(ball.y - BALL_R > H+10){ ball.dead=true; fellThisBall=true; this.sparks(ball.x,H-4,"#ff3d5a",10); break; }
+        // Teleport curse: ball randomly teleports instead of bouncing off walls
+        if(fx.teleport>0){
+          const shouldTeleport = Math.random() < 0.35; // 35% chance to teleport on wall hit
+          if(ball.x<=BALL_R || ball.x>=W-BALL_R || ball.y<=BALL_R){
+            if(shouldTeleport){
+              // Teleport to a random position in the upper half of the playfield
+              ball.x = rand(BALL_R + 20, W - BALL_R - 20);
+              ball.y = rand(BALL_R + 20, H * 0.6);
+              // Randomize velocity direction
+              const ang = rand(0, Math.PI * 2);
+              const sp = this.ballSpeed();
+              ball.vx = Math.cos(ang) * sp;
+              ball.vy = Math.sin(ang) * sp;
+              this.sfx.warp();
+              this.sparks(ball.x, ball.y, "#ff2ea6", 8);
+              continue;
+            }
+          }
+        }
         if(ball.x<BALL_R){ ball.x=BALL_R; ball.vx=Math.abs(ball.vx); this.chain=0; this.sfx.wall(); this.sparks(2,ball.y,"#3ef2ff",3); }
         if(ball.x>W-BALL_R){ ball.x=W-BALL_R; ball.vx=-Math.abs(ball.vx); this.chain=0; this.sfx.wall(); this.sparks(W-2,ball.y,"#3ef2ff",3); }
         if(ball.y<BALL_R){ ball.y=BALL_R; ball.vy=Math.abs(ball.vy); this.chain=0; this.sfx.wall(); this.sparks(ball.x,2,"#3ef2ff",3); }

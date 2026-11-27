@@ -39,7 +39,7 @@ export interface BannerResult {
 interface AdMobPlugin {
   initialize(options: { appId?: string }): Promise<void>;
   setAdUnitIds(options: { interstitial?: string; rewarded?: string; extraLife?: string; bp?: string; skillCharge?: string; banner?: string }): Promise<void>;
-  showRewardedAd(options: { placement: RewardedPlacement }): Promise<RewardedAdResult>;
+  showRewardedAd(options: { placement: RewardedPlacement; skillId?: string }): Promise<RewardedAdResult>;
   showInterstitial(): Promise<InterstitialResult>;
   showBanner(): Promise<BannerResult>;
   hideBanner(): Promise<BannerResult>;
@@ -60,6 +60,7 @@ function makeRewardResult(
   placement: RewardedPlacement,
   verified: boolean,
   transactionId = `ad_${Date.now()}`,
+  skillId?: string,
 ): RewardedAdResult {
   return {
     status: "earned",
@@ -69,7 +70,7 @@ function makeRewardResult(
     gemsAwarded: placement === "gems" && verified ? GEMS_PER_REWARDED_AD : 0,
     extraLivesAwarded: placement === "extraLife" && verified ? 1 : 0,
     bpAwarded: placement === "bp" && verified ? 400 : 0,
-    skillId: placement === "skillCharge" ? undefined : undefined, // skillId passed by UI
+    skillId: placement === "skillCharge" ? skillId : undefined,
   };
 }
 
@@ -155,6 +156,7 @@ export async function requestRewardedAd(
 export function showRewardedAd(
   placement: RewardedPlacement,
   onComplete: (result: RewardedAdResult) => void,
+  skillId?: string,
 ): void {
   const adUnitId = getRewardedAdUnitId(placement);
   if (!adUnitId) {
@@ -167,7 +169,7 @@ export function showRewardedAd(
     // Development fallback
     if (import.meta.env.DEV || import.meta.env.MODE === "development") {
       setTimeout(() => {
-        onComplete({ ...makeRewardResult(placement, true, `test_${Date.now()}`) });
+        onComplete({ ...makeRewardResult(placement, true, `test_${Date.now()}`, skillId) });
       }, 500);
       return;
     }
@@ -186,7 +188,7 @@ export function showRewardedAd(
   window.addEventListener("bb-rewarded-ad-earned", handleEarned);
 
   // Show the ad; native plugin will emit rewardedAdEarned via OnUserEarnedRewardListener
-  plugin.showRewardedAd({ placement }).then((result: RewardedAdResult) => {
+  plugin.showRewardedAd({ placement, skillId }).then((result: RewardedAdResult) => {
     // If the native call resolves immediately (unavailable/error), handle it
     if (result.status !== "earned" && result.status !== "loading") {
       window.removeEventListener("bb-rewarded-ad-earned", handleEarned);

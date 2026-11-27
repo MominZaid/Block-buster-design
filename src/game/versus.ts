@@ -343,6 +343,7 @@ function applyCurse(arena: DuelArena, kind: PowerKind, state: DuelState) {
     case "chaos": arena.fx.chaos += 9; arena.fx.chaosTick = 0.1; break;
     case "gravity": arena.fx.gravity += 8; break;
     case "invisible": arena.fx.invisible += 7; break;
+    case "teleport": arena.fx.teleport += 7; break;
     case "blind": arena.fx.blind += 2.5; break;
     case "frag": arena.fx.frag += 8; break;
     case "fast": arena.fx.fast += 7; break;
@@ -576,6 +577,17 @@ function updateBall(state: DuelState, dt: number) {
 
     if (ball.x < radius) { ball.x = radius; ball.vx = Math.abs(ball.vx); state.sfx.wall(); }
     if (ball.x > W - radius) { ball.x = W - radius; ball.vx = -Math.abs(ball.vx); state.sfx.wall(); }
+    // Teleport curse: ball randomly teleports instead of bouncing off walls
+    const arena = ball.holder === "P" ? state.player : state.cpu;
+    if (arena.fx.teleport > 0 && Math.random() < 0.35) {
+      ball.x = rand(radius + 20, W - radius - 20);
+      ball.y = rand(radius + 20, H * 0.8);
+      const ang = rand(0, Math.PI * 2);
+      const sp = ballSpeed(state);
+      ball.vx = Math.cos(ang) * sp;
+      ball.vy = Math.sin(ang) * sp;
+      state.sfx.warp();
+    }
 
     // CPU paddle (top) — returns the ball downward.
     if (ball.vy < 0 && ball.y - radius <= CPU_PADDLE_Y + PADDLE_H) {
