@@ -930,31 +930,34 @@ export function draw(e: Engine) {
         const col = p.kind === "spit" ? "#ff9d2e" : "#ff2ea6";
         if (p.kind === "boss") {
           if (p.fake) {
-            // FAKE BALL: matches player ball (same gradient + white highlight) but with sharper green glow
-            // Trail behind
-            const trailAlpha = 0.25 + 0.15 * Math.sin(e.t * 8);
-            ctx.fillStyle = `rgba(88, 255, 155, ${trailAlpha})`;
+            // FAKE BALL: matches the player's actual ball skin, with a red glow ring around it
+            const flicker = 1 + 0.08 * Math.sin(e.t * 14);
+            const r = e.fx.ballshrink > 0 ? p.r * 0.62 : p.r;
+            // Red trail behind
+            const trailAlpha = 0.2 + 0.12 * Math.sin(e.t * 8);
+            ctx.fillStyle = `rgba(255, 61, 90, ${trailAlpha})`;
             ctx.beginPath();
-            ctx.arc(p.x - p.vx * 0.06, p.y - p.vy * 0.06, p.r * 0.55, 0, Math.PI * 2);
+            ctx.arc(p.x - p.vx * 0.06, p.y - p.vy * 0.06, r * 0.5, 0, Math.PI * 2);
             ctx.fill();
-            // Sharp green outer glow (sharper than real ball's soft glow)
-            const flicker = 1 + 0.1 * Math.sin(e.t * 18);
-            ctx.shadowColor = "#58ff9b";
-            ctx.shadowBlur = 18 + 6 * Math.sin(e.t * 12);
-            // Body gradient matching player ball (white→cyan)
-            const pg = ctx.createRadialGradient(p.x - p.r * 0.3, p.y - p.r * 0.35, p.r * 0.12, p.x, p.y, p.r * flicker);
-            pg.addColorStop(0, "#ffffff");
-            pg.addColorStop(1, "#3ef2ff");
-            ctx.fillStyle = pg;
+            // Red glow ring around the ball (the tell — real ball never has it)
+            ctx.save();
+            ctx.strokeStyle = "rgba(255, 61, 90, 0.85)";
+            ctx.lineWidth = 2;
+            ctx.shadowColor = "#ff3d5a";
+            ctx.shadowBlur = 12 + 5 * Math.sin(e.t * 10);
             ctx.beginPath();
-            ctx.arc(p.x, p.y, p.r * flicker, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.shadowBlur = 0;
-            // White highlight (same as player ball)
-            ctx.fillStyle = "rgba(255,255,255,0.85)";
-            ctx.beginPath();
-            ctx.arc(p.x - p.r * 0.32, p.y - p.r * 0.36, p.r * 0.24, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.arc(p.x, p.y, r * 1.5 * flicker, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+            // Body — identical to the player's current ball skin
+            if (isPremiumBall(e.ballSkinId)) drawPremiumAuraBall(ctx, p.x, p.y, r, e.t);
+            drawBallSkin(ctx, e.ballSkinId, p.x, p.y, r, {
+              t: e.t,
+              side: "P",
+              fire: e.fireball,
+              hit: 0,
+              thunder: e.fx.thunder > 0,
+            });
           } else {
             // regular boss projectile - pulsing
             const pulse = 1 + 0.18 * Math.sin(e.t * 12);

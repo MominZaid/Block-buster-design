@@ -55,6 +55,8 @@ export class Engine {
   bossId: BossId | null = null;
   bossViperRainT = 0;
   bossViperRainNext = 0;
+  /** Direction of boss horizontal slide: -1 left, +1 right (bounces at field edges). */
+  bossMoveDir = 1;
   /** Transient on-screen toast (boss callouts, power-ups, etc.). */
   toast: { text: string; color: string; t: number } | null = null;
   /** Transient stage banner shown at level/challenge start. */
@@ -240,7 +242,7 @@ export class Engine {
     this.beams=[]; this.arcs=[]; this.meteors=[]; this.marks=[]; this.goldenHits=0; this.drillCharges=0; this.shieldFlash=0;
     this.bossTelegraph=null; this.bossTelegraphT=0; this.bossVulnerable=0; this.bossPhase=1;
     this.bossDarkT=0; this.bossGlitchT=0; this.bossGlitchNext=0; this.bossGlitchFlash=0; this.bossId=null;
-    this.bossViperRainT=0; this.bossViperRainNext=0;
+    this.bossViperRainT=0; this.bossViperRainNext=0; this.bossMoveDir=1;
     this.levelBrickTotal=0;
     this.paddle.x=W/2; this.paddle.w=PADDLE_BASE_W;
   }
@@ -727,11 +729,11 @@ export class Engine {
     if(bossId==="titan") return ["titanBurst","summon"];
     if(bossId==="viper") return ["viperRain","summon"];
     if(bossId==="matriarch") return ["fakeBalls","closingLasers","summon"];
-    if(bossId==="colossus") return ph>=2?["lightning","colossusSummon","summon","greaseBolt"]:["lightning","colossusSummon","summon"];
+    if(bossId==="colossus") return ph>=2?["suicideSummon","sniperRush","colossusSummon","summon","greaseBolt"]:["suicideSummon","sniperRush","colossusSummon","summon"];
     if(bossId==="eclipse") return ["eclipse","summon"];
     if(bossId==="prism") return ["prismBeams","summon"];
     if(bossId==="glitch") return ["glitchTeleport","summon"];
-    return ph===1?["titanBurst","summon"]:ph===2?["titanBurst","closingLasers","lightning","summon"]:["titanBurst","closingLasers","lightning","prismBeams","glitchTeleport","summon"];
+    return ph===1?["titanBurst","summon"]:ph===2?["titanBurst","closingLasers","sniperRush","summon"]:["titanBurst","closingLasers","sniperRush","suicideSummon","prismBeams","glitchTeleport","summon"];
   }
   private pickBossAttack(boss:Brick): string { return pick(this.bossPool(boss)); }
   private applyCurse(){
@@ -794,7 +796,7 @@ export class Engine {
             vy: Math.cos(a) * speed,
             r: BALL_R,
             kind: "boss",
-            slow: 4 + phase, // slow curse duration in seconds
+            greaseDur: 4 + phase, // grease curse duration in seconds when hit by fake ball
             fake: true, // identify as fake ball
             dead: false
           } as any);
@@ -819,24 +821,46 @@ export class Engine {
         this.toast={text:`MATRIARCH: FAKE BALLS${phase>=2?` + ${phase>2?'6':'4'} SNIPERS`:""}`,color:"#58ff9b",t:1.2};
         break;
       }
-      case "lightning":{
-        // Fast lightning volleys with a deliberate centre gap so the player can dodge.
-        // Bolts that hit the paddle STUN the player (frozen paddle) and apply a slow curse.
-        const lanes=3+(phase-1)*2, gapIndex=Math.floor(lanes/2), laneGap=96;
-        const sp=430*severity;
-        const targets:number[]=[];
-        for(let i=0;i<lanes;i++){
-          if(i===gapIndex) continue; // leave a safe centre lane
-          const offset=(i-gapIndex)*laneGap;
-          targets.push(clamp(this.paddle.x+offset+rand(-10,10),35,W-35));
+      case "suicideSummon":{
+        // Colossus calls down a ring of suicide bricks that self-detonate
+        // into falling fragments when broken, flanked by sniper guards.
+        const count=3+(phase-1)*2, cols=[2,4,6,8,1,3,5,7];
+        let spawned=0;
+        for(let i=0;i<cols.length && spawned<count;i++){
+          const c=cols[i], bx=48+c*86;
+          if(this.bricks.some(bb=>!bb.dead&&Math.abs(bb.x-bx)<20&&bb.y>220&&bb.y<300)) continue;
+          const nb=makeSurvivalBrick(c,"suicide",1,250);
+          nb.y=250; nb.x=bx; (nb as any).bossId=(boss as any).bossId;
+          this.bricks.push(nb); spawned++;
         }
-        for(const tx of targets){
-          const sx=cx+(tx-(cx))*0.18, dx=tx-sx, dy=PADDLE_Y-cy, len=Math.hypot(dx,dy)||1;
-          this.arcs.push({x1:sx,y1:cy,x2:tx,y2:PADDLE_Y,t:0.4,dead:false});
-          this.projectiles.push({x:sx,y:cy,vx:dx/len*sp,vy:dy/len*sp,r:4.2+(phase-1)*0.5,kind:"snipe",stun:true,dead:false});
+        const snipers=2+(phase-1), snipCols=[0,9,3,6];
+        let snipSpawned=0;
+        for(let i=0;i<snipCols.length && snipSpawned<snipers;i++){
+          const c=snipCols[i], bx=48+c*86;
+          if(this.bricks.some(bb=>!bb.dead&&Math.abs(bb.x-bx)<20&&bb.y>290&&bb.y<360)) continue;
+          const nb=makeSurvivalBrick(c,"sniper",1,320);
+          nb.y=320; nb.x=bx; (nb as any).bossId=(boss as any).bossId;
+          this.bricks.push(nb); snipSpawned++;
         }
-        this.sfx.beam(); boss.cool=2.3*cooldownScale;
-        this.toast={text:`COLOSSUS: FAST BOLTS — GAP CENTRE`,color:"#ffe95c",t:1};
+        this.sfx.explosion(); this.shake=Math.max(this.shake,6);
+        boss.cool=3.0*cooldownScale;
+        this.toast={text:`COLOSSUS: SUICIDE SIEGE${snipSpawned>0?` + ${snipSpawned} SNIPERS`:""}`,color:"#ff5a1f",t:1.1};
+        break;
+      }
+      case "sniperRush":{
+        // A dense sweep of low sniper bricks, each aiming directly at the paddle.
+        const count=4+(phase-1)*2, cols=[1,3,5,7,9,0,2,4,6,8];
+        let spawned=0;
+        for(let i=0;i<cols.length && spawned<count;i++){
+          const c=cols[i], bx=48+c*86;
+          if(this.bricks.some(bb=>!bb.dead&&Math.abs(bb.x-bx)<20&&bb.y>300&&bb.y<380)) continue;
+          const nb=makeSurvivalBrick(c,"sniper",1,340);
+          nb.y=340; nb.x=bx; (nb as any).bossId=(boss as any).bossId;
+          this.bricks.push(nb); spawned++;
+        }
+        this.sfx.lock(); this.shake=Math.max(this.shake,4);
+        boss.cool=2.8*cooldownScale;
+        this.toast={text:`COLOSSUS: SNIPER RUSH x${spawned}`,color:"#c44dff",t:1.1};
         break;
       }
       case "greaseBolt":{
@@ -885,22 +909,26 @@ export class Engine {
         break;
       }
       case "glitchTeleport":{
-        const duration=5.5+(phase-1)*2;
-        this.bossGlitchT+=duration; this.bossGlitchNext=Math.min(this.bossGlitchNext||0.85,0.85/phase);
-        // Glitch opens with a fast bullet burst as the ball starts desyncing.
+        // Glitch opens with a fast bullet burst aimed at the player.
+        // If the ball is hit while teleport curse is active, the ball TELEPORTS
+        // instead of dying. This creates a chaotic "bullet-hell + chaos" phase.
         const count=4+(phase-1)*3, sp=270*severity;
         for(let i=0;i<count;i++){
-          const angle=Math.PI/2+(i-(count-1)/2)*(0.2/phase);
-          this.projectiles.push({x:cx+(i-(count-1)/2)*13,y:cy,vx:Math.sin(angle)*sp,vy:Math.cos(angle)*sp,r:4.8,kind:"boss",dead:false});
+          const tx=clamp(this.paddle.x+rand(-20,20),30,W-30);
+          const dx=tx-cx, dy=PADDLE_Y-cy, len=Math.hypot(dx,dy)||1;
+          this.projectiles.push({x:cx+(i-(count-1)/2)*13,y:cy,vx:dx/len*sp,vy:dy/len*sp,r:4.8,kind:"boss",dead:false});
         }
-        // A aimed seeker is mixed into each phase so the player must dodge
-        // projectile lanes while tracking the teleporting ball.
-        const seekers=phase===1?1:phase===2?2:3;
+        // Aimed seekers: START at 3 (doubling each phase)
+        const seekers = Math.pow(2, phase-1) * 3; // 3, 6, 12
         for(let i=0;i<seekers;i++){
-          const tx=clamp(this.paddle.x+(i-(seekers-1)/2)*56+rand(-18,18),30,W-30);
-          const dx=tx-cx, dy=PADDLE_Y-cy, len=Math.hypot(dx,dy)||1, seekerSpeed=320*severity;
-          this.projectiles.push({x:cx+(i-(seekers-1)/2)*16,y:cy,vx:dx/len*seekerSpeed,vy:dy/len*seekerSpeed,r:4.5,kind:"snipe",dead:false});
+          const tx=clamp(this.paddle.x+(i-(seekers-1)/2)*42+rand(-18,18),30,W-30);
+          const dx=tx-cx, dy=PADDLE_Y-cy, len=Math.hypot(dx,dy)||1, seekerSpeed=340*severity;
+          this.projectiles.push({x:cx+(i-(seekers-1)/2)*14,y:cy,vx:dx/len*seekerSpeed,vy:dy/len*seekerSpeed,r:4.5,kind:"snipe",dead:false});
         }
+        // Activate teleport curse — ball teleports on bullet hit instead of dying
+        const duration=5.5+(phase-1)*2;
+        this.fx.teleport+=duration;
+        this.bossGlitchT+=duration; this.bossGlitchNext=Math.min(this.bossGlitchNext||0.85,0.85/phase);
         this.bossGlitchFlash=0.35; this.sfx.lock(); boss.cool=3.8*cooldownScale;
         this.sfx.shoot();
         this.toast={text:`GLITCH: BULLETS + TELEPORT ${Math.ceil(duration)}s`,color:"#ff2ea6",t:1.2};
@@ -967,15 +995,18 @@ export class Engine {
         break;
       }
       case "closingLasers":{
-        // Matriarch closes two vertical walls inward, leaving a center safe lane that shrinks each phase
+        // Matriarch converges two vertical walls inward at once, forcing the
+        // player into the center safe lane. Each beam dies the instant it
+        // reaches the center boundary — no lingering stopped walls.
         const width=36+(phase-1)*7, gap=190-(phase-1)*18, speed=125+phase*65;
-        const li=this.lasers.push({x:4,w:width,t:0.5,warn:0.9/phase,active:false,dead:false} as Laser)-1;
-        (this.lasers[li] as Laser & {vx:number;stopX:number;sequence?:string;nextGap:number}).vx=speed;
-        (this.lasers[li] as Laser & {vx:number;stopX:number;sequence?:string;nextGap:number}).stopX=W/2-gap/2-width;
-        (this.lasers[li] as Laser & {vx:number;stopX:number;sequence?:string;nextGap:number}).sequence="matriarch-left";
-        (this.lasers[li] as Laser & {vx:number;stopX:number;sequence?:string;nextGap:number}).nextGap=gap;
+        const leftIndex=this.lasers.push({x:4,w:width,t:10,warn:0.9/phase,active:false,dead:false} as Laser)-1;
+        (this.lasers[leftIndex] as Laser & {vx:number;stopX:number}).vx=speed;
+        (this.lasers[leftIndex] as Laser & {vx:number;stopX:number}).stopX=W/2-gap/2-width;
+        const rightIndex=this.lasers.push({x:W-width-3,w:width,t:10,warn:0.9/phase,active:false,dead:false} as Laser)-1;
+        (this.lasers[rightIndex] as Laser & {vx:number;stopX:number}).vx=-speed;
+        (this.lasers[rightIndex] as Laser & {vx:number;stopX:number}).stopX=W/2+gap/2;
         this.sfx.laserWarn(); boss.cool=5.3*cooldownScale;
-        this.toast={text:"MATRIARCH: LEFT WALL → CENTER → RIGHT",color:"#58ff9b",t:1.3};
+        this.toast={text:"MATRIARCH: LEFT WALL → CENTER ⟵ RIGHT",color:"#58ff9b",t:1.3};
         break;
       }
       case "curse":{ this.applyCurse(); boss.cool=2.4*cooldownScale; break; }
@@ -1105,8 +1136,12 @@ export class Engine {
     this.sniperAim=null;
     const boss=this.bricks.find(b=>b.kind==="boss"&&!b.dead);
     if(boss && this.mode!=="survival"){
+      const isBossBattle = (this.mode==="daily"||this.mode==="weekly") || (this.mode==="campaign" && this.level%5===0);
       const dmg=1-boss.hp/boss.maxHp;
-      boss.x=W/2 - boss.w/2 + Math.sin(this.t*(0.5+dmg*0.4))*(18+dmg*22);
+      if(!isBossBattle){
+        // Legacy gentle sway for custom/other boss levels (not the new continuous slide).
+        boss.x=W/2 - boss.w/2 + Math.sin(this.t*(0.5+dmg*0.4))*(18+dmg*22);
+      }
       boss.y=96 + Math.sin(this.t*0.7)*6;
     }
     for(const b of this.bricks){
@@ -1137,6 +1172,16 @@ export class Engine {
       else if(b.kind==="sniper"){ b.cool-=dt*enemyScale*attackBoost; const invisibleSlow = fx.invisible>0 ? 0.2 : 1; if(b.cool<0.8&&b.cool>0) this.sniperAim={x:b.x+b.w/2,y:b.y+b.h/2,tx:this.paddle.x,ty:PADDLE_Y,t:0.8}; if(b.cool<=0){ b.cool=(6+Math.random()*2)/invisibleSlow; const cx=b.x+b.w/2, cy=b.y+b.h/2; const dx=this.paddle.x-cx, dy=PADDLE_Y-cy; const len=Math.hypot(dx,dy)||1; const sp=380+this.phase*25; this.projectiles.push({x:cx,y:cy,vx:(dx/len)*sp,vy:(dy/len)*sp,r:4.5,kind:"snipe",dead:false,maxAge:6}); this.sfx.lock(); } }
       else if(b.kind==="healer"){ b.cool-=dt*enemyScale; if(b.cool<=0){ b.cool=10; for(const o of this.bricks) if(!o.dead&&!o.armor&&o.hp<o.maxHp) o.hp++; this.ring(b.x+b.w/2,b.y+b.h/2,"#58ff9b"); } }
       else if(b.kind==="boss"){
+        // CONTINUOUS HORIZONTAL SLIDE — in boss battles only (campaign every 5
+        // levels, daily/weekly challenges), not survival mini-bosses. Faster on
+        // each phase. Bounces off the field edges.
+        if(this.mode==="campaign"||this.mode==="daily"||this.mode==="weekly"){
+          const slideSpeed = this.bossPhase===1 ? 120 : this.bossPhase===2 ? 180 : 240;
+          b.x += this.bossMoveDir * slideSpeed * dt;
+          const mLeft=30, mRight=W-30;
+          if(b.x < mLeft){ b.x = mLeft; this.bossMoveDir = 1; }
+          else if(b.x+b.w > mRight){ b.x = mRight-b.w; this.bossMoveDir = -1; }
+        }
         // phase thresholds
         const ratio=b.hp/b.maxHp;
         const newPhase = ratio>0.66?1: ratio>0.33?2:3;
@@ -1193,24 +1238,10 @@ export class Engine {
         const vx=laserState.vx;
         if(vx){
           const nextX=ls.x+vx*dt*(ls.active?1:0.2);
-          // Closing Matriarch beams stop at their safe-lane boundary instead
-          // of reversing toward the screen edge.
+          // Closing Matriarch beams die the instant they reach the center
+          // safe-lane boundary — no lingering stopped walls.
           if(laserState.stopX!==undefined && ((vx>0 && nextX>=laserState.stopX)||(vx<0 && nextX<=laserState.stopX))){
-            ls.x=laserState.stopX; laserState.vx=0;
-            if(laserState.sequence==="matriarch-left"){
-              // Once the left wall reaches center, telegraph a second wall
-              // that starts beside it and sweeps through the right half.
-              laserState.sequence="matriarch-stopped";
-              const boss=this.bricks.find(brick=>brick.kind==="boss"&&!brick.dead);
-              const phase=this.bossPhase;
-              const gap=laserState.nextGap??110;
-              const speed=190+phase*45;
-              const rightIndex=this.lasers.push({x:W/2+gap/2,w:ls.w,t:0.5,warn:0.55/phase,active:false,dead:false} as Laser)-1;
-              const right=this.lasers[rightIndex] as Laser & {vx:number;stopX:number;sequence?:string};
-              right.vx=speed; right.stopX=W-right.w-3; right.sequence="matriarch-right";
-              this.sfx.laserWarn();
-              if(boss) this.toast={text:"MATRIARCH: CENTER → RIGHT!",color:"#58ff9b",t:1};
-            }
+            ls.x=laserState.stopX; ls.dead=true; this.sparks(ls.x+ls.w/2,SHIELD_Y,"#58ff9b",8);
           } else {
             ls.x=nextX;
             if(ls.x<0){ ls.x=0; laserState.vx=-vx; }
@@ -1425,9 +1456,20 @@ export class Engine {
           b.hp-=1; b.flash=0.12; this.chain++; if(this.chain>this.maxChain) this.maxChain=this.chain; if(b.hp<=0) this.destroyBrick(b,false); else this.sfx.armor(); break;
         }
         // ball vs projectile (enemy) - ball destroys it, no life loss
-        for(const p of this.projectiles){ if(p.dead||p.reflected||p.player) continue; const ddx=p.x-ball.x, ddy=p.y-ball.y; const rad=BALL_R+p.r; if(ddx*ddx+ddy*ddy <= rad*rad){ p.dead=true; this.projectilesBlocked++; this.score+=5; this.sparks(p.x,p.y,"#ffd23e",8); this.sfx.block();
-               const ang=Math.atan2(ball.vy,ball.vx)+ rand(-0.25,0.25); const sp=this.ballSpeed()*1.02; ball.vx=Math.cos(ang)*sp; ball.vy=Math.sin(ang)*sp;
-               if(this.fireball) {} else ball.dead=false; } }
+        // EXCEPT if teleport curse is active: hits trigger a teleport instead of killing/ricochet
+        for(const p of this.projectiles){ if(p.dead||p.reflected||p.player) continue; const ddx=p.x-ball.x, ddy=p.y-ball.y; const rad=BALL_R+p.r; if(ddx*ddx+ddy*ddy <= rad*rad){
+          if(fx.teleport>0){
+            // TELEPORT ON HIT: ball jumps instead of being killed
+            p.dead=true; this.score+=8; this.sparks(p.x,p.y,"#ff2ea6",10); this.sfx.warp();
+            ball.x=rand(BALL_R+20,W-BALL_R-20); ball.y=rand(BALL_R+20,H*0.6);
+            const ang=rand(0,Math.PI*2); const sp=this.ballSpeed(); ball.vx=Math.cos(ang)*sp; ball.vy=Math.sin(ang)*sp;
+          } else {
+            p.dead=true; this.projectilesBlocked++; this.score+=5; this.sparks(p.x,p.y,"#ffd23e",8); this.sfx.block();
+            const ang=Math.atan2(ball.vy,ball.vx)+rand(-0.25,0.25); const sp=this.ballSpeed()*1.02; ball.vx=Math.cos(ang)*sp; ball.vy=Math.sin(ang)*sp;
+            this.heat=0;
+            if(this.fireball) {} else ball.dead=false; // non-fireballs can survive normal hits
+          }
+        } }
         // Push ball out of any brick it might have clipped through this step
         for(const b of this.bricks){
           if(b.dead) continue;
@@ -1529,21 +1571,21 @@ export class Engine {
             this.sfx.powerBad();
             this.toast={text:"PADDLE GREASED — SLIDE!",color:"#ffd23e",t:1.4};
           } else if(p.stun){
-            // STUN BOLT: freezes the paddle and slows the ball for 7 seconds
+            // STUN BOLT: freezes the paddle for 7 seconds (no slow curse)
             this.fx.stun += 7;
-            this.fx.slow += 7;
             this.burst(p.x,PADDLE_Y,"#ffe95c",28,true);
             this.shake=Math.max(this.shake,12);
             this.flash=Math.max(this.flash,0.5);
             this.sfx.powerBad();
             this.toast={text:"PADDLE STUNNED — FROZEN!",color:"#ffe95c",t:1.6};
-          } else if(p.slow && p.slow > 0){
-            // FAKE BALL: applies slow curse instead of killing the paddle
-            this.fx.slow += p.slow;
-            this.burst(p.x,PADDLE_Y,"#58ff9b",20,true);
+          } else if((p.greaseDur ?? 0) > 0 || (p.slow && p.slow > 0)){
+            // FAKE BALL: applies GREASE curse instead of killing the paddle
+            const dur = p.greaseDur ?? p.slow!;
+            this.fx.grease += dur;
+            this.burst(p.x,PADDLE_Y,"#ffd23e",20,true);
             this.shake=Math.max(this.shake,6);
             this.sfx.powerBad();
-            this.toast={text:"FAKE BALL — SLOWED!",color:"#58ff9b",t:1.2};
+            this.toast={text:"FAKE BALL — PADDLE GREASED!",color:"#ffd23e",t:1.2};
           } else {
             this.burst(p.x,PADDLE_Y,"#ff4d4d",18,false);
             this.loseLife("projectile");

@@ -8,9 +8,9 @@ export const PADDLE_Y = H - 54;
 export const SHIELD_Y = H - 54 - 30; // barrier line ABOVE the paddle so it intercepts incoming fire
 export const HELPER_Y = H - 108; // rescue paddle sits above the main paddle
 export const PADDLE_H = 16;
-export const PADDLE_BASE_W = 110;
+export const PADDLE_BASE_W = 88;
 export const PADDLE_SPEED = 660;
-export const BALL_R = 7;
+export const BALL_R = 6;
 export const MAX_HEAT = 7;
 export const FIRE_DURATION = 10;
 /** Magma Ball: auto-activates after 30 seconds of play without losing a life. */
@@ -176,8 +176,9 @@ export interface Projectile {
   explosive?: boolean;
   grease?: boolean;
   stun?: boolean;
-  fake?: boolean; // fake ball decoy - visually similar to real ball, applies slow curse
+  fake?: boolean; // fake ball decoy - visually similar to real ball, applies grease curse
   slow?: number;  // slow curse duration in seconds when hit by fake ball
+  greaseDur?: number; // grease curse duration in seconds when hit by fake ball
   dead: boolean;
   age?: number; // seconds since spawn
   maxAge?: number; // maximum lifetime
@@ -412,13 +413,13 @@ export interface BossDef {
   subtitle: string;
 }
 export const BOSSES: Record<BossId, BossDef> = {
-  titan:     { id:"titan",     name:"THE TITAN",      color:"#ff3d3d", edge:"#7a1220", baseHp:120, attacks:["titanBurst","summon"], subtitle:"BURST CANNONADE" },
-  viper:     { id:"viper",     name:"VIPER PRIME",    color:"#c44dff", edge:"#5e1a8f", baseHp:150, attacks:["viperRain","summon"], subtitle:"METEOR RAIN" },
+  titan:     { id:"titan",     name:"THE TITAN",      color:"#ff3d3d", edge:"#7a1220", baseHp:180, attacks:["titanBurst","summon"], subtitle:"BURST CANNONADE" },
+  viper:     { id:"viper",     name:"VIPER PRIME",    color:"#c44dff", edge:"#5e1a8f", baseHp:160, attacks:["viperRain","summon"], subtitle:"METEOR RAIN" },
   matriarch: { id:"matriarch", name:"THE MATRIARCH",  color:"#58ff9b", edge:"#1f8f4f", baseHp:170, attacks:["closingLasers"], subtitle:"CENTER LANE SQUEEZE" },
-  colossus:  { id:"colossus",  name:"COLOSSUS",       color:"#ff9d2e", edge:"#8f5a12", baseHp:190, attacks:["lightning","colossusSummon","greaseBolt"], subtitle:"CHAIN LIGHTNING" },
+  colossus:  { id:"colossus",  name:"COLOSSUS",       color:"#ff9d2e", edge:"#8f5a12", baseHp:190, attacks:["suicideSummon","sniperRush","colossusSummon","summon","greaseBolt"], subtitle:"SUICIDE SIEGE" },
   eclipse:   { id:"eclipse",   name:"ECLIPSE CORE",   color:"#3ef2ff", edge:"#0a4a66", baseHp:220, attacks:["eclipse","summon"], subtitle:"TOTAL ECLIPSE" },
   prism:     { id:"prism",     name:"PRISM SENTINEL", color:"#7ef0ff", edge:"#15607a", baseHp:150, attacks:["prismBeams","summon"], subtitle:"MULTI-BEAM ARRAY" },
-  glitch:    { id:"glitch",    name:"THE GLITCH KING",color:"#ff2ea6", edge:"#5e0a38", baseHp:260, attacks:["glitchTeleport","summon"], subtitle:"BALL DESYNC" },
+  glitch:    { id:"glitch",    name:"THE GLITCH KING",color:"#ff2ea6", edge:"#5e0a38", baseHp:210, attacks:["glitchTeleport","summon"], subtitle:"BALL DESYNC" },
 };
 export const BOSS_ORDER: BossId[] = ["prism","glitch"];
 
