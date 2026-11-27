@@ -17,6 +17,14 @@ import { showExtraLifeAd, showBPAd, showSkillChargeAd, showGemsRewardAd } from "
 import { trackEvent } from "./firebaseClient";
 import type { CloudSnapshot } from "./firebaseClient";
 
+// Extend Window interface for global ad handler references
+declare global {
+  interface Window {
+    handleWatchGemsAd?: () => void;
+    handleWatchBPAd?: () => void;
+  }
+}
+
 // ------------------------------------------------------------------ storage
 interface Hs { c:number; s:number; sp:number; d?:number; w?:number; v?:number; }
 const loadHs = (): Hs => {
@@ -39,7 +47,7 @@ const IconSound = ({off}:{off:boolean}) => (<svg viewBox="0 0 18 16" className="
 const IconCalendar = () => (<svg viewBox="0 0 16 16" className="w-4 h-4 fill-current"><rect x="2" y="3" width="12" height="10" rx="1"/><rect x="4" y="6" width="8" height="1"/><rect x="4" y="9" width="5" height="1"/><path d="M5 2v2M11 2v2" stroke="currentColor" strokeWidth="1.2"/></svg>);
 const IconWrench = () => (<svg viewBox="0 0 16 16" className="w-4 h-4 fill-current"><path d="M14 2a5 5 0 00-6 6l-5 5 2 2 5-5A5 5 0 0014 2z"/><circle cx="6" cy="10" r="1.5" fill="#04060f"/></svg>);
 const IconCoin = () => (<svg viewBox="0 0 16 16" className="w-3.5 h-3.5 fill-current"><circle cx="8" cy="8" r="6" fill="#ffcf4d"/><circle cx="8" cy="8" r="5" fill="none" stroke="#7a5e0a" strokeWidth="1"/><text x="8" y="11" textAnchor="middle" fontFamily='"Press Start 2P"' fontSize="6" fill="#7a5e0a">$</text></svg>);
-const IconRewardedAd = () => (<svg viewBox="0 0 16 16" className="w-4 h-4 fill-current"><rect x="2" y="2" width="12" height="12" rx="2" fill="none" stroke="currentColor" strokeWidth="1.2"/><circle cx="8" cy="6" r="1.8" fill="currentColor"/><path d="M5 10l3 2 3-2" fill="none" stroke="currentColor" strokeWidth="1.2" stroke-linecap="round"/></svg>);
+const IconRewardedAd = () => (<svg viewBox="0 0 16 16" className="w-4 h-4 fill-current"><rect x="2" y="2" width="12" height="12" rx="2" fill="none" stroke="currentColor" strokeWidth="1.2"/><circle cx="8" cy="6" r="1.8" fill="currentColor"/><path d="M5 10l3 2 3-2" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/></svg>);
 
 // ------------------------------------------------------------------ buttons
 function ABtn({children,onClick,color="fire",className="",disabled=false}:{children:React.ReactNode,onClick:()=>void,color?:"fire"|"cyan"|"ghost",className?:string,disabled?:boolean}){
@@ -49,7 +57,9 @@ function ABtn({children,onClick,color="fire",className="",disabled=false}:{child
 function Stat({label,value,accent}:{label:string,value:string,accent?:string}){
   return <div className="bg-[#0a0f26] border border-line px-4 py-3"><div className="font-pixel text-[7px] text-dim mb-1.5">{label}</div><div className={`font-pixel text-[15px] ${accent??"text-ink"}`}>{value}</div></div>;
 }
-function Backdrop({children}:{children:React.ReactNode}){ return <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/72 backdrop-blur-[2px]">{children}</div>; }
+function Backdrop({children}:{children:React.ReactNode}){
+  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/72 backdrop-blur-[2px]">{children}</div>;
+}
 
 // ------------------------------------------------------------------ builder
 const BUILDER_COLS=10; const BUILDER_ROWS=7;
@@ -385,18 +395,17 @@ function GemShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutSta
 
 // ------------------------------------------------------------------ LOADOUT
 
-function Loadout({loadout,onChange,onClose,onWatchGemsAd,onWatchBPAd}:{loadout:LoadoutState,onChange:(l:LoadoutState)=>void,onClose:()=>void,onWatchGemsAd:()=>void,onWatchBPAd:()=>void}){
+function Loadout({loadout,onChange,onClose}:{loadout:LoadoutState,onChange:(l:LoadoutState)=>void,onClose:()=>void}){
   const [previewPaddle,setPreviewPaddle]=useState<string|null>(null);
   const [previewBall,setPreviewBall]=useState<string|null>(null);
-  // Click (not hover) selects a skin for the demo stage; a second click asks to buy.
-  const [audition,setAudition]=useState<{kind:"paddle"|"ball", id:string}|null>(null);
   const [buyError,setBuyError]=useState<string|null>(null);
   // Confirmation dialog before a purchase goes through.
   const [confirmBuy,setConfirmBuy]=useState<{kind:"paddle"|"ball", id:string, cost:number, costGems?:number}|null>(null);
   const setPaddle=(id:string)=>{ onChange({...loadout, paddle:id}); };
   const setBall=(id:string)=>{ onChange({...loadout, ball:id}); };
   // Duel match counts are not a Loadout progression currency; cosmetics use BP or Gems.
-  const isUnlocked=(_item:{unlock?:{type:string,value?:number}})=>true;
+  // All skins are currently unlockable (no special requirements)
+  const isUnlockable = true;
   const buyPaddle=(p:{id:string,cost:number,costGems?:number})=>{
     if(p.costGems && p.costGems>0){
       if(loadout.gems < p.costGems){ setBuyError(`Not enough gems — need ${p.costGems}`); return; }
@@ -455,35 +464,50 @@ function Loadout({loadout,onChange,onClose,onWatchGemsAd,onWatchBPAd}:{loadout:L
                 <div className="grid grid-cols-3 gap-2">
                   {PADDLE_SKIN_DEFS.filter(p=>p.category===cat).map(p=>{
                     const owned = loadout.unlockedPaddles.includes(p.id);
-                    const unlockable = isUnlocked(p);
                     const cost = p.cost;
                     const costGems = p.costGems ?? 0;
                     const isPremium = costGems > 0;
-                    const canBuy = !owned && unlockable && ((isPremium && loadout.gems >= costGems) || (!isPremium && loadout.bp >= cost && cost>0));
+                    // Check if affordable with currency
+                    const hasEnoughCurrency = isPremium ? loadout.gems >= costGems : loadout.bp >= cost && cost > 0;
+                    // Check if needs to buy (unowned and has cost)
+                    const needsPurchase = !owned && (cost > 0 || costGems > 0);
                     const active = loadout.paddle === p.id;
                     return (
                       <button key={p.id}
                         onClick={()=>{
                           setBuyError(null);
                           setPreviewPaddle(p.id);
-                          if(owned){ setPaddle(p.id); return; }
-                          const already=audition?.kind==="paddle"&&audition.id===p.id;
-                          if(!already){ setAudition({kind:"paddle",id:p.id}); return; }
-                          if(canBuy) setConfirmBuy({kind:"paddle", id:p.id, cost:p.cost, costGems:p.costGems});
+                          if(owned){
+                            // OWNED SKIN: equip immediately
+                            setPaddle(p.id);
+                            return;
+                          }
+                          // UNOWNED SKIN: handle purchase flow
+                          if(needsPurchase){
+                            if(hasEnoughCurrency){
+                              // Has enough currency: show purchase confirmation
+                              setConfirmBuy({kind:"paddle", id:p.id, cost:p.cost, costGems:p.costGems});
+                            } else {
+                              // Not enough currency: show insufficient funds
+                              const msg = isPremium
+                                ? `Not enough gems — need ${costGems}`
+                                : `Not enough BP — need ${cost.toLocaleString()}`;
+                              setBuyError(msg);
+                            }
+                          }
                         }}
-                        className={`relative p-2 flex flex-col items-center gap-1 border-2 cursor-pointer transition-all ${active? "border-neon bg-neon/10": owned? "border-line bg-[#0b1022] hover:border-dim": unlockable? (isPremium?"border-mag bg-mag/10 hover:border-mag":"border-flame/50 bg-[#0b1022] hover:border-flame"):"border-line/30 bg-[#0a0f26] opacity-55"}`}
+                        className={`relative p-2 flex flex-col items-center gap-1 border-2 cursor-pointer transition-all ${active? "border-neon bg-neon/10": owned? "border-line bg-[#0b1022] hover:border-dim": isPremium?"border-mag bg-mag/10 hover:border-mag":"border-flame/50 bg-[#0b1022] hover:border-flame"}`}
                         title={p.blurb}
                       >
                         <PaddleThumb id={p.id}/>
                         <div className="font-pixel text-[6px] text-ink text-center leading-tight">{p.name}</div>
                         {p.trail && <div className="font-pixel text-[5px] text-ember">TRAIL</div>}
-                        {!owned && unlockable && (cost>0||costGems>0) && (
+                        {needsPurchase && (
                           isPremium
-                            ? <div className="font-pixel text-[6px] text-mag">{canBuy?`BUY ${costGems} GEM`:`${costGems} GEM`}</div>
-                            : <div className="font-pixel text-[6px] text-flame">{canBuy?`BUY ${cost} BP`:`${cost} BP`}</div>
+                            ? <div className="font-pixel text-[6px] text-mag">{hasEnoughCurrency?`BUY ${costGems} GEM`:`${costGems} GEM`}</div>
+                            : <div className="font-pixel text-[6px] text-flame">{hasEnoughCurrency?`BUY ${cost} BP`:`${cost} BP`}</div>
                         )}
                         {isPremium && <div className="font-pixel text-[4px] text-mag/70">PREMIUM</div>}
-                        {!owned && !unlockable && <div className="font-pixel text-[6px] text-dim">LOCKED</div>}
                         {active && <div className="absolute top-1 right-1 w-1.5 h-1.5 bg-neon rounded-full"/>}
                       </button>
                     );
@@ -503,35 +527,50 @@ function Loadout({loadout,onChange,onClose,onWatchGemsAd,onWatchBPAd}:{loadout:L
                 <div className="grid grid-cols-3 gap-2">
                   {BALL_SKIN_DEFS.filter(b=>b.category===cat).map(b=>{
                     const owned = loadout.unlockedBalls.includes(b.id);
-                    const unlockable = isUnlocked(b);
                     const cost = b.cost;
                     const costGems = b.costGems ?? 0;
                     const isPremium = costGems > 0;
-                    const canBuy = !owned && unlockable && ((isPremium && loadout.gems >= costGems) || (!isPremium && loadout.bp >= cost && cost>0));
+                    // Check if affordable with currency
+                    const hasEnoughCurrency = isPremium ? loadout.gems >= costGems : loadout.bp >= cost && cost > 0;
+                    // Check if needs to buy (unowned and has cost)
+                    const needsPurchase = !owned && (cost > 0 || costGems > 0);
                     const active = loadout.ball === b.id;
                     return (
                       <button key={b.id}
                         onClick={()=>{
                           setBuyError(null);
                           setPreviewBall(b.id);
-                          if(owned){ setBall(b.id); return; }
-                          const already=audition?.kind==="ball"&&audition.id===b.id;
-                          if(!already){ setAudition({kind:"ball",id:b.id}); return; }
-                          if(canBuy) setConfirmBuy({kind:"ball", id:b.id, cost:b.cost, costGems:b.costGems});
+                          if(owned){
+                            // OWNED SKIN: equip immediately
+                            setBall(b.id);
+                            return;
+                          }
+                          // UNOWNED SKIN: handle purchase flow
+                          if(needsPurchase){
+                            if(hasEnoughCurrency){
+                              // Has enough currency: show purchase confirmation
+                              setConfirmBuy({kind:"ball", id:b.id, cost:b.cost, costGems:b.costGems});
+                            } else {
+                              // Not enough currency: show insufficient funds
+                              const msg = isPremium
+                                ? `Not enough gems — need ${costGems}`
+                                : `Not enough BP — need ${cost.toLocaleString()}`;
+                              setBuyError(msg);
+                            }
+                          }
                         }}
-                        className={`relative p-2 flex flex-col items-center gap-1 border-2 cursor-pointer transition-all ${active? "border-flame bg-flame/10": owned? "border-line bg-[#0b1022] hover:border-dim": unlockable? (isPremium?"border-mag bg-mag/10 hover:border-mag":"border-neon/50 bg-[#0b1022] hover:border-neon"):"border-line/30 bg-[#0a0f26] opacity-55"}`}
+                        className={`relative p-2 flex flex-col items-center gap-1 border-2 cursor-pointer transition-all ${active? "border-flame bg-flame/10": owned? "border-line bg-[#0b1022] hover:border-dim": isPremium?"border-mag bg-mag/10 hover:border-mag":"border-neon/50 bg-[#0b1022] hover:border-neon"}`}
                         title={b.blurb}
                       >
                         <BallThumb id={b.id}/>
                         <div className="font-pixel text-[6px] text-ink text-center leading-tight">{b.name}</div>
                         {b.passive !== "none" && <div className="font-pixel text-[5px] text-dim">{b.passive.toUpperCase()}</div>}
-                        {!owned && unlockable && (cost>0||costGems>0) && (
+                        {needsPurchase && (
                           isPremium
-                            ? <div className="font-pixel text-[6px] text-mag">{canBuy?`BUY ${costGems} GEM`:`${costGems} GEM`}</div>
-                            : <div className="font-pixel text-[6px] text-neon">{canBuy?`BUY ${cost} BP`:`${cost} BP`}</div>
+                            ? <div className="font-pixel text-[6px] text-mag">{hasEnoughCurrency?`BUY ${costGems} GEM`:`${costGems} GEM`}</div>
+                            : <div className="font-pixel text-[6px] text-neon">{hasEnoughCurrency?`BUY ${cost} BP`:`${cost} BP`}</div>
                         )}
                         {isPremium && <div className="font-pixel text-[4px] text-mag/70">PREMIUM</div>}
-                        {!owned && !unlockable && <div className="font-pixel text-[6px] text-dim">LOCKED</div>}
                         {active && <div className="absolute top-1 right-1 w-1.5 h-1.5 bg-flame rounded-full"/>}
                       </button>
                     );
@@ -551,6 +590,39 @@ function Loadout({loadout,onChange,onClose,onWatchGemsAd,onWatchBPAd}:{loadout:L
         <span className="font-pixel text-[6px] text-dim">BP</span>
         <span className="font-pixel text-[10px] text-mag ml-2">✦ {loadout.gems}</span>
         <span className="font-pixel text-[6px] text-dim">GEMS</span>
+      </div>
+      {/* Watch Rewarded Ad for bonus currency when unable to afford */}
+      <div className="flex flex-col gap-2 w-full">
+        {/* Watch Ad for +3 Gems */}
+        <button
+          onClick={() => {
+            setBuyError(null);
+            showGemsRewardAd((result) => {
+              if (result.status === "earned" && result.gemsAwarded) {
+                onChange({ ...loadout, gems: loadout.gems + result.gemsAwarded });
+              }
+            });
+          }}
+          className="w-full py-2 border rounded text-[9px] font-pixel transition-all border-mag text-mag hover:bg-mag/10"
+        >
+          <IconRewardedAd/> WATCH AD · +3 GEMS
+        </button>
+        {/* Watch Ad for +400 BP */}
+        <button
+          onClick={() => {
+            setBuyError(null);
+            showBPAd((result) => {
+              if (result.status === "earned") {
+                // Use window handler which applies BP_MULT (1.8x)
+                const handler = (window as any).handleWatchBPAd;
+                if (handler) handler();
+              }
+            });
+          }}
+          className="w-full py-2 border rounded text-[9px] font-pixel transition-all border-flame text-flame hover:bg-flame/10"
+        >
+          <IconRewardedAd/> WATCH AD · +400 BP
+        </button>
       </div>
       <ABtn color="fire" onClick={()=>setBuyError(null)} className="w-full justify-center">OK</ABtn>
     </div>
@@ -578,6 +650,26 @@ function Loadout({loadout,onChange,onClose,onWatchGemsAd,onWatchBPAd}:{loadout:L
     </div>
   </Backdrop>
 )}
+        {/* Ad Rewards - same style as Menu, top section for Loadout */}
+        <div className="max-w-[860px] w-full panel-arcade p-3 border-ember/50 mb-2">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              onClick={handleWatchGemsAd}
+              className="w-full p-3 border border-mag bg-[#0b1022] text-mag font-pixel text-[7px] cursor-pointer transition-all hover:bg-mag/10"
+              title="Watch Ad · +3 GEMS"
+            >
+              <IconRewardedAd/> +3 GEMS
+            </button>
+            <button
+              onClick={handleWatchBPAd}
+              className="w-full p-3 border border-neon bg-[#0b1022] text-neon font-pixel text-[7px] cursor-pointer transition-all hover:bg-neon/10"
+              title="Watch Ad · +400 BP"
+            >
+              <IconRewardedAd/> +400 BP
+            </button>
+          </div>
+        </div>
+
         <GemShop loadout={loadout} onChange={onChange} />
         <SkillShop loadout={loadout} onChange={onChange} />
       </div>
@@ -760,6 +852,39 @@ function SkillShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutS
               <span className="font-pixel text-[10px] text-mag ml-2">✦ {loadout.gems}</span>
               <span className="font-pixel text-[6px] text-dim">GEMS</span>
             </div>
+            {/* Watch Rewarded Ad for bonus currency when unable to afford */}
+            <div className="flex flex-col gap-2 w-full">
+              {/* Watch Ad for +3 Gems */}
+              <button
+                onClick={() => {
+                  setBuyError(null);
+                  showGemsRewardAd((result) => {
+                    if (result.status === "earned" && result.gemsAwarded) {
+                      onChange({ ...loadout, gems: loadout.gems + result.gemsAwarded });
+                    }
+                  });
+                }}
+                className="w-full py-2 border rounded text-[9px] font-pixel transition-all border-mag text-mag hover:bg-mag/10"
+              >
+                <IconRewardedAd/> WATCH AD · +3 GEMS
+              </button>
+              {/* Watch Ad for +400 BP */}
+              <button
+                onClick={() => {
+                  setBuyError(null);
+                  showBPAd((result) => {
+                    if (result.status === "earned") {
+                      // Use window handler which applies BP_MULT (1.8x)
+                      const handler = (window as any).handleWatchBPAd;
+                      if (handler) handler();
+                    }
+                  });
+                }}
+                className="w-full py-2 border rounded text-[9px] font-pixel transition-all border-flame text-flame hover:bg-flame/10"
+              >
+                <IconRewardedAd/> WATCH AD · +400 BP
+              </button>
+            </div>
             <ABtn color="fire" onClick={()=>setBuyError(null)} className="w-full justify-center">OK</ABtn>
           </div>
         </Backdrop>
@@ -858,16 +983,13 @@ function DuelPrompt({
 }
 
 // ------------------------------------------------------------------ screens
-function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,eng,onWatchGemsAd,onWatchBPAd}:{hs:Hs,muted:boolean,onStart:(m:Mode)=>void,onMute:()=>void,onBuilder:()=>void,onLoadout:()=>void,onDuelPrompt:()=>void,eng:()=>Engine|null,onWatchGemsAd:()=>void,onWatchBPAd:()=>void}){
+function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,onWatchGemsAd,onWatchBPAd}:{hs:Hs,muted:boolean,onStart:(m:Mode)=>void,onMute:()=>void,onBuilder:()=>void,onLoadout:()=>void,onDuelPrompt:()=>void,onWatchGemsAd:()=>void,onWatchBPAd:()=>void}){
   const isAndroid = /Android/i.test(navigator.userAgent || "");
   const daily=getChallenge("daily"); const weekly=getChallenge("weekly");
   const dailyBest= Number(localStorage.getItem(`bb_best_${daily.id}`)??0);
   const weeklyBest= Number(localStorage.getItem(`bb_best_${weekly.id}`)??0);
   const [now,setNow]=useState(Date.now());
   useEffect(()=>{ const id=setInterval(()=>setNow(Date.now()),1000); return()=>clearInterval(id); },[]);
-  const msToMidnight=()=>{ const d=new Date(); const n=new Date(d); n.setHours(24,0,0,0); return n.getTime()-d.getTime(); };
-  const msToWeekReset=()=>{ const d=new Date(); const day=d.getDay(); const diff= (7 - day) %7; const n=new Date(d); n.setDate(d.getDate()+diff); n.setHours(24,0,0,0); return n.getTime()-d.getTime(); };
-  const fmtCD=(ms:number)=>{ const s=Math.floor(ms/1000); const h=Math.floor(s/3600); const m=Math.floor((s%3600)/60); const sc=s%60; return `${h.toString().padStart(2,"0")}:${m.toString().padStart(2,"0")}:${sc.toString().padStart(2,"0")}`; };
   // Random tips rotation
   const TIPS = [
     "Avoid the RED cursed bricks — they drop bad powerups!",
@@ -1055,7 +1177,7 @@ function LevelClear({stats,onNext,onSkillCharge,onExtraLife,skillChargeState,ext
           </div>
         )}
         <div className="grid grid-cols-2 gap-2.5 w-full">
-          <Stat label="SCORE" value={stats.score.toLocaleString()} accent="text-flame"/>
+          <Stat label="FINAL SCORE" value={stats.score.toLocaleString()} accent="text-flame"/>
           <Stat label="BEST COMBO" value={`x${stats.maxCombo.toFixed(1)}`}/>
         </div>
 
@@ -1487,55 +1609,26 @@ export default function App(){
     return () => window.removeEventListener("bb-rewarded-ad-earned", onRewardEarned as EventListener);
   }, []);
 
-  // Listen for skill-charge rewards from rewarded ads (Campaign & Survival only)
-  const [skillChargeAdState, setSkillChargeAdState] = useState<"idle"|"loading"|"earned"|"unavailable">("idle");
-  const [skillChargeError, setSkillChargeError] = useState<string|null>(null);
-  useEffect(() => {
-    const onRewardEarned = (e: CustomEvent) => {
-      const result = e.detail as {status?:string; placement?:string; skillId?:string};
-      if (result.placement === "skillCharge" && result.status === "earned" && result.skillId) {
-        const engine = eng();
-        if (engine) {
-          const nextCharges = {...loadout.skillCharges, [result.skillId]: (loadout.skillCharges?.[result.skillId] ?? 0) + 1};
-          setLoadoutState({...loadout, skillCharges: nextCharges});
-          saveLoadout({...loadout, skillCharges: nextCharges});
-          engine.applySkillCharges(nextCharges);
-        }
-        setSkillChargeAdState("earned");
-        setSkillChargeError(null);
-      }
-    };
-    window.addEventListener("bb-rewarded-ad-earned", onRewardEarned as EventListener);
-    return () => window.removeEventListener("bb-rewarded-ad-earned", onRewardEarned as EventListener);
-  }, [loadout.skillCharges]);
-
   // Request skill charge ad for LevelClear screen
   const requestSkillChargeAd = useCallback((skillId: string) => {
     const engine = eng();
     if (!engine || engine.screen !== "levelclear") return;
     if (engine.mode !== "campaign" && engine.mode !== "survival") return;
-    setSkillChargeAdState("loading");
     showSkillChargeAd((result) => {
-      if (result.status === "earned" && result.skillId) {
-        const nextCharges = {...loadout.skillCharges, [result.skillId]: (loadout.skillCharges?.[result.skillId] ?? 0) + 1};
+      if (result.status === "earned") {
+        const nextCharges = {...loadout.skillCharges, [skillId]: (loadout.skillCharges?.[skillId] ?? 0) + 1};
         setLoadoutState({...loadout, skillCharges: nextCharges});
         saveLoadout({...loadout, skillCharges: nextCharges});
         engine.applySkillCharges(nextCharges);
-        setSkillChargeAdState("earned");
-        setSkillChargeError(null);
-      } else if (result.status === "unavailable") {
-        setSkillChargeAdState("unavailable");
-        setSkillChargeError("Ad not available. Try again later.");
-      } else {
-        setSkillChargeAdState("idle");
-        setSkillChargeError("Ad was not completed.");
       }
-    });
+    }, skillId);
   }, [loadout.skillCharges]);
 
   const requestExtraLifeAd = () => {
     const e = eng();
-    if (!e || e.screen !== "gameover") return;
+    if (!e) return;
+    // Allow extra life on both gameover and levelclear screens
+    if (e.screen !== "gameover" && e.screen !== "levelclear") return;
     if (e.mode !== "campaign" && e.mode !== "survival") return;
     setExtraLifeAdState("loading");
     showExtraLifeAd((result) => {
@@ -1629,9 +1722,9 @@ export default function App(){
         )}
 
         {builderOpen ? <Builder onClose={()=>setBuilderOpen(false)} engineRef={engineRef}/> :
-         loadoutOpen ? <Loadout loadout={loadout} onChange={(l)=>{ setLoadoutState(l); saveLoadout(l); }} onClose={()=>setLoadoutOpen(false)} onWatchGemsAd={handleWatchGemsAd} onWatchBPAd={handleWatchBPAd}/> :
+         loadoutOpen ? <Loadout loadout={loadout} onChange={(l)=>{ setLoadoutState(l); saveLoadout(l); }} onClose={()=>setLoadoutOpen(false)}/> :
           <>
-            {screen==="menu" && <Menu hs={hs} muted={muted} onStart={start} onMute={toggleMute} onBuilder={()=>setBuilderOpen(true)} onLoadout={()=>setLoadoutOpen(true)} onDuelPrompt={()=>setDuelPrompt(true)} eng={eng} onWatchGemsAd={handleWatchGemsAd} onWatchBPAd={handleWatchBPAd}/>}
+            {screen==="menu" && <Menu hs={hs} muted={muted} onStart={start} onMute={toggleMute} onBuilder={()=>setBuilderOpen(true)} onLoadout={()=>setLoadoutOpen(true)} onDuelPrompt={()=>setDuelPrompt(true)} onWatchGemsAd={handleWatchGemsAd} onWatchBPAd={handleWatchBPAd}/>}
             {screen==="paused" && <Paused muted={muted} onResume={()=>{ui(); eng()?.togglePause();}} onRetry={()=>{ui(); eng()?.retry();}} onMenu={()=>{ui(); eng()?.toMenu();}} onMute={toggleMute}/>}
             {screen==="levelclear" && stats && (
           <LevelClear

@@ -1,6 +1,6 @@
 import {
   W, H, PADDLE_Y, SHIELD_Y, HELPER_Y, PADDLE_H, PADDLE_BASE_W, PADDLE_SPEED, BALL_R, MAX_HEAT, MAGMA_CHARGE_TIME, MAGMA_DURATION, MAX_BALLS, MAX_PARTICLES, BOSS_MOCK_DURATION, BOSS_LASER_DURATION,
-  clamp, rand, pick, chance, emptyFx, BAD_POOL, POWERS, SKILL_DEFS,
+  clamp, rand, pick, chance, emptyFx, BAD_POOL, POWERS,
 } from "./core";
 import type { Mode, Screen, Brick, Ball, PowerUp, Projectile, Fragment, Particle, Cloud, Wave, Laser, Beam, Arc, Meteor, Mark, Star, PowerKind, FxState, Stats, BrickKind, ChallengeSpec, BossId, MapId } from "./core";
 import { rollGoodPower } from "./core";
@@ -270,8 +270,10 @@ export class Engine {
     this.sfx.over();
     this.onScreen("gameover", this.stats());
   }
-  /** Grant 1 life back via a rewarded ad. Campaign, Survival, Daily, Weekly only; keeps level/progress. */
-  reviveLife(){ if(this.screen!=="gameover") return;
+  /** Grant 1 life back via a rewarded ad. Campaign, Survival, Daily, Weekly only; keeps level/progress. On LevelClear, transitions back to playing. */
+  reviveLife(){
+    // Allow on gameover and levelclear screens - NOT builder, NOT duel/versus
+    if(this.screen!=="gameover" && this.screen!=="levelclear") return;
     // Allow in campaign, survival, daily, weekly - NOT builder, NOT duel/versus
     const allowedModes = ["campaign", "survival", "daily", "weekly"];
     if(!allowedModes.includes(this.mode)) return;
@@ -1661,12 +1663,18 @@ export class Engine {
 
         // Ball speed increases as time goes by - reset ball on level transition
         this.balls = [this.stuckBall()];
+
         // Builder preview: return to menu instead of advancing to level 6
         if(this.builderPreview){
           this.sfx.clear();
           this.builderPreview = false;
           this.toMenu();
-        } else if(this.mode==="daily"||this.mode==="weekly"){
+          return;
+        }
+
+        // Set screen BEFORE calling onScreen to stop gameplay updates
+        // This ensures score doesn't change while reward popup/ad is open
+        if(this.mode==="daily"||this.mode==="weekly"){
           // Check if all quests completed - show victory popup with gem rewards
           const allDone = this.challenge?.quests.every(q=>this.questsDone.includes(q.id)) ?? false;
           if(allDone){
@@ -1689,8 +1697,15 @@ export class Engine {
             }, 1500);
           }
         } else {
-          this.nextLevel();
+          // For Campaign and Survival, show LevelClear before advancing
+          if (this.mode === "campaign" || this.mode === "survival") {
+            this.screen = "levelclear";
+            this.onScreen("levelclear", this.stats());
+          } else {
+            this.nextLevel();
+          }
         }
+        return; // Exit update() to prevent further game logic while on levelclear/victory
       }
     }
   }
