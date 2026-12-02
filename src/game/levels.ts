@@ -37,6 +37,8 @@ const BOSS_COLORS: Record<BossId,[string,string]> = {
   eclipse: ["#3ef2ff","#0a4a66"],
   prism: ["#7ef0ff","#15607a"],
   glitch: ["#ff2ea6","#5e0a38"],
+  gridbreaker: ["#00ffff","#006666"],
+  berserker: ["#ff4d6d","#8a2035"],
 };
 
 export function B(x:number,y:number,w:number,h:number,kind:BrickKind,hp:number,color:string,edge:string): Brick {
@@ -157,6 +159,7 @@ function level4(): LevelDef { const bricks:Brick[]=[]; const cols=10; const w=ce
 function level5(): LevelDef { const bricks:Brick[]=[]; const cols=10; const w=cellW(cols); for(let r=0;r<6;r++) for(let c=0;c<cols;c++){ const cursed=chance(0.5); const hp=chance(0.25)?2:1; const p=cursed?C.cursed:ROWS[r%ROWS.length]; const b=B(colX(cols,c),88+r*28,w,22,"normal",hp,p[0],p[1]); b.cursed=cursed; b.row=r;b.col=c; bricks.push(b);} return {name:LEVEL_NAMES[4],bricks}; }
 
 // generic boss builder
+// Boss levels start with ONLY the boss — all other bricks are summoned by boss attacks
 export function buildBossLevel(level:number, bossId?: BossId, adjustments?: DDAAdjustments): LevelDef {
   const bricks:Brick[]=[];
   const def = bossForLevel(level);
@@ -168,50 +171,12 @@ export function buildBossLevel(level:number, bossId?: BossId, adjustments?: DDAA
   (boss as any).bossId = id;
   boss.cool = 2.2;
   bricks.push(boss);
-  const cols=10; const w=cellW(cols);
-  // side turrets depend on boss
-  if(id==="titan"||id==="eclipse"){
-    for(const c of [2,7]){ const b=B(colX(cols,c),208,w,18,"spitter",3,C.spitter[0],C.spitter[1]); b.move={baseY:208,amp:18,speed:0.9,ph:c*1.2}; bricks.push(b); }
-  }
-  // Viper's signature is a rain attack, not sniper bullets or sniper turrets.
-  if(id==="eclipse"){
-    for(const c of [1,8]){ const b=B(colX(cols,c),206,w,20,"sniper",1,C.sniper[0],C.sniper[1]); bricks.push(b); }
-  }
-  if(id==="matriarch"||id==="eclipse"){
-    for(const c of [3,6]){ const b=B(colX(cols,c),212,w,18,"healer",3,C.healer[0],C.healer[1]); bricks.push(b); }
-  }
-  // filler normal bricks
-  for(const c of [1,4,6,8]){ const b=B(colX(cols,c),236,w,22,"normal",2,ROWS[1][0],ROWS[1][1]); bricks.push(b); }
-  // armor pylons for titan/colossus
-  if(id==="titan"||id==="colossus"){
-    for(const c of [0,9]){ const b=B(colX(cols,c),96,w,62,"armor",9999,C.armor[0],C.armor[1]); b.armor=true; bricks.push(b); }
-  }
-  // shielder ring for matriarch
-  if(id==="matriarch"){
-    for(const c of [0,9]){ const b=B(colX(cols,c),110,w,36,"shielder",4,C.shielder[0],C.shielder[1]); bricks.push(b); }
-  }
-  // Helper bricks that respawn when the player hits them — they drop helpful powerups
-  // to help players defeat the boss. These are separate from the boss and turrets.
-  const helperRows = [266, 296, 326]; // three rows of respawning helpers (start below the filler bricks at y=236 h=22; amp=8 keeps them clear)
-  for(let r=0;r<helperRows.length;r++){
-    for(let c=0;c<cols;c++){
-      if(chance(0.55)) continue; // gaps so the board isn't solid
-      const roll=Math.random();
-      let kind:BrickKind="normal"; let p:[string,string]=ROWS[r%ROWS.length]; let hp=1;
-      // Mostly normal bricks that drop helpful powerups; some shooters for variety
-      if(roll<0.18){ kind="normal"; p=[...ROWS[r%ROWS.length]] as any; hp=chance(0.4)?2:1; }
-      else if(roll<0.30){ kind="healer"; p=[...C.healer] as any; hp=2; }
-      else if(roll<0.42){ kind="shielder"; p=[...C.shielder] as any; hp=2; }
-      else if(roll<0.52){ kind="spitter"; p=[...C.spitter] as any; hp=1; }
-      else if(roll<0.60){ kind="suicide"; p=[...C.suicide] as any; hp=1; }
-      else { kind="normal"; p=[...ROWS[(r+1)%ROWS.length]] as any; hp=chance(0.3)?2:1; }
-      const b=B(colX(cols,c), helperRows[r], w, 20, kind, hp, p[0], p[1]);
-      b.cursed = chance(0.25); // cursed bricks drop helpful powerups when broken
-      if(b.cursed){ b.color=C.cursed[0]; b.edge=C.cursed[1]; }
-      b.move={baseY:helperRows[r], amp:8, speed:0.5+r*0.15, ph:c*0.8};
-      bricks.push(b);
-    }
-  }
+  // Boss starts alone — all other bricks come from boss attacks:
+  // - titan/colossus → summon armor pylons
+  // - eclipse → summon sniper/sniper turrets
+  // - matriarch → summon shielder ring
+  // - vexrift → teleport dodge can leave behind suicide/sniper bricks
+  // - helper bricks drop from breaking normal bricks (via cursed bricks)
   return { name: `${def.name} — LV ${level}`, bricks };
 }
 

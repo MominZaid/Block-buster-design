@@ -12,15 +12,20 @@ service cloud.firestore {
         && s.keys().hasOnly(['schemaVersion', 'loadout', 'highScores'])
         && s.schemaVersion == 1
         && l is map
-        && l.keys().hasOnly(['bp','unlockedPaddles','unlockedBalls','paddle','ball','shields','duelDifficulty'])
+        && l.keys().hasOnly(['bp','unlockedPaddles','unlockedBalls','paddle','ball','gems','shields','skillCharges','duelDifficulty','noAds'])
         && l.bp is int && l.bp >= 0 && l.bp <= 10000000
         && l.unlockedPaddles is list && l.unlockedPaddles.size() <= 100
         && l.unlockedBalls is list && l.unlockedBalls.size() <= 100
         && l.paddle is string && l.ball is string
+        && l.gems is int && l.gems >= 0 && l.gems <= 1000000
         && l.shields is int && l.shields >= 0 && l.shields <= 10
+        && l.skillCharges is map
+        && l.duelDifficulty is string
+        && l.noAds is bool
         && h is map
         && h.keys().hasOnly(['c','s','sp','d','w','v'])
-        && h.c is int && h.s is int && h.sp is int;
+        && h.c is int && h.s is int && h.sp is int
+        && h.d is int && h.w is int && h.v is int;
     }
     match /users/{uid}/gameSaves/{saveId} {
       allow read: if isOwner(uid);

@@ -39,7 +39,7 @@ export const POWER_HELP: Record<PowerKind, string> = {
   chaos: "AVOID: triggers random bursts of other curses for 15 seconds.",
   gravity: "AVOID: pulls balls downward more strongly for 10 seconds.",
   invisible: "AVOID: makes your ball nearly invisible for 7 seconds, hard to track.",
-  teleport: "AVOID: PHASE SHIFT — when the ball hits a wall it may randomly teleport to a new spot and bounce at a random angle for 7 seconds.",
+  teleport: "AVOID: TELEPORT (TP) — when the ball hits a wall it may randomly teleport to a new spot and bounce at a random angle for 7 seconds.",
   blind: "AVOID: obscures your view with a blind spot for 3 seconds.",
   invert: "AVOID: reverses your controls for 10 seconds.",
   frag: "AVOID: breaks your paddle into three lagging segments for 10 seconds, leaving awkward gaps.",
@@ -50,6 +50,7 @@ export const POWER_HELP: Record<PowerKind, string> = {
   heavy: "AVOID: adds strong downward acceleration to the ball for 10 seconds.",
   ballshrink: "AVOID: shrinks the ball for 10 seconds, making it harder to track and catch.",
   ghost: "PASSIVE: lets you phase through bricks for 8 seconds without breaking them.",
+  hex: "PROJECTS a hexagonal cyan barrier around your paddle that blocks 3 enemy shots and suicide fragments. Your ball passes through freely. Clears on level end. Tap HX in Loadout to buy charges.",
 };
 
 export function Settings({ muted, onMute, onClose }: { muted: boolean; onMute: () => void; onClose: () => void }) {
@@ -72,13 +73,33 @@ export function Settings({ muted, onMute, onClose }: { muted: boolean; onMute: (
   return <div role="dialog" aria-modal="true" aria-labelledby="settings-title" className="absolute inset-0 z-50 bg-[#070b18] overflow-y-auto p-3 sm:p-5 text-ink">
     <div className="max-w-[850px] mx-auto space-y-4">
       <header className="flex items-center gap-3 sticky top-0 bg-[#070b18] py-2 z-10 border-b border-line">
-        <h2 id="settings-title" className="font-pixel text-[12px] sm:text-[16px] text-neon">SETTINGS &amp; PLAYER GUIDE</h2>
+        <h2 id="settings-title" className="font-pixel text-[12px] sm:text-[16px] text-neon">SETTINGS & PLAYER GUIDE</h2>
         <button autoFocus type="button" onClick={onClose} className="ml-auto shrink-0 border border-line px-3 py-2 font-pixel text-[8px] cursor-pointer">BACK / ESC</button>
       </header>
       <section className="panel-arcade p-4 text-[13px] leading-relaxed">
-        <h3 className="font-pixel text-[10px] text-neon mb-3">SOUND &amp; CONTROLS</h3>
+        <h3 className="font-pixel text-[10px] text-neon mb-3">SOUND & CONTROLS</h3>
         <button type="button" onClick={onMute} aria-pressed={!muted} className="border border-neon px-4 py-2 mb-3 cursor-pointer">Sound: {muted ? "OFF" : "ON"}</button>
         <p>Move with your mouse, touch, Left/Right arrows or A/D. Click, tap or press Space to launch. P pauses; M toggles sound. This guide is available from the menu and while paused.</p>
+      </section>
+      <section className="panel-arcade p-4 text-[13px] leading-relaxed">
+        <h3 className="font-pixel text-[10px] text-neon mb-3">CONTROLS</h3>
+        <p className="mb-2">Choose how to move the paddle.</p>
+        <div className="flex gap-2 flex-wrap">
+          {(["touch", "joystick"] as const).map(mode => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => {
+                localStorage.setItem("bb_controls", mode);
+                window.dispatchEvent(new CustomEvent("controls-changed", { detail: mode }));
+              }}
+              className={`border px-4 py-2 text-[12px] cursor-pointer ${localStorage.getItem("bb_controls") === mode ? "border-neon text-neon bg-neon/10" : "border-line text-dim"}`}
+            >
+              {mode === "touch" ? "Touch" : "Joystick"}
+            </button>
+          ))}
+        </div>
+        <p className="text-[11px] text-dim mt-2">Touch: drag anywhere to move. Joystick: virtual stick at bottom-left.</p>
       </section>
       <section className="panel-arcade p-4 text-[13px] leading-relaxed space-y-2">
         <h3 className="font-pixel text-[10px] text-flame">KNOW BEFORE YOU PLAY</h3>
@@ -89,7 +110,7 @@ export function Settings({ muted, onMute, onClose }: { muted: boolean; onMute: (
         <p><strong>Safety:</strong> catch helpful pickups and dodge curses by moving away from their falling path. Use the name AND badge below, not color alone. Boss attacks can also apply curses. Duration descriptions below are for standard challenges; Duel and boss-applied durations can differ.</p>
       </section>
       <section className="panel-arcade p-4 text-[13px] leading-relaxed">
-        <h3 className="font-pixel text-[10px] text-mag mb-2">BRICKS &amp; ENEMIES</h3>
+        <h3 className="font-pixel text-[10px] text-mag mb-2">BRICKS & ENEMIES</h3>
         <p>Normal bricks break when their HP runs out. Armor is indestructible by normal shots. Purple cursed bricks and poison bricks drop negative pickups. Spitters fire downward, snipers aim shots, shielders are tough, healers restore nearby enemies, and suicide bricks are explosive hazards. Bosses use telegraphed attacks and vulnerable phases; watch warning markers and keep moving.</p>
         <p className="mt-2">Loadout paddle skins are cosmetic. The original Duel ball-skin passives are separate from falling pickups: Heavy changes Duel ball speed slightly and Fortune increases Duel brick score. Skins in Campaign/Siege keep their appearance.</p>
       </section>

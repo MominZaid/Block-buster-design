@@ -12,6 +12,7 @@ export const AD_UNITS = {
     skillCharge: import.meta.env.VITE_ADMOB_SKILL_REWARDED_ID ?? "",
   },
 } as const;
+export const ADMobAppId = import.meta.env.VITE_ADMOB_APP_ID ?? "";
 
 export type RewardedPlacement = "gems" | "extraLife" | "bp" | "skillCharge";
 type AdStatus = "unavailable" | "loading" | "ready" | "earned";
@@ -94,7 +95,7 @@ export async function initAds(): Promise<void> {
   }
 
   // Initialize with app ID (optional, falls back to manifest)
-  await plugin.initialize({ appId: undefined });
+  await plugin.initialize({ appId: ADMobAppId || undefined });
 
   // Push ad unit IDs from .env.local
   await plugin.setAdUnitIds({

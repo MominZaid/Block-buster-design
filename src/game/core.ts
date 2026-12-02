@@ -17,7 +17,7 @@ export const FIRE_DURATION = 10;
 export const MAGMA_CHARGE_TIME = 30;
 export const MAGMA_DURATION = 10;
 export const BOSS_LASER_DURATION = 1.2; // Boss laser attack duration before vanishing
-export const BOSS_MOCK_DURATION = 1.5; // How long boss mock shows
+export const BOSS_MOCK_DURATION = 3.0; // How long boss mock shows
 export const MAX_BALLS = 14;
 export const MAX_PARTICLES = 420;
 
@@ -38,13 +38,17 @@ export interface LoadoutState {
   noAds?: boolean;
 }
 export const SKILL_DEFS: {id:string;name:string;desc:string;color:string;cost:number;tag:string;costGems?:number}[] = [
-  {id:"shield", name:"SHIELD", desc:"Absorbs one enemy shot. Blocks bullets and laser walls.", color:"#58c9ff", cost:620, tag:"SD"},
-  {id:"thunder", name:"THUNDER BALL", desc:"Ball crackles with electricity. On brick hit, flashes white-blue and chains lightning between nearby bricks.", color:"#ffe95c", cost:640, tag:"TD"},
-  {id:"blackhole", name:"BLACK HOLE", desc:"One-time wipeout. Forms at playfield center, pulls in nearby bricks and projectiles, then collapses in a shockwave.", color:"#9b4dff", cost:720, tag:"BH"},
-  {id:"cannon", name:"CANNON BALL", desc:"Fire an explosive shell from your paddle. Damages bricks and bosses.", color:"#ffb02e", cost:660, tag:"CN"},
-  {id:"burst", name:"BURST WAVE", desc:"Expanding ring clears nearby enemy projectiles and damages bricks.", color:"#3ef2ff", cost:680, tag:"BW"},
-  {id:"beam", name:"LASER BEAM", desc:"Vertical beam vaporizes everything in a column. Destroys reinforced blocks.", color:"#ff5ad1", cost:700, tag:"LZ"},
+  {id:"shield", name:"SHIELD", desc:"Absorbs one enemy shot. Blocks bullets and laser walls.", color:"#58c9ff", cost:620, costGems:3, tag:"SD"},
+  {id:"thunder", name:"THUNDER BALL", desc:"Ball crackles with electricity. On brick hit, flashes white-blue and chains lightning between nearby bricks.", color:"#ffe95c", cost:640, costGems:4, tag:"TD"},
+  {id:"blackhole", name:"BLACK HOLE", desc:"One-time wipeout. Forms at playfield center, pulls in nearby bricks and projectiles, then collapses in a shockwave.", color:"#9b4dff", cost:720, costGems:5, tag:"BH"},
+  {id:"cannon", name:"CANNON BALL", desc:"Fire an explosive shell from your paddle. Damages bricks and bosses.", color:"#ffb02e", cost:660, costGems:4, tag:"CN"},
+  {id:"burst", name:"BURST WAVE", desc:"Expanding ring clears nearby enemy projectiles and damages bricks.", color:"#3ef2ff", cost:680, costGems:3, tag:"BW"},
+  {id:"beam", name:"LASER BEAM", desc:"Vertical beam vaporizes everything in a column. Destroys reinforced blocks.", color:"#ff5ad1", cost:700, costGems:5, tag:"LZ"},
+  {id:"hex", name:"HEX SHIELD", desc:"Projects a hexagonal barrier around your paddle that absorbs 3 enemy shots and suicide-fragment impacts. Your ball passes through it freely. Clears at level end.", color:"#58e0ff", cost:750, costGems:5, tag:"HX"},
 ];
+
+/** Maximum charges a single skill can hold. */
+export const MAX_SKILL_CHARGES = 7;
 
 export type BrickKind =
   | "normal"
@@ -57,7 +61,7 @@ export type BrickKind =
   | "suicide"
   | "healer";
 
-export type BossId = "titan" | "viper" | "matriarch" | "colossus" | "eclipse" | "prism" | "glitch";
+export type BossId = "titan" | "viper" | "matriarch" | "colossus" | "eclipse" | "prism" | "glitch" | "gridbreaker" | "berserker";
 
 export type MapId = "void" | "volcano" | "nebula" | "ice" | "crystal" | "factory" | "organic" | "abyss";
 
@@ -146,6 +150,7 @@ export type PowerKind =
   | "igniter"
   | "hammer"
   | "helper"
+  | "hex"
   | "grease"
   | "tiny"
   | "twopaddle"
@@ -182,9 +187,17 @@ export interface Projectile {
   dead: boolean;
   age?: number; // seconds since spawn
   maxAge?: number; // maximum lifetime
+  /** Homing/curvature factor for vexriftShard - 0 = straight, higher = more curved */
+  curve?: number;
+  /** When true, projectile splits into smaller projectiles on brick hit */
+  split?: boolean;
+  /** When true, projectile is from a Vexrift helper - cannot damage boss but can damage player */
+  fromHelper?: boolean;
+  /** When true, projectile is from a summoned boss (Colossus Phase 3) - cannot damage main boss but can damage player */
+  fromSummoned?: boolean;
 }
 
-export interface Beam { x: number; w: number; t: number; max: number; dead: boolean; }
+export interface Beam { x: number; w: number; t: number; max: number; dead: boolean; fromHelper?: boolean; fromSummoned?: boolean; }
 export interface Arc { x1: number; y1: number; x2: number; y2: number; t: number; dead: boolean; grease?: boolean; }
 export interface Meteor { x: number; y: number; warn: number; dead: boolean; }
 export interface Mark { brick: Brick; t: number; }
@@ -274,7 +287,7 @@ export const POWERS: Record<PowerKind, PowerMeta> = {
   chaos: { name: "CHAOS", tag: "CH", color: "#ff2ea6", good: false, duration: 7 },
   gravity: { name: "GRAVITY", tag: "GV", color: "#ffa02e", good: false, duration: 7 },
   invisible: { name: "INVISIBLE", tag: "IV", color: "#9aa7ff", good: false, duration: 7 },
-  teleport: { name: "PHASE SHIFT", tag: "TP", color: "#ff2ea6", good: false, duration: 7 },
+  teleport: { name: "TELEPORT", tag: "TP", color: "#ff2ea6", good: false, duration: 7 },
   blind: { name: "BLIND SPOT", tag: "BD", color: "#8a93a8", good: false, duration: 7 },
   invert: { name: "INVERTED", tag: "IN", color: "#ff8833", good: false, duration: 7 },
   frag: { name: "FRAGMENTED", tag: "FR", color: "#c46bff", good: false, duration: 7 },
@@ -298,6 +311,7 @@ export const POWERS: Record<PowerKind, PowerMeta> = {
   igniter: { name: "COMBO IGNITER", tag: "CI", color: "#ff9d2e", good: true, duration: 7 },
   hammer: { name: "HAMMER SMASH", tag: "HM", color: "#e8ecff", good: true, duration: 7 },
   helper: { name: "HELPER PADDLE", tag: "HP", color: "#7cff4d", good: true, duration: 7 },
+  hex: { name: "HEX SHIELD", tag: "HX", color: "#58e0ff", good: true, duration: 7 },
   grease: { name: "GREASED PADDLE", tag: "GR", color: "#ffd23e", good: false, duration: 7 },
   tiny: { name: "TINY PADDLE", tag: "TY", color: "#ff9d2e", good: false, duration: 7 },
   twopaddle: { name: "SPLIT PADDLE", tag: "2P", color: "#ff4d6d", good: false, duration: 7 },
@@ -413,15 +427,17 @@ export interface BossDef {
   subtitle: string;
 }
 export const BOSSES: Record<BossId, BossDef> = {
-  titan:     { id:"titan",     name:"THE TITAN",      color:"#ff3d3d", edge:"#7a1220", baseHp:180, attacks:["titanBurst","summon"], subtitle:"BURST CANNONADE" },
-  viper:     { id:"viper",     name:"VIPER PRIME",    color:"#c44dff", edge:"#5e1a8f", baseHp:160, attacks:["viperRain","summon"], subtitle:"METEOR RAIN" },
-  matriarch: { id:"matriarch", name:"THE MATRIARCH",  color:"#58ff9b", edge:"#1f8f4f", baseHp:170, attacks:["closingLasers"], subtitle:"CENTER LANE SQUEEZE" },
-  colossus:  { id:"colossus",  name:"COLOSSUS",       color:"#ff9d2e", edge:"#8f5a12", baseHp:190, attacks:["suicideSummon","sniperRush","colossusSummon","summon","greaseBolt"], subtitle:"SUICIDE SIEGE" },
-  eclipse:   { id:"eclipse",   name:"ECLIPSE CORE",   color:"#3ef2ff", edge:"#0a4a66", baseHp:220, attacks:["eclipse","summon"], subtitle:"TOTAL ECLIPSE" },
-  prism:     { id:"prism",     name:"PRISM SENTINEL", color:"#7ef0ff", edge:"#15607a", baseHp:150, attacks:["prismBeams","summon"], subtitle:"MULTI-BEAM ARRAY" },
-  glitch:    { id:"glitch",    name:"THE GLITCH KING",color:"#ff2ea6", edge:"#5e0a38", baseHp:210, attacks:["glitchTeleport","summon"], subtitle:"BALL DESYNC" },
+  titan:       { id:"titan",       name:"THE TITAN",       color:"#ff3d3d", edge:"#7a1220", baseHp:180, attacks:["titanBurst","summon"], subtitle:"BURST CANNONADE" },
+  viper:       { id:"viper",       name:"VIPER PRIME",     color:"#c44dff", edge:"#5e1a8f", baseHp:160, attacks:["viperRain","summon"], subtitle:"METEOR RAIN" },
+  matriarch:   { id:"matriarch",   name:"THE MATRIARCH",   color:"#58ff9b", edge:"#1f8f4f", baseHp:170, attacks:["closingLasers","volley","fakeBalls"], subtitle:"CENTER LANE SQUEEZE" },
+  colossus:    { id:"colossus",    name:"COLOSSUS",        color:"#ff9d2e", edge:"#8f5a12", baseHp:190, attacks:["suicideSummon","sniperRush","colossusSummon","summon","greaseBolt"], subtitle:"SUICIDE SIEGE" },
+  eclipse:     { id:"eclipse",     name:"ECLIPSE CORE",    color:"#3ef2ff", edge:"#0a4a66", baseHp:220, attacks:["eclipse","summon"], subtitle:"TOTAL ECLIPSE" },
+  prism:       { id:"prism",       name:"PRISM SENTINEL",  color:"#7ef0ff", edge:"#15607a", baseHp:150, attacks:["prismBeams"], subtitle:"LASER TARGET" },
+  glitch:      { id:"glitch",      name:"THE GLITCH KING", color:"#ff2ea6", edge:"#5e0a38", baseHp:210, attacks:["glitchTeleport","summon"], subtitle:"BALL DESYNC" },
+  gridbreaker: { id:"gridbreaker", name:"VEXRIFT THE GRIDBREAKER", color:"#00ffff", edge:"#006666", baseHp:200, attacks:["vexriftHelper","sniperVolley","suicideSummon","summon"], subtitle:"CRYSTAL SHARDS" },
+  berserker:   { id:"berserker",   name:"THE BERSERKER",     color:"#ff4d6d", edge:"#8a2035", baseHp:240, attacks:["berserkerRain","berserkerLaser","summon"], subtitle:"ENRAGED ASSAULT" },
 };
-export const BOSS_ORDER: BossId[] = ["prism","glitch"];
+export const BOSS_ORDER: BossId[] = ["prism","glitch","gridbreaker"];
 
 // Campaign is 100 levels — bosses every 5 levels (5,10,15...100).
 export function bossForLevel(lvl: number): BossDef {
@@ -432,6 +448,7 @@ export function bossForLevel(lvl: number): BossDef {
   if (lvl <= 25) return BOSSES.matriarch;
   if (lvl <= 30) return BOSSES.colossus;
   if (lvl <= 35) return BOSSES.eclipse;
+  if (lvl >= 100) return BOSSES.berserker; // THE BERSERKER — final boss
   return BOSSES.glitch;
 }
 

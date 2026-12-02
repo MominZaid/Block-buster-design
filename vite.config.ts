@@ -23,4 +23,23 @@ export default defineConfig({
       "@": path.resolve(__dirname, "src"),
     },
   },
+  build: {
+    // Faster minifier
+    minify: 'esbuild',
+    // Skip sourcemaps in production (saves significant build time)
+    sourcemap: false,
+    // Larger chunks to reduce module overhead
+    chunkSizeWarningLimit: 1000,
+    // Optimize rollup options
+    rollupOptions: {
+      output: {
+        // Single chunk for faster loading
+        manualChunks: undefined,
+      },
+    },
+  },
+  // Optimize dependency pre-bundling
+  optimizeDeps: {
+    include: ['react', 'react-dom'],
+  },
 });

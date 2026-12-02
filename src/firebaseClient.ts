@@ -6,17 +6,21 @@ import {
 } from "firebase/analytics";
 import {
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
   FacebookAuthProvider,
   GoogleAuthProvider,
   getAuth,
+  linkWithCredential,
   linkWithPopup,
   onAuthStateChanged,
-  signInAnonymously,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
   updateProfile,
   type User,
 } from "firebase/auth";
+export type { User } from "firebase/auth";
 import {
   doc,
   getDoc,
@@ -27,24 +31,27 @@ import {
 import type { LoadoutState } from "./game/versus";
 
 const env = import.meta.env;
-const config = {
-  apiKey: env.VITE_FIREBASE_API_KEY?.trim(),
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN?.trim(),
-  projectId: env.VITE_FIREBASE_PROJECT_ID?.trim(),
-  appId: env.VITE_FIREBASE_APP_ID?.trim(),
-  measurementId: env.VITE_FIREBASE_MEASUREMENT_ID?.trim(),
-};
-export const firebaseConfigured = Object.values(config).every((value) => Boolean(value));
+const apiKey = env.VITE_FIREBASE_API_KEY?.trim();
+const authDomain = env.VITE_FIREBASE_AUTH_DOMAIN?.trim();
+const projectId = env.VITE_FIREBASE_PROJECT_ID?.trim();
+const appId = env.VITE_FIREBASE_APP_ID?.trim();
+const measurementId = env.VITE_FIREBASE_MEASUREMENT_ID?.trim();
+
+// Firebase app requires: apiKey, authDomain, projectId, appId
+// measurementId is optional (for Analytics)
+export const firebaseConfigured = Boolean(apiKey && authDomain && projectId && appId);
+
+const config = { apiKey, authDomain, projectId, appId, measurementId };
 const app = firebaseConfigured
-  ? (getApps().length ? getApp() : initializeApp(config as {apiKey:string; authDomain:string; projectId:string; appId:string; measurementId:string}))
+  ? (getApps().length ? getApp() : initializeApp(config))
   : null;
 export const auth = app ? getAuth(app) : null;
 const db = app ? getFirestore(app) : null;
 
-/** Google Analytics for Firebase. `measurementId` (G-XXXXXXX) is optional —
- *  Analytics still initializes and logs events when absent, but no data is
- *  reported to GA4. The API secret is only needed for server-side measurement
- *  protocol; the client SDK sends events automatically. */
+/** Google Analytics for Firebase. `measurementId` (G-XXXXXXX) is optional and
+ *  does NOT gate `firebaseConfigured` — only the core app fields do. Analytics
+ *  is initialized here only when a measurement ID is present; without it,
+ *  `trackEvent` is a no-op and no GA4 data is reported. */
 let analytics: Analytics | null = null;
 if (app && config.measurementId) {
   // getAnalytics is safe to call once per app; it auto-creates the gtag script.
@@ -77,10 +84,6 @@ function requireDb() {
 export function watchAuth(callback:(user:User|null)=>void) {
   return auth ? onAuthStateChanged(auth, callback) : () => undefined;
 }
-export async function startGuestSession() {
-  const current = requireAuth();
-  return current.currentUser ?? (await signInAnonymously(current)).user;
-}
 
 function isNativeContainer() {
   const cap = (window as Window & { Capacitor?: { isNativePlatform?:()=>boolean } }).Capacitor;
@@ -106,18 +109,55 @@ export async function endSession() {
   await signOut(requireAuth());
 }
 
-/** Create an account with email and password. Links to existing anonymous guest if present. */
+/** Sign in with email and password. Does NOT link to guest - just signs in. */
+export async function signInWithEmail(email: string, password: string): Promise<User> {
+  const current = requireAuth();
+  const trimmedEmail = email.trim();
+  if (!trimmedEmail) throw new Error("Email is required");
+  if (!password) throw new Error("Password is required");
+
+  const result = await signInWithEmailAndPassword(current, trimmedEmail, password);
+  return result.user;
+}
+
+/** Link an email/password credential to the current anonymous user.
+ *  This converts a guest account to a permanent email/password account. */
+export async function linkGuestToEmail(email: string, password: string): Promise<User> {
+  const current = requireAuth();
+  const trimmedEmail = email.trim();
+  if (!trimmedEmail) throw new Error("Email is required");
+  if (!password) throw new Error("Password is required");
+
+  const guest = current.currentUser;
+  if (!guest || !guest.isAnonymous) {
+    throw new Error("No active guest session to link");
+  }
+
+  const credential = EmailAuthProvider.credential(trimmedEmail, password);
+  const result = await linkWithCredential(guest, credential);
+  return result.user;
+}
+
+/** Create an account with email and password. Does NOT link to anonymous users
+ *  (users must explicitly use LINK TO EMAIL instead).
+ *  Throws error with code 'auth/email-already-in-use' if email already registered. */
 export async function signUpWithEmail(email: string, password: string, displayName?: string) {
   const current = requireAuth();
-  const user = current.currentUser;
-  if (user && user.isAnonymous) {
-    const credential = await createUserWithEmailAndPassword(current, email, password);
-    await updateProfile(credential.user, displayName ? { displayName } : {});
-    return credential.user;
-  }
-  const credential = await createUserWithEmailAndPassword(current, email, password);
+  const trimmedEmail = email.trim();
+  if (!trimmedEmail) throw new Error("Email is required");
+  // Note: We do NOT link to existing anonymous user here.
+  // If a guest wants to link, they should use LINK TO EMAIL flow instead.
+  const credential = await createUserWithEmailAndPassword(current, trimmedEmail, password);
   if (displayName) await updateProfile(credential.user, { displayName });
   return credential.user;
+}
+
+/** Send a password reset email to the given email address. */
+export async function resetPasswordWithEmail(email: string): Promise<void> {
+  const current = requireAuth();
+  const trimmedEmail = email.trim();
+  if (!trimmedEmail) throw new Error("Email is required");
+  await sendPasswordResetEmail(current, trimmedEmail);
 }
 
 function validateSnapshot(value:unknown): CloudSnapshot {
@@ -144,4 +184,18 @@ export async function readCloudSnapshot(uid:string):Promise<CloudSnapshot|null> 
   const result=await getDoc(doc(firestore,"users",uid,"gameSaves","main"));
   if (!result.exists()) return null;
   return validateSnapshot(result.data().snapshot);
+}
+
+/** Get the currently signed-in user, or null if no user is signed in. */
+export function getCurrentUser(): User|null {
+  return auth?.currentUser ?? null;
+}
+
+/** Get guest nickname from localStorage for the current session */
+export function getGuestNickname(): string {
+  try {
+    return localStorage.getItem("guestNickname") || "";
+  } catch {
+    return "";
+  }
 }

@@ -485,6 +485,48 @@ function drawHelper(ctx: CanvasRenderingContext2D, e: Engine) {
   ctx.fillText("HELPER", h.x, HELPER_Y - 14);
 }
 
+function drawBossGuards(ctx: CanvasRenderingContext2D, e: Engine) {
+  if (!e.bossGuards || e.bossGuards.length === 0) return;
+  for (const g of e.bossGuards) {
+    if (g.dead) continue;
+    // INVISIBLE helpers - don't render the paddle body
+    // Only show a subtle indicator when they attack
+    if (g.invisible) continue;
+
+    const x = g.x - g.w / 2;
+    const ratio = Math.max(0, Math.min(1, g.life / (15 + (e.bossPhase - 1) * 3)));
+
+    // Helper paddle visual
+    const grad = ctx.createLinearGradient(0, g.y, 0, g.y + PADDLE_H);
+    grad.addColorStop(0, "rgba(0,255,255,0.3)");
+    grad.addColorStop(0.5, "rgba(0,200,200,0.2)");
+    grad.addColorStop(1, "rgba(0,100,100,0.2)");
+    ctx.fillStyle = grad;
+    rr(ctx, x, g.y, g.w, PADDLE_H, 8);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(0,255,255,0.5)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([7, 5]);
+    ctx.lineDashOffset = -e.t * 22;
+    rr(ctx, x, g.y, g.w, PADDLE_H, 8);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.lineDashOffset = 0;
+
+    // remaining-time bar
+    ctx.fillStyle = "rgba(6,12,26,0.85)";
+    rr(ctx, x, g.y - 9, g.w, 5, 2);
+    ctx.fill();
+    ctx.fillStyle = ratio < 0.3 ? "#ff3d5a" : "#00ffff";
+    rr(ctx, x, g.y - 9, Math.max(2, g.w * ratio), 5, 2);
+    ctx.fill();
+    ctx.font = `6px ${PX}`;
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(0,255,255,0.8)";
+    ctx.fillText("VEXRIFT HELPER", g.x, g.y - 14);
+  }
+}
+
 function drawBlackHole(ctx: CanvasRenderingContext2D, e: Engine) {
   if (!e.blackHole.active) return;
   const bh = e.blackHole;
@@ -700,7 +742,7 @@ function drawChips(ctx: CanvasRenderingContext2D, e: Engine) {
   if (e.fx.chaos > 0) add("CHAOS", e.fx.chaos, "#ff2ea6");
   if (e.fx.gravity > 0) add("GRAVITY", e.fx.gravity, "#ffa02e");
   if (e.fx.invisible > 0) add("INVIS", e.fx.invisible, "#9aa7ff");
-  if (e.fx.teleport > 0) add("PHASE", e.fx.teleport, "#ff2ea6");
+  if (e.fx.teleport > 0) add("TELEPORT", e.fx.teleport, "#ff2ea6");
   if (e.fx.dilate > 0) add("DILATE", e.fx.dilate, "#7ef0ff");
   if (e.fx.blind > 0) add("BLIND", e.fx.blind, "#8a93a8");
   if (e.fx.invert > 0) add("INVERT", e.fx.invert, "#ff8833");
@@ -711,41 +753,73 @@ function drawChips(ctx: CanvasRenderingContext2D, e: Engine) {
   if (e.fx.stickybad > 0) add("PRANK", e.fx.stickybad, "#c44dff");
   if (e.fx.heavy > 0) add("HEAVY", e.fx.heavy, "#8a93a8");
   if (e.fx.ballshrink > 0) add("MINI", e.fx.ballshrink, "#7ef0ff");
-  if (e.shieldCharges > 0) chips.push({ label: `SHIELD ${e.shieldCharges}`, color: "#58c9ff" });
   if (e.mode === "daily" || e.mode === "weekly") {
     const total = e.challenge?.quests.length ?? 0;
     if (total > 0) chips.push({ label: `QUESTS ${e.questsDone.length}/${total}`, color: "#ffcf4d" });
   }
-  if (e.drillCharges > 0) chips.push({ label: `DRILL x${e.drillCharges}`, color: "#b0bcd8" });
-  if (e.goldenHits > 0) chips.push({ label: `GOLD x${e.goldenHits}`, color: "#ffcf4d" });
-  if (e.shieldFlash > 0) chips.push({ label: `SHIELD ${Math.max(0, Math.floor(e.shieldCharges))}`, color: "#58c9ff" });
   if (e.marks.length > 0) chips.push({ label: `TAGGED ${e.marks.length}`, color: "#ffd23e" });
 
-  if (chips.length === 0) return;
-  const cw = (l: string) => l.length * 7 + 14;
-  let total = chips.reduce((s, c) => s + cw(c.label) + 8, -8);
-  while (total > W - 24 && chips.length > 1) {
-    const last = chips.pop();
-    if (!last) break;
-    total -= cw(last.label) + 8;
+  // Draw timed effect chips at bottom-center
+  if (chips.length > 0) {
+    const cw = (l: string) => l.length * 7 + 14;
+    let total = chips.reduce((s, c) => s + cw(c.label) + 8, -8);
+    while (total > W - 24 && chips.length > 1) {
+      const last = chips.pop();
+      if (!last) break;
+      total -= cw(last.label) + 8;
+    }
+    let x = W / 2 - total / 2;
+    const y = H - 20;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `7px ${PX}`;
+    for (const c of chips) {
+      const w = cw(c.label);
+      ctx.fillStyle = "rgba(8,12,28,0.85)";
+      rr(ctx, x, y, w, 16, 4);
+      ctx.fill();
+      ctx.strokeStyle = c.color;
+      ctx.lineWidth = 1;
+      rr(ctx, x + 0.5, y + 0.5, w - 1, 15, 4);
+      ctx.stroke();
+      ctx.fillStyle = c.color;
+      ctx.fillText(c.label, x + w / 2, y + 9);
+      x += w + 8;
+    }
   }
-  let x = W / 2 - total / 2;
-  const y = H - 20;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.font = `7px ${PX}`;
-  for (const c of chips) {
-    const w = cw(c.label);
-    ctx.fillStyle = "rgba(8,12,28,0.85)";
-    rr(ctx, x, y, w, 16, 4);
-    ctx.fill();
-    ctx.strokeStyle = c.color;
-    ctx.lineWidth = 1;
-    rr(ctx, x + 0.5, y + 0.5, w - 1, 15, 4);
-    ctx.stroke();
-    ctx.fillStyle = c.color;
-    ctx.fillText(c.label, x + w / 2, y + 9);
-    x += w + 8;
+
+  // Draw skill charges (Shield / Drill / Gold / Hex Shield) in a right-center vertical panel
+  // Hex shield is shown as a timer (seconds remaining), distinct from the SHIELD charge count
+  const skillChargeChips: { label: string; color: string }[] = [];
+  if (e.shieldCharges > 0) skillChargeChips.push({ label: `SHIELD ${e.shieldCharges}`, color: "#58c9ff" });
+  if (e.drillCharges > 0) skillChargeChips.push({ label: `DRILL x${e.drillCharges}`, color: "#b0bcd8" });
+  if (e.goldenHits > 0) skillChargeChips.push({ label: `GOLD x${e.goldenHits}`, color: "#ffcf4d" });
+  if (e.hexShieldTimer > 0) skillChargeChips.push({ label: `HEX ${Math.ceil(e.hexShieldTimer)}s`, color: "#58e0ff" });
+
+  if (skillChargeChips.length > 0) {
+    const chipW = 84;
+    const chipH = 18;
+    const gap = 6;
+    const rightX = W - 14 - chipW; // 14px from right edge
+    const totalHeight = skillChargeChips.length * (chipH + gap) - gap;
+    const startY = H / 2 - totalHeight / 2;
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.font = `7px ${PX}`;
+    for (let i = 0; i < skillChargeChips.length; i++) {
+      const chip = skillChargeChips[i];
+      const chipY = startY + i * (chipH + gap);
+      ctx.fillStyle = "rgba(8,12,28,0.85)";
+      rr(ctx, rightX, chipY, chipW, chipH, 4);
+      ctx.fill();
+      ctx.strokeStyle = chip.color;
+      ctx.lineWidth = 1;
+      rr(ctx, rightX + 0.5, chipY + 0.5, chipW - 1, chipH - 1, 4);
+      ctx.stroke();
+      ctx.fillStyle = chip.color;
+      ctx.fillText(chip.label, rightX + 6, chipY + chipH / 2);
+    }
   }
 }
 
@@ -876,8 +950,7 @@ export function draw(e: Engine) {
     ctx.strokeRect(5, 5, W - 10, H - 10);
   }
 
-  if (e.screen !== "menu") {
-    // toxic clouds
+  // toxic clouds
     for (const c of e.clouds) {
       const cg = ctx.createRadialGradient(c.x, c.y, 8, c.x, c.y, c.r);
       cg.addColorStop(0, "rgba(141,255,77,0.22)");
@@ -1166,9 +1239,45 @@ export function draw(e: Engine) {
     }
 
     drawHelper(ctx, e);
+    drawBossGuards(ctx, e);
     drawBlackHole(ctx, e);
-    drawPaddle(ctx, e);
     drawBalls(ctx, e);
+    drawPaddle(ctx, e);
+
+    // Virtual joystick (only when controls="joystick" and playing)
+    if (e.controls === "joystick" && e.screen === "playing" && !e.paused) {
+      const baseX = 60;
+      const baseY = H - 60;
+      const joystickDir = e.getJoystickDir();
+      // Base ring
+      ctx.save();
+      ctx.globalAlpha = 0.3;
+      ctx.fillStyle = "#00ffff";
+      ctx.beginPath();
+      ctx.arc(baseX, baseY, 60, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      // Direction indicator
+      if (joystickDir !== 0) {
+        const angle = Math.asin(joystickDir) * 0.8;
+        ctx.strokeStyle = "#00ffff";
+        ctx.lineWidth = 3;
+        ctx.setLineDash([8, 4]);
+        ctx.beginPath();
+        ctx.moveTo(baseX, baseY);
+        ctx.lineTo(baseX + Math.cos(angle) * 48, baseY + Math.sin(angle) * 48);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      // Knob
+      ctx.fillStyle = "#00ffff";
+      ctx.globalAlpha = 0.5;
+      ctx.beginPath();
+      ctx.arc(baseX + joystickDir * 30, baseY, 40, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.restore();
+    }
 
     // particles
     for (const p of e.particles) {
@@ -1186,9 +1295,6 @@ export function draw(e: Engine) {
     ctx.globalAlpha = 1;
 
     drawHeatBar(ctx, e);
-  }
-
-  ctx.restore();
 
   if (e.sniperAim && e.screen === "playing" && !e.paused) {
     const a = 0.1 + 0.09 * Math.sin(e.t * 14);
@@ -1405,4 +1511,6 @@ export function draw(e: Engine) {
   v.addColorStop(1, "rgba(0,0,0,0.5)");
   ctx.fillStyle = v;
   ctx.fillRect(0, 0, W, H);
+
+  ctx.restore();
 }

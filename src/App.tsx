@@ -76,13 +76,15 @@ const PALETTE: {label:string, kind:BrickKind|"empty", color:string, hp:number, i
   {label:"SUICIDE",     kind:"suicide",  color:"#ff9d2e", hp:1,    icon:"⚡"},
   {label:"HEALER",      kind:"healer",   color:"#58ff9b", hp:3,    icon:"+"},
   {label:"ARMOR",       kind:"armor",    color:"#6a7488", hp:9999, icon:"▩", armor:true},
-  {label:"BOSS TITAN",  kind:"boss",     color:"#ff3d3d", hp:120,  icon:"♦", bossId:"titan"},
-  {label:"BOSS VIPER",  kind:"boss",     color:"#c44dff", hp:150,  icon:"♦", bossId:"viper"},
-  {label:"BOSS MATRI",  kind:"boss",     color:"#58ff9b", hp:170,  icon:"♦", bossId:"matriarch"},
-  {label:"BOSS COLOS",  kind:"boss",     color:"#ff9d2e", hp:190,  icon:"♦", bossId:"colossus"},
-  {label:"BOSS ECLIP",  kind:"boss",     color:"#3ef2ff", hp:220,  icon:"♦", bossId:"eclipse"},
-  {label:"BOSS PRISM",  kind:"boss",     color:"#7ef0ff", hp:150,  icon:"♦", bossId:"prism"},
-  {label:"BOSS GLITCH", kind:"boss",     color:"#ff2ea6", hp:260,  icon:"♦", bossId:"glitch"},
+  {label:"BOSS TITAN",  kind:"boss",   color:"#ff3d3d", hp:180,  icon:"♦", bossId:"titan"},
+  {label:"BOSS VIPER",  kind:"boss",   color:"#c44dff", hp:160,  icon:"♦", bossId:"viper"},
+  {label:"BOSS MATRI",  kind:"boss",   color:"#58ff9b", hp:170,  icon:"♦", bossId:"matriarch"},
+  {label:"BOSS COLOS",  kind:"boss",   color:"#ff9d2e", hp:190,  icon:"♦", bossId:"colossus"},
+  {label:"BOSS ECLIP",  kind:"boss",   color:"#3ef2ff", hp:220,  icon:"♦", bossId:"eclipse"},
+  {label:"BOSS PRISM",  kind:"boss",   color:"#7ef0ff", hp:150,  icon:"♦", bossId:"prism"},
+  {label:"BOSS GLITCH", kind:"boss",   color:"#ff2ea6", hp:210,  icon:"♦", bossId:"glitch"},
+  {label:"BOSS VEXRIFT", kind:"boss",  color:"#00ffff", hp:200,  icon:"♦", bossId:"gridbreaker"},
+  {label:"BOSS BERSERK", kind:"boss",  color:"#ff4d6d", hp:240,  icon:"♦", bossId:"berserker"},
 ];
 
 function Builder({onClose, engineRef}:{onClose:()=>void, engineRef: React.MutableRefObject<Engine|null>}){
@@ -112,7 +114,7 @@ function Builder({onClose, engineRef}:{onClose:()=>void, engineRef: React.Mutabl
     <div className="absolute inset-0 z-10 bg-arcade overflow-auto">
       <div className="absolute inset-0 bg-grid opacity-30"/>
       <div className="relative min-h-full flex flex-col items-center p-4 gap-3">
-        <div className="flex items-center gap-3 w-full max-w-[860px]">
+        <div className="sticky top-0 z-10 flex items-center gap-3 w-full max-w-[860px] bg-arcade pb-2 border-b border-line">
           <button onClick={onClose} className="font-pixel text-[8px] border border-line px-3 py-2 bg-[#0b1022] text-dim hover:text-ink flex items-center gap-2 cursor-pointer"><IconBack/> BACK</button>
           <h2 className="font-pixel text-[13px] text-neon">SANDBOX BUILDER</h2>
           <span className="font-pixel text-[7px] text-dim">DESIGN · PLAY</span>
@@ -395,7 +397,7 @@ function GemShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutSta
 
 // ------------------------------------------------------------------ LOADOUT
 
-function Loadout({loadout,onChange,onClose}:{loadout:LoadoutState,onChange:(l:LoadoutState)=>void,onClose:()=>void}){
+function Loadout({loadout,onChange,onClose,handleWatchGemsAd,handleWatchBPAd}:{loadout:LoadoutState,onChange:(l:LoadoutState)=>void,onClose:()=>void,handleWatchGemsAd:()=>void,handleWatchBPAd:()=>void}){
   const [previewPaddle,setPreviewPaddle]=useState<string|null>(null);
   const [previewBall,setPreviewBall]=useState<string|null>(null);
   const [buyError,setBuyError]=useState<string|null>(null);
@@ -405,7 +407,6 @@ function Loadout({loadout,onChange,onClose}:{loadout:LoadoutState,onChange:(l:Lo
   const setBall=(id:string)=>{ onChange({...loadout, ball:id}); };
   // Duel match counts are not a Loadout progression currency; cosmetics use BP or Gems.
   // All skins are currently unlockable (no special requirements)
-  const isUnlockable = true;
   const buyPaddle=(p:{id:string,cost:number,costGems?:number})=>{
     if(p.costGems && p.costGems>0){
       if(loadout.gems < p.costGems){ setBuyError(`Not enough gems — need ${p.costGems}`); return; }
@@ -435,7 +436,7 @@ function Loadout({loadout,onChange,onClose}:{loadout:LoadoutState,onChange:(l:Lo
     <div className="absolute inset-0 z-10 bg-arcade overflow-auto">
       <div className="absolute inset-0 bg-grid opacity-30"/>
       <div className="relative min-h-full flex flex-col items-center p-4 gap-3">
-        <div className="flex items-center gap-3 w-full max-w-[860px]">
+        <div className="sticky top-0 z-10 flex items-center gap-3 w-full max-w-[860px] bg-arcade pb-2 border-b border-line">
           <button onClick={onClose} className="font-pixel text-[8px] border border-line px-3 py-2 bg-[#0b1022] text-dim hover:text-ink flex items-center gap-2 cursor-pointer"><IconBack/> BACK</button>
           <h2 className="font-pixel text-[14px] text-flame text-glow-fire">LOADOUT</h2>
           <span className="font-pixel text-[7px] text-dim">PREVIEW · BUY · EQUIP</span>
@@ -791,26 +792,6 @@ function SkillShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutS
                 )}
               </div>
               {priceGems > 0 && <div className="font-pixel text-[4px] text-mag/70">PREMIUM</div>}
-              {/* Watch Ad for skill charge (1 per ad, no daily limit) */}
-              {!lockedByOtherCharge && !atMax && owned > 0 && (
-                <button
-                  onClick={() => {
-                    setBuyError(null);
-                    showSkillChargeAd((result) => {
-                      if (result.status === "earned") {
-                        const nextCharges = { ...loadout.skillCharges, [s.id]: owned + 1 };
-                        onChange({ ...loadout, skillCharges: nextCharges });
-                        saveLoadout({ ...loadout, skillCharges: nextCharges });
-                      }
-                    });
-                  }}
-                  className="mt-2 w-full flex items-center justify-center gap-1 px-2 py-1.5 border-neon text-neon hover:bg-neon/10 text-[7px] font-pixel cursor-pointer transition-all"
-                  title="Watch a rewarded ad to earn 1 charge"
-                >
-                  <IconRewardedAd/>
-                  <span>WATCH AD · +1 CHARGE</span>
-                </button>
-              )}
             </button>
           );
         })}
@@ -995,6 +976,19 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,onWatchG
       <div className="absolute inset-0 bg-grid"/>
       <button onClick={onMute} className="absolute top-3 right-3 z-30 text-dim hover:text-ink p-2 cursor-pointer" title="Mute (M)"><IconSound off={muted}/></button>
       <div className="relative min-h-full flex flex-col items-center justify-center gap-2.5 px-4 py-5">
+        {/* Tip Section at TOP with Settings/Guide & Account/Sync buttons */}
+        <div className="max-w-[520px] w-full panel-arcade p-3 border-ember/50 mb-4">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-ember font-pixel text-[7px]">💡 TIP</span>
+            <span className="font-pixel text-[6px] text-dim ml-auto">Changes every 8s</span>
+          </div>
+          <div className="font-pixel text-[7px] text-ink text-center leading-snug mb-3">{TIPS[tipIdx]}</div>
+          <div className="flex items-center justify-center gap-2">
+            <button type="button" onClick={()=>{onMute();}} className="border border-neon bg-[#0b1022] text-neon px-3 py-2 font-pixel text-[8px] cursor-pointer" title="Settings / Guide">SETTINGS / GUIDE</button>
+            <button type="button" onClick={()=>{}} className="border border-flame bg-[#0b1022] text-flame px-3 py-2 font-pixel text-[8px] cursor-pointer" title="Account / Sync">ACCOUNT / SYNC</button>
+          </div>
+        </div>
+
         <div className="flex items-center gap-2 mb-1">
           {["#ff4d6d","#ff9d2e","#ffd23e","#58ff9b","#3ef2ff"].map((c,i)=>(<div key={i} className="w-8 h-2.5 anim-float" style={{background:c, animationDelay:`${i*0.15}s`, boxShadow:`0 0 10px ${c}`}}/>))}
         </div>
@@ -1050,15 +1044,6 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,onWatchG
               <IconRewardedAd/> WATCH REWARDED AD · +400 BP
             </button>
           </div>
-        </div>
-
-        {/* Random Tips */}
-        <div className="max-w-[520px] w-full panel-arcade p-3 border-ember/50">
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-ember font-pixel text-[7px]">💡 TIP</span>
-            <span className="font-pixel text-[6px] text-dim ml-auto">Changes every 8s</span>
-          </div>
-          <div className="font-pixel text-[7px] text-ink text-center leading-snug">{TIPS[tipIdx]}</div>
         </div>
 
         <div className="grid grid-cols-2 gap-3 max-w-[520px] w-full">
@@ -1304,6 +1289,7 @@ export default function App(){
   const versusCanvasRef=useRef<HTMLCanvasElement>(null);
   const [screen,setScreen]=useState<Screen>("menu"); const [stats,setStats]=useState<Stats|null>(null);
   const [hs,setHs]=useState<Hs>(loadHs); const [muted,setMuted]=useState(false);
+  const [controls,setControls]=useState<"touch"|"joystick">(() => (localStorage.getItem("bb_controls") as "touch"|"joystick") || "touch");
   const [builderOpen,setBuilderOpen]=useState(false);
   const [loadoutOpen,setLoadoutOpen]=useState(false);
   const [settingsOpen,setSettingsOpen]=useState(false);
@@ -1312,6 +1298,15 @@ export default function App(){
   const [importBanner,setImportBanner]=useState<string|null>(null);
   const [duelPrompt,setDuelPrompt]=useState(false);
   const [confirmExit,setConfirmExit]=useState(false);
+  // Listen for control mode changes from Settings
+  useEffect(() => {
+    const handler = (e: CustomEvent) => {
+      const mode = e.detail as "touch" | "joystick";
+      setControls(mode);
+    };
+    window.addEventListener("controls-changed", handler as EventListener);
+    return () => window.removeEventListener("controls-changed", (handler as EventListener));
+  }, []);
   // Versus state lives in a ref to avoid re-renders 60×/s
   const versusRef=useRef<VersusState|null>(null);
   const versusEndRef=useRef<boolean>(false);
@@ -1374,6 +1369,8 @@ export default function App(){
 
   useEffect(()=>{
     const canvas=canvasRef.current; if(!canvas) return; const eng=new Engine(canvas, handleScreen, handleBP, handleGems); engineRef.current=eng;
+    // Apply saved control preference to engine
+    eng.setControls(controls);
     initAds().catch(console.error);
     // Show banner on menu (will show when menu is active)
     if (!loadout.noAds) setBannerVisible(true);
@@ -1384,6 +1381,8 @@ export default function App(){
   },[handleScreen,handleBP]);
 
   const eng=()=>engineRef.current; const ui=()=>eng()?.sfx.ui();
+  // Sync controls setting to engine when it changes
+  useEffect(()=>{ engineRef.current?.setControls(controls); },[controls]);
   useEffect(()=>{ engineRef.current?.setSkins(loadout.paddle, loadout.ball); },[loadout.paddle, loadout.ball]);
   useEffect(()=>{ engineRef.current?.setShields(loadout.shields ?? 0); },[loadout.shields]);
   useEffect(()=>{ engineRef.current?.applySkillCharges(loadout.skillCharges ?? {}); },[loadout.skillCharges]);
@@ -1696,7 +1695,7 @@ export default function App(){
         )}
 
         {builderOpen ? <Builder onClose={()=>setBuilderOpen(false)} engineRef={engineRef}/> :
-         loadoutOpen ? <Loadout loadout={loadout} onChange={(l)=>{ setLoadoutState(l); saveLoadout(l); }} onClose={()=>setLoadoutOpen(false)}/> :
+         loadoutOpen ? <Loadout loadout={loadout} onChange={(l)=>{ setLoadoutState(l); saveLoadout(l); }} onClose={()=>setLoadoutOpen(false)} handleWatchGemsAd={handleWatchGemsAd} handleWatchBPAd={handleWatchBPAd}/> :
           <>
             {screen==="menu" && <Menu hs={hs} muted={muted} onStart={start} onMute={toggleMute} onBuilder={()=>setBuilderOpen(true)} onLoadout={()=>setLoadoutOpen(true)} onDuelPrompt={()=>setDuelPrompt(true)} onWatchGemsAd={handleWatchGemsAd} onWatchBPAd={handleWatchBPAd}/>}
             {screen==="paused" && <Paused muted={muted} onResume={()=>{ui(); eng()?.togglePause();}} onRetry={()=>{ui(); eng()?.retry();}} onMenu={()=>{ui(); eng()?.toMenu();}} onMute={toggleMute}/>}
@@ -1729,8 +1728,8 @@ export default function App(){
         )}
         {settingsOpen && <Settings muted={muted} onMute={toggleMute} onClose={()=>setSettingsOpen(false)}/>}
         {accountOpen && <CloudAccountPanel
-          snapshot={{schemaVersion:1,loadout:{...loadout},highScores:{...hs}}}
-          onRestore={(cloud:CloudSnapshot)=>{
+          getLocalSnapshot={() => ({schemaVersion:1, loadout:{...loadout}, highScores:{...hs}})}
+          applyCloudSnapshot={(cloud:CloudSnapshot)=>{
             const nextLoadout={...loadout,...cloud.loadout};
             setLoadoutState(nextLoadout); saveLoadout(nextLoadout);
             const nextHs={...loadHs(),...cloud.highScores};
