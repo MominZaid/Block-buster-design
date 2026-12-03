@@ -492,32 +492,32 @@ export class Engine {
     const meta=POWERS[kind]; if(meta.good) this.sfx.powerGood(); else this.sfx.powerBad(); this.toast={text:meta.name,color:meta.color,t:1.1}; const fx=this.fx;
     const dur = meta.duration ?? 7;
     switch(kind){
-      case "wide": fx.wide += dur; break;
+      case "wide": fx.wide = Math.max(fx.wide, dur); break;
       case "multi": this.spawnExtra(3); break;
-      case "slow": fx.slow += dur; break;
-      case "magnet": fx.magnet += dur; break;
-      case "freeze": fx.freeze += dur; break;
-      case "ghost": fx.ghost += dur; break;
+      case "slow": fx.slow = Math.max(fx.slow, dur); break;
+      case "magnet": fx.magnet = Math.max(fx.magnet, dur); break;
+      case "freeze": fx.freeze = Math.max(fx.freeze, dur); break;
+      case "ghost": fx.ghost = Math.max(fx.ghost, dur); break;
       case "life": this.lives = Math.min(10, this.lives + 1); break;
       case "bomb":{ this.score+=500; for(const b of [...this.bricks]) if(!b.dead&&!b.armor) this.destroyBrick(b,false); this.flash=Math.max(this.flash,0.5); this.shake=Math.max(this.shake,10); this.sfx.explosion(); break; }
       case "split": this.spawnExtra(2); break;
       case "sticky": this.pendingSticky = true; break;
-      case "fast": fx.fast += dur; break;
-      case "shrink": fx.shrink += dur; break;
-      case "poison": fx.poison += dur; break;
-      case "chaos": fx.chaos += dur; fx.chaosTick = 0.01; break;
-      case "gravity": fx.gravity += dur; break;
-      case "invisible": fx.invisible += dur; break;
-      case "teleport": fx.teleport += dur; this.toast={text:"TELEPORT CURSE!",color:"#ff2ea6",t:1.2}; break;
-      case "blind": fx.blind += dur; break;
-      case "invert": fx.invert += dur; this.shake = Math.max(this.shake, 9); break;
-      case "frag": fx.frag += dur; break;
-      case "grease": fx.grease += dur; break;
-      case "tiny": fx.tiny += dur; break;
-      case "twopaddle": fx.twopaddle += dur; break;
-      case "stickybad": fx.stickybad += dur; break;
-      case "heavy": fx.heavy += dur; break;
-      case "ballshrink": fx.ballshrink += dur; break;
+      case "fast": fx.fast = Math.max(fx.fast, dur); break;
+      case "shrink": fx.shrink = Math.max(fx.shrink, dur); break;
+      case "poison": fx.poison = Math.max(fx.poison, dur); break;
+      case "chaos": fx.chaos = Math.max(fx.chaos, dur); fx.chaosTick = 0.01; break;
+      case "gravity": fx.gravity = Math.max(fx.gravity, dur); break;
+      case "invisible": fx.invisible = Math.max(fx.invisible, dur); break;
+      case "teleport": fx.teleport = Math.max(fx.teleport, dur); this.toast={text:"TELEPORT CURSE!",color:"#ff2ea6",t:1.2}; break;
+      case "blind": fx.blind = Math.max(fx.blind, dur); break;
+      case "invert": fx.invert = Math.max(fx.invert, dur); this.shake = Math.max(this.shake, 9); break;
+      case "frag": fx.frag = Math.max(fx.frag, dur); break;
+      case "grease": fx.grease = Math.max(fx.grease, dur); break;
+      case "tiny": fx.tiny = Math.max(fx.tiny, dur); break;
+      case "twopaddle": fx.twopaddle = Math.max(fx.twopaddle, dur); break;
+      case "stickybad": fx.stickybad = Math.max(fx.stickybad, dur); break;
+      case "heavy": fx.heavy = Math.max(fx.heavy, dur); break;
+      case "ballshrink": fx.ballshrink = Math.max(fx.ballshrink, dur); break;
       case "shield": this.shieldCharges += 3; break;
       case "nova":{ for(const b of [...this.bricks]) if(!b.dead&&!b.armor&&b.hp<5) this.destroyBrick(b,false); this.flash=Math.max(this.flash,0.8); this.shake=Math.max(this.shake,16); this.sfx.explosion(); break; }
       case "dilate": fx.dilate += 15; break;
@@ -1667,7 +1667,7 @@ export class Engine {
           this.projectiles.push({x:cx+(i-(seekers-1)/2)*14,y:cy,vx:dx/len*seekerSpeed,vy:dy/len*seekerSpeed,r:4.2,kind:"snipe",dead:false, fromSummoned: true});
         }
         const duration = 4 + (phase-1)*1.5;
-        this.fx.teleport += duration;
+        this.fx.teleport = Math.max(this.fx.teleport, duration);
         this.bossGlitchT += duration; this.bossGlitchNext = Math.min(this.bossGlitchNext||0.85,0.85/phase);
         this.bossGlitchFlash = 0.3; this.sfx.lock();
         this.sfx.shoot();
@@ -1774,7 +1774,7 @@ export class Engine {
       case "eclipse": {
         // Eclipse darkness + burst
         const duration = 3 + (phase-1)*1.5;
-        this.bossDarkT += duration; this.fx.invisible += duration; this.fx.ballshrink += duration;
+        this.bossDarkT += duration; this.fx.invisible = Math.max(this.fx.invisible, duration); this.fx.ballshrink = Math.max(this.fx.ballshrink, duration);
         const burst = 5 + (phase-1)*2;
         const spread = 0.22 + (phase-1)*0.04;
         const speed = 200 * severity;
@@ -2031,7 +2031,7 @@ export class Engine {
               this.sparks(b.x + b.w/2, b.y + b.h/2, "#ffe95c", 5);
               if(Math.abs(b.x + b.w/2 - this.paddle.x) < 60) {
                 // Brick is near paddle - apply grease curse
-                this.fx.grease += 3;
+                this.fx.grease = Math.max(this.fx.grease, 3);
                 this.toast={text:"PADDLE GREASED!",color:"#ffd23e",t:1.0};
               }
             }
@@ -2283,7 +2283,7 @@ export class Engine {
                 this.toast = { text:"ARENA BENT!", color:"#7ef0ff", t:1.2 };
               }
               // Apply grease curse from boss laser hit
-              this.fx.grease += 9;
+              this.fx.grease = Math.max(this.fx.grease, 9);
               this.toast = { text:"PADDLE GREASED — LASER!", color:"#ffd23e", t:1.4 };
               this.burst(this.paddle.x, PADDLE_Y, "#ffd23e", 22, true);
               this.loseLife("projectile");
@@ -2519,7 +2519,7 @@ for(const g of this.bossGuards){
           } else if(p.fake) {
             // FAKE BALL: bounces back like a real ball with grease curse
             // Apply grease curse to paddle
-            this.fx.grease += 9;
+            this.fx.grease = Math.max(this.fx.grease, 9);
             this.burst(p.x,PADDLE_Y,"#ffd23e",24,true);
             this.shake=Math.max(this.shake,8);
             this.sfx.powerBad();
@@ -2678,21 +2678,21 @@ for(const g of this.bossGuards){
           p.dead=true;
           // Helper cannon/beam/thunder projectiles apply GREASE curse to player paddle
           if(p.fromHelper){
-            this.fx.grease += 9;
+            this.fx.grease = Math.max(this.fx.grease, 9);
             this.burst(p.x,PADDLE_Y,"#ffe95c",24,true);
             this.shake=Math.max(this.shake,8);
             this.sfx.powerBad();
             this.toast={text:"PADDLE GREASED — HELPER ATTACK!",color:"#ffd23e",t:1.4};
           } else if(p.grease){
             // GREASE BOLT: curses the paddle with sliding momentum instead of killing it
-            this.fx.grease += 9;
+            this.fx.grease = Math.max(this.fx.grease, 9);
             this.burst(p.x,PADDLE_Y,"#ffe95c",24,true);
             this.shake=Math.max(this.shake,8);
             this.sfx.powerBad();
             this.toast={text:"PADDLE GREASED — SLIDE!",color:"#ffd23e",t:1.4};
           } else if(p.stun){
             // STUN BOLT: freezes the paddle for 7 seconds (no slow curse)
-            this.fx.stun += 7;
+            this.fx.stun = Math.max(this.fx.stun, 7);
             this.burst(p.x,PADDLE_Y,"#ffe95c",28,true);
             this.shake=Math.max(this.shake,12);
             this.flash=Math.max(this.flash,0.5);
@@ -2701,7 +2701,7 @@ for(const g of this.bossGuards){
           } else if((p.greaseDur ?? 0) > 0 || (p.slow && p.slow > 0)){
             // FAKE BALL: applies GREASE curse instead of killing the paddle
             const dur = p.greaseDur ?? p.slow!;
-            this.fx.grease += dur;
+            this.fx.grease = Math.max(this.fx.grease, dur);
             this.burst(p.x,PADDLE_Y,"#ffd23e",20,true);
             this.shake=Math.max(this.shake,6);
             this.sfx.powerBad();

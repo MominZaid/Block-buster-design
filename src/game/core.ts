@@ -431,15 +431,15 @@ export interface BossDef {
   subtitle: string;
 }
 export const BOSSES: Record<BossId, BossDef> = {
-  titan:       { id:"titan",       name:"THE TITAN",       color:"#ff3d3d", edge:"#7a1220", baseHp:180, attacks:["titanBurst","summon"], subtitle:"BURST CANNONADE" },
-  viper:       { id:"viper",       name:"VIPER PRIME",     color:"#c44dff", edge:"#5e1a8f", baseHp:160, attacks:["viperRain","summon"], subtitle:"METEOR RAIN" },
-  matriarch:   { id:"matriarch",   name:"THE MATRIARCH",   color:"#58ff9b", edge:"#1f8f4f", baseHp:170, attacks:["closingLasers","volley","fakeBalls"], subtitle:"CENTER LANE SQUEEZE" },
-  colossus:    { id:"colossus",    name:"COLOSSUS",        color:"#ff9d2e", edge:"#8f5a12", baseHp:190, attacks:["suicideSummon","sniperRush","colossusSummon","summon","greaseBolt"], subtitle:"SUICIDE SIEGE" },
-  eclipse:     { id:"eclipse",     name:"ECLIPSE CORE",    color:"#3ef2ff", edge:"#0a4a66", baseHp:220, attacks:["eclipse","summon"], subtitle:"TOTAL ECLIPSE" },
-  prism:       { id:"prism",       name:"PRISM SENTINEL",  color:"#7ef0ff", edge:"#15607a", baseHp:150, attacks:["prismBeams"], subtitle:"LASER TARGET" },
-  glitch:      { id:"glitch",      name:"THE GLITCH KING", color:"#ff2ea6", edge:"#5e0a38", baseHp:210, attacks:["glitchTeleport","summon"], subtitle:"BALL DESYNC" },
-  gridbreaker: { id:"gridbreaker", name:"VEXRIFT THE GRIDBREAKER", color:"#00ffff", edge:"#006666", baseHp:200, attacks:["vexriftHelper","sniperVolley","suicideSummon","summon"], subtitle:"CRYSTAL SHARDS" },
-  berserker:   { id:"berserker",   name:"THE BERSERKER",     color:"#ff4d6d", edge:"#8a2035", baseHp:240, attacks:["berserkerRain","berserkerLaser","summon"], subtitle:"ENRAGED ASSAULT" },
+  titan:       { id:"titan",       name:"THE TITAN",       color:"#ff3d3d", edge:"#7a1220", baseHp:720, attacks:["titanBurst","summon"], subtitle:"BURST CANNONADE" },
+  viper:       { id:"viper",       name:"VIPER PRIME",     color:"#c44dff", edge:"#5e1a8f", baseHp:640, attacks:["viperRain","summon"], subtitle:"METEOR RAIN" },
+  matriarch:   { id:"matriarch",   name:"THE MATRIARCH",   color:"#58ff9b", edge:"#1f8f4f", baseHp:680, attacks:["closingLasers","volley","fakeBalls"], subtitle:"CENTER LANE SQUEEZE" },
+  colossus:    { id:"colossus",    name:"COLOSSUS",        color:"#ff9d2e", edge:"#8f5a12", baseHp:760, attacks:["suicideSummon","sniperRush","colossusSummon","summon","greaseBolt"], subtitle:"SUICIDE SIEGE" },
+  eclipse:     { id:"eclipse",     name:"ECLIPSE CORE",    color:"#3ef2ff", edge:"#0a4a66", baseHp:880, attacks:["eclipse","summon"], subtitle:"TOTAL ECLIPSE" },
+  prism:       { id:"prism",       name:"PRISM SENTINEL",  color:"#7ef0ff", edge:"#15607a", baseHp:600, attacks:["prismBeams"], subtitle:"LASER TARGET" },
+  glitch:      { id:"glitch",      name:"THE GLITCH KING", color:"#ff2ea6", edge:"#5e0a38", baseHp:840, attacks:["glitchTeleport","summon"], subtitle:"BALL DESYNC" },
+  gridbreaker: { id:"gridbreaker", name:"VEXRIFT THE GRIDBREAKER", color:"#00ffff", edge:"#006666", baseHp:800, attacks:["vexriftHelper","sniperVolley","suicideSummon","summon"], subtitle:"CRYSTAL SHARDS" },
+  berserker:   { id:"berserker",   name:"THE BERSERKER",     color:"#ff4d6d", edge:"#8a2035", baseHp:960, attacks:["berserkerRain","berserkerLaser","summon"], subtitle:"ENRAGED ASSAULT" },
 };
 export const BOSS_ORDER: BossId[] = ["prism","glitch","gridbreaker"];
 
