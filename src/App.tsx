@@ -1619,7 +1619,7 @@ export default function App(){
   };
 
   return (
-    <div className="w-full h-full bg-void flex items-center justify-center font-ui text-ink select-none overflow-hidden">
+    <div className="w-full h-full bg-void flex items-center justify-center font-ui text-ink select-none overflow-hidden" style={{height: "100dvh"}}>
       <div className="relative" style={{width:"min(100vw, calc(100dvh * 1.5484))", aspectRatio:"960 / 620"}}>
         <canvas ref={canvasRef} className="w-full h-full block" style={{display: versusRef.current ? "none" : "block"}}/>
         <canvas ref={versusCanvasRef} className="w-full h-full block absolute inset-0" style={{display: versusRef.current ? "block" : "none"}}/>
@@ -1655,10 +1655,10 @@ export default function App(){
             )}
             {/* Skill Charge Buttons — shown when player has purchased charges */}
             {(loadout.skillCharges && Object.values(loadout.skillCharges).some(v=>v>0)) && (
-              <div className={`absolute z-10 flex gap-2 pointer-events-auto ${
+              <div className={`absolute z-10 pointer-events-auto ${
                 loadout.layout === "desktop"
-                  ? "left-1/3 top-1/2 -translate-y-1/2 -translate-x-1/2 flex-col"  // Desktop: center-left, vertical stack
-                  : "bottom-3 left-1/2 -translate-x-1/2"        // Mobile: bottom-center horizontal (unchanged)
+                  ? "left-[320px] top-1/2 -translate-y-1/2 flex-col"  // Desktop: TRUE center-left (W/3 = 320px on 960px canvas), vertical stack centered vertically
+                  : "bottom-3 left-1/2 -translate-x-1/2"              // Mobile: bottom-center horizontal (unchanged)
               }`}>
                 {SKILL_DEFS.map(s=>{
                   const charges = loadout.skillCharges?.[s.id] ?? 0;
