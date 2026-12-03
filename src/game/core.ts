@@ -16,7 +16,7 @@ export const FIRE_DURATION = 10;
 /** Magma Ball: auto-activates after 30 seconds of play without losing a life. */
 export const MAGMA_CHARGE_TIME = 30;
 export const MAGMA_DURATION = 10;
-export const BOSS_LASER_DURATION = 1.2; // Boss laser attack duration before vanishing
+export const BOSS_LASER_DURATION = 0.7; // Boss laser attack duration before vanishing
 export const BOSS_MOCK_DURATION = 3.0; // How long boss mock shows
 export const MAX_BALLS = 14;
 export const MAX_PARTICLES = 420;
@@ -253,6 +253,7 @@ export interface Laser {
   active: boolean; // whether the laser is actively firing
   dead: boolean;
   duration?: number; // custom duration for boss lasers (defaults to t when active)
+  applyTilt?: boolean; // apply tilt effect on paddle hit
 }
 
 export interface Star {

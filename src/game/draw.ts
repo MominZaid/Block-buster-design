@@ -489,9 +489,6 @@ function drawBossGuards(ctx: CanvasRenderingContext2D, e: Engine) {
   if (!e.bossGuards || e.bossGuards.length === 0) return;
   for (const g of e.bossGuards) {
     if (g.dead) continue;
-    // INVISIBLE helpers - don't render the paddle body
-    // Only show a subtle indicator when they attack
-    if (g.invisible) continue;
 
     const x = g.x - g.w / 2;
     const ratio = Math.max(0, Math.min(1, g.life / (15 + (e.bossPhase - 1) * 3)));
@@ -759,7 +756,7 @@ function drawChips(ctx: CanvasRenderingContext2D, e: Engine) {
   }
   if (e.marks.length > 0) chips.push({ label: `TAGGED ${e.marks.length}`, color: "#ffd23e" });
 
-  // Draw timed effect chips at bottom-center
+  // Draw timed effect chips at center-right
   if (chips.length > 0) {
     const cw = (l: string) => l.length * 7 + 14;
     let total = chips.reduce((s, c) => s + cw(c.label) + 8, -8);
@@ -768,27 +765,32 @@ function drawChips(ctx: CanvasRenderingContext2D, e: Engine) {
       if (!last) break;
       total -= cw(last.label) + 8;
     }
-    let x = W / 2 - total / 2;
-    const y = H - 20;
-    ctx.textAlign = "center";
+    const chipH = 16;
+    const gap = 6;
+    const chipW = 84;
+    const centerRightX = W - 14 - chipW; // Same as original right-center, but vertical stack
+    const totalHeight = chips.length * (chipH + gap) - gap;
+    let y = H / 2 - totalHeight / 2;
+    let x = centerRightX;
+    ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.font = `7px ${PX}`;
     for (const c of chips) {
       const w = cw(c.label);
       ctx.fillStyle = "rgba(8,12,28,0.85)";
-      rr(ctx, x, y, w, 16, 4);
+      rr(ctx, x, y, w, chipH, 4);
       ctx.fill();
       ctx.strokeStyle = c.color;
       ctx.lineWidth = 1;
-      rr(ctx, x + 0.5, y + 0.5, w - 1, 15, 4);
+      rr(ctx, x + 0.5, y + 0.5, w - 1, chipH - 1, 4);
       ctx.stroke();
       ctx.fillStyle = c.color;
-      ctx.fillText(c.label, x + w / 2, y + 9);
-      x += w + 8;
+      ctx.fillText(c.label, x + 6, y + chipH / 2);
+      y += chipH + gap;
     }
   }
 
-  // Draw skill charges (Shield / Drill / Gold / Hex Shield) in a right-center vertical panel
+  // Draw skill charges (Shield / Drill / Gold / Hex Shield) in a center-left vertical panel
   // Hex shield is shown as a timer (seconds remaining), distinct from the SHIELD charge count
   const skillChargeChips: { label: string; color: string }[] = [];
   if (e.shieldCharges > 0) skillChargeChips.push({ label: `SHIELD ${e.shieldCharges}`, color: "#58c9ff" });
@@ -800,7 +802,7 @@ function drawChips(ctx: CanvasRenderingContext2D, e: Engine) {
     const chipW = 84;
     const chipH = 18;
     const gap = 6;
-    const rightX = W - 14 - chipW; // 14px from right edge
+    const centerLeftX = (W - chipW - 20) / 2; // center-left position (20px from center)
     const totalHeight = skillChargeChips.length * (chipH + gap) - gap;
     const startY = H / 2 - totalHeight / 2;
 
@@ -811,14 +813,14 @@ function drawChips(ctx: CanvasRenderingContext2D, e: Engine) {
       const chip = skillChargeChips[i];
       const chipY = startY + i * (chipH + gap);
       ctx.fillStyle = "rgba(8,12,28,0.85)";
-      rr(ctx, rightX, chipY, chipW, chipH, 4);
+      rr(ctx, centerLeftX, chipY, chipW, chipH, 4);
       ctx.fill();
       ctx.strokeStyle = chip.color;
       ctx.lineWidth = 1;
-      rr(ctx, rightX + 0.5, chipY + 0.5, chipW - 1, chipH - 1, 4);
+      rr(ctx, centerLeftX + 0.5, chipY + 0.5, chipW - 1, chipH - 1, 4);
       ctx.stroke();
       ctx.fillStyle = chip.color;
-      ctx.fillText(chip.label, rightX + 6, chipY + chipH / 2);
+      ctx.fillText(chip.label, centerLeftX + 6, chipY + chipH / 2);
     }
   }
 }
@@ -828,8 +830,22 @@ function drawToast(ctx: CanvasRenderingContext2D, e: Engine) {
   const t = e.toast.t;
   const pop = t > 0.85 ? 1 + (t - 0.85) * 1.6 : 1;
   const alpha = t < 0.3 ? t / 0.3 : 1;
+
+  // Heuristic: helpful messages go to center, curse messages go to center-right
+  const isCurseMessage = (): boolean => {
+    const text = e.toast!.text.toUpperCase();
+    // Curse-related keywords
+    if (text.includes("CURSE:") || text.includes("GREASED") || text.includes("POISON") ||
+        text.includes("TELEPORT") || text.includes("BLIND") || text.includes("INVERTED") ||
+        text.includes("SHRINK") || text.includes("SHIELD DOWN") || text.includes("STUNNED") ||
+        text.includes("SLIDE") || text.includes("PRANK BALL CURSE") || text.includes("PADDLE GREASED")) return true;
+    return false;
+  };
+
+  const xPos = isCurseMessage() ? W - 120 : W / 2;
+
   ctx.save();
-  ctx.translate(W / 2, 168);
+  ctx.translate(xPos, 168);
   ctx.scale(pop, pop);
   ctx.globalAlpha = alpha;
   ctx.font = `11px ${PX}`;
@@ -1003,26 +1019,15 @@ export function draw(e: Engine) {
         const col = p.kind === "spit" ? "#ff9d2e" : "#ff2ea6";
         if (p.kind === "boss") {
           if (p.fake) {
-            // FAKE BALL: matches the player's actual ball skin, with a red glow ring around it
-            const flicker = 1 + 0.08 * Math.sin(e.t * 14);
+            // FAKE BALL: matches the player's actual ball skin, 1.3x larger, no red glow
             const r = e.fx.ballshrink > 0 ? p.r * 0.62 : p.r;
-            // Red trail behind
-            const trailAlpha = 0.2 + 0.12 * Math.sin(e.t * 8);
-            ctx.fillStyle = `rgba(255, 61, 90, ${trailAlpha})`;
+            // Trail behind (matching ball skin color)
+            const trailAlpha = 0.15 + 0.1 * Math.sin(e.t * 8);
+            ctx.fillStyle = `rgba(255, 210, 62, ${trailAlpha})`;
             ctx.beginPath();
             ctx.arc(p.x - p.vx * 0.06, p.y - p.vy * 0.06, r * 0.5, 0, Math.PI * 2);
             ctx.fill();
-            // Red glow ring around the ball (the tell — real ball never has it)
-            ctx.save();
-            ctx.strokeStyle = "rgba(255, 61, 90, 0.85)";
-            ctx.lineWidth = 2;
-            ctx.shadowColor = "#ff3d5a";
-            ctx.shadowBlur = 12 + 5 * Math.sin(e.t * 10);
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, r * 1.5 * flicker, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.restore();
-            // Body — identical to the player's current ball skin
+            // Body — identical to the player's current ball skin (1.3x larger via p.r)
             if (isPremiumBall(e.ballSkinId)) drawPremiumAuraBall(ctx, p.x, p.y, r, e.t);
             drawBallSkin(ctx, e.ballSkinId, p.x, p.y, r, {
               t: e.t,
@@ -1243,41 +1248,6 @@ export function draw(e: Engine) {
     drawBlackHole(ctx, e);
     drawBalls(ctx, e);
     drawPaddle(ctx, e);
-
-    // Virtual joystick (only when controls="joystick" and playing)
-    if (e.controls === "joystick" && e.screen === "playing" && !e.paused) {
-      const baseX = 60;
-      const baseY = H - 60;
-      const joystickDir = e.getJoystickDir();
-      // Base ring
-      ctx.save();
-      ctx.globalAlpha = 0.3;
-      ctx.fillStyle = "#00ffff";
-      ctx.beginPath();
-      ctx.arc(baseX, baseY, 60, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      // Direction indicator
-      if (joystickDir !== 0) {
-        const angle = Math.asin(joystickDir) * 0.8;
-        ctx.strokeStyle = "#00ffff";
-        ctx.lineWidth = 3;
-        ctx.setLineDash([8, 4]);
-        ctx.beginPath();
-        ctx.moveTo(baseX, baseY);
-        ctx.lineTo(baseX + Math.cos(angle) * 48, baseY + Math.sin(angle) * 48);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-      // Knob
-      ctx.fillStyle = "#00ffff";
-      ctx.globalAlpha = 0.5;
-      ctx.beginPath();
-      ctx.arc(baseX + joystickDir * 30, baseY, 40, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.restore();
-    }
 
     // particles
     for (const p of e.particles) {

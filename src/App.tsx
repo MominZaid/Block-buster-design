@@ -114,15 +114,14 @@ function Builder({onClose, engineRef}:{onClose:()=>void, engineRef: React.Mutabl
     <div className="absolute inset-0 z-10 bg-arcade overflow-auto">
       <div className="absolute inset-0 bg-grid opacity-30"/>
       <div className="relative min-h-full flex flex-col items-center p-4 gap-3">
-        <div className="sticky top-0 z-10 flex items-center gap-3 w-full max-w-[860px] bg-arcade pb-2 border-b border-line">
+        <div className="sticky top-0 z-10 flex items-center gap-3 w-full bg-arcade pb-2 border-b border-line">
           <button onClick={onClose} className="font-pixel text-[8px] border border-line px-3 py-2 bg-[#0b1022] text-dim hover:text-ink flex items-center gap-2 cursor-pointer"><IconBack/> BACK</button>
           <h2 className="font-pixel text-[13px] text-neon">SANDBOX BUILDER</h2>
-          <span className="font-pixel text-[7px] text-dim">DESIGN · PLAY</span>
           <div className="flex-1"/>
           <button onClick={handleClear} className="font-pixel text-[7px] border border-line px-3 py-2 bg-[#0b1022] text-dim hover:text-ink cursor-pointer">CLEAR</button>
         </div>
 
-        <div className="flex gap-4 max-w-[860px] w-full">
+        <div className="flex flex-col sm:flex-row gap-4 w-full max-w-full">
           <div className="flex-1 panel-arcade p-3">
             <div
               className="grid gap-1 select-none"
@@ -155,7 +154,7 @@ function Builder({onClose, engineRef}:{onClose:()=>void, engineRef: React.Mutabl
             <div className="font-pixel text-[6px] text-dim mt-2">CLICK OR DRAG TO PLACE · RIGHT-CLICK ERASE · {cells.filter(c=>c.kind!=="empty").length} BRICKS</div>
             <div className="font-pixel text-[6px] text-neon/70 mt-1">PLACEMENT MAP · TOP ROW = TOP OF THE ARENA</div>
           </div>
-          <div className="w-[280px] flex flex-col gap-2">
+          <div className="w-full sm:w-[280px] flex flex-col gap-2">
             <div className="panel-arcade p-3">
               <div className="font-pixel text-[7px] text-ink mb-2">PALETTE</div>
               <div className="grid grid-cols-3 gap-1.5">
@@ -173,7 +172,7 @@ function Builder({onClose, engineRef}:{onClose:()=>void, engineRef: React.Mutabl
           </div>
         </div>
 
-        <div className="panel-arcade px-4 py-2 flex items-center gap-4 max-w-[860px] w-full">
+        <div className="panel-arcade px-3 py-2 flex items-center gap-3 w-full max-w-full">
           <span className="text-ember"><IconBurst/></span>
           <span className="font-pixel text-[7px] text-ink">TIP: Place a BOSS brick to create a fortress. Burst Wave (BW) power-up from builder maps too!</span>
         </div>
@@ -264,8 +263,8 @@ function SkinDemoStage({paddleId, ballId}:{paddleId:string, ballId:string}){
   const pDef = paddleDef(paddleId);
   const bDef = ballDef(ballId);
   return (
-    <div className="panel-arcade p-3 max-w-[860px] w-full flex items-center gap-4">
-      <canvas ref={ref} width={360} height={112} className="w-[300px] h-[94px] border border-line rounded bg-[#050919] shrink-0"/>
+    <div className="panel-arcade p-3 w-full flex flex-col sm:flex-row items-center sm:items-start gap-3">
+      <canvas ref={ref} width={360} height={112} className="w-[280px] sm:w-[300px] h-auto border border-line rounded bg-[#050919]"/>
       <div className="flex-1 min-w-0">
         <div className="font-pixel text-[7px] text-neon mb-1">LIVE SKIN DEMO · CLICK ANY SKIN TO PREVIEW</div>
         <div className="font-pixel text-[10px] text-ink">{pDef.name} <span className="text-dim">+</span> <span className="text-flame">{bDef.name}</span></div>
@@ -398,6 +397,10 @@ function GemShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutSta
 // ------------------------------------------------------------------ LOADOUT
 
 function Loadout({loadout,onChange,onClose,handleWatchGemsAd,handleWatchBPAd}:{loadout:LoadoutState,onChange:(l:LoadoutState)=>void,onClose:()=>void,handleWatchGemsAd:()=>void,handleWatchBPAd:()=>void}){
+  // Register handlers on window for global access
+  useEffect(()=>{ window.handleWatchGemsAd = handleWatchGemsAd; return ()=>{ delete window.handleWatchGemsAd; }; },[]);
+  // BP handler registered in App component's useEffect with BP multiplier logic
+  void handleWatchBPAd;
   const [previewPaddle,setPreviewPaddle]=useState<string|null>(null);
   const [previewBall,setPreviewBall]=useState<string|null>(null);
   const [buyError,setBuyError]=useState<string|null>(null);
@@ -436,24 +439,24 @@ function Loadout({loadout,onChange,onClose,handleWatchGemsAd,handleWatchBPAd}:{l
     <div className="absolute inset-0 z-10 bg-arcade overflow-auto">
       <div className="absolute inset-0 bg-grid opacity-30"/>
       <div className="relative min-h-full flex flex-col items-center p-4 gap-3">
-        <div className="sticky top-0 z-10 flex items-center gap-3 w-full max-w-[860px] bg-arcade pb-2 border-b border-line">
+        <div className="sticky top-0 z-10 flex items-center gap-3 w-full bg-arcade pb-2 border-b border-line">
           <button onClick={onClose} className="font-pixel text-[8px] border border-line px-3 py-2 bg-[#0b1022] text-dim hover:text-ink flex items-center gap-2 cursor-pointer"><IconBack/> BACK</button>
           <h2 className="font-pixel text-[14px] text-flame text-glow-fire">LOADOUT</h2>
-          <span className="font-pixel text-[7px] text-dim">PREVIEW · BUY · EQUIP</span>
           <div className="flex-1"/>
           <div className="flex items-center gap-2 panel-arcade px-3 py-1.5">
-            <IconCoin/><span className="font-pixel text-[10px] text-flame">{loadout.bp.toLocaleString()}</span>
+            <IconCoin/><span className="font-pixel text-[8px] text-flame">{loadout.bp.toLocaleString()}</span>
             <span className="font-pixel text-[6px] text-dim ml-1">BP</span>
           </div>
           <div className="flex items-center gap-1.5 panel-arcade px-3 py-1.5 border-mag">
-            <span className="font-pixel text-[12px] text-mag">✦</span><span className="font-pixel text-[10px] text-mag">{loadout.gems}</span>
+            <span className="font-pixel text-[12px] text-mag">✦</span><span className="font-pixel text-[8px] text-mag">{loadout.gems}</span>
             <span className="font-pixel text-[6px] text-dim ml-1">GEMS</span>
           </div>
                   </div>
 
         <SkinDemoStage paddleId={previewPaddle ?? loadout.paddle} ballId={previewBall ?? loadout.ball}/>
 
-        <div className="grid md:grid-cols-2 gap-3 max-w-[860px] w-full">
+        {/* Mobile: grid-cols-1, Tablet+: grid-cols-2 */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full">
           <div className="panel-arcade p-4">
             <div className="flex items-center gap-2 mb-3">
               <div className="w-3 h-3 bg-neon"/>
@@ -462,7 +465,8 @@ function Loadout({loadout,onChange,onClose,handleWatchGemsAd,handleWatchBPAd}:{l
             {(["ARCADE","ELEMENTAL","CHARACTER","ABSTRACT"] as const).map(cat => (
               <div key={cat} className="mb-2.5 last:mb-0">
                 <div className="font-pixel text-[6px] text-dim mb-1.5">{cat}</div>
-                <div className="grid grid-cols-3 gap-2">
+                {/* Mobile: grid-cols-2, Tablet+: grid-cols-3 */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {PADDLE_SKIN_DEFS.filter(p=>p.category===cat).map(p=>{
                     const owned = loadout.unlockedPaddles.includes(p.id);
                     const cost = p.cost;
@@ -525,7 +529,8 @@ function Loadout({loadout,onChange,onClose,handleWatchGemsAd,handleWatchBPAd}:{l
             {(["ARCADE", "COSMIC", "ELEMENTAL"] as const).map(cat => (
               <div key={cat} className="mb-2.5 last:mb-0">
                 <div className="font-pixel text-[6px] text-dim mb-1.5">{cat}</div>
-                <div className="grid grid-cols-3 gap-2">
+                {/* Mobile: grid-cols-2, Tablet+: grid-cols-3 */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {BALL_SKIN_DEFS.filter(b=>b.category===cat).map(b=>{
                     const owned = loadout.unlockedBalls.includes(b.id);
                     const cost = b.cost;
@@ -583,7 +588,7 @@ function Loadout({loadout,onChange,onClose,handleWatchGemsAd,handleWatchBPAd}:{l
         </div>
         {buyError && (
   <Backdrop>
-    <div className="panel-arcade anim-pop p-7 w-[420px] flex flex-col items-center gap-4">
+    <div className="panel-arcade anim-pop p-4 sm:p-7 w-full max-w-[360px] flex flex-col items-center gap-4">
       <h2 className="font-pixel text-[16px] text-blood text-glow-blood">CANNOT AFFORD</h2>
       <p className="font-pixel text-[10px] text-ink text-center leading-relaxed">{buyError}</p>
       <div className="flex items-center gap-2 panel-arcade px-4 py-2">
@@ -631,7 +636,7 @@ function Loadout({loadout,onChange,onClose,handleWatchGemsAd,handleWatchBPAd}:{l
 )}
 {confirmBuy && (
   <Backdrop>
-    <div className="panel-arcade anim-pop p-7 w-[440px] flex flex-col items-center gap-4">
+    <div className="panel-arcade anim-pop p-4 sm:p-7 w-full max-w-[360px] flex flex-col items-center gap-4">
       <h2 className="font-pixel text-[16px] text-flame text-glow-fire">BUY THIS ITEM?</h2>
       <div className="flex flex-col items-center gap-2">
         {confirmBuy.kind==="paddle"
@@ -644,33 +649,13 @@ function Loadout({loadout,onChange,onClose,handleWatchGemsAd,handleWatchBPAd}:{l
       <p className="font-ui text-[12px] text-dim text-center font-medium">
         This will spend <span className="text-flame">{(confirmBuy.costGems ?? confirmBuy.cost).toLocaleString()}</span> {(confirmBuy.costGems ?? 0) > 0 ? "GEMS" : "BP"} from your wallet.
       </p>
-      <div className="flex gap-3 w-full">
+      <div className="flex flex-col sm:flex-row gap-3 w-full">
         <ABtn color="ghost" onClick={()=>setConfirmBuy(null)} className="flex-1 justify-center">CANCEL</ABtn>
         <ABtn color="fire" onClick={doConfirmBuy} className="flex-1 justify-center">CONFIRM BUY</ABtn>
       </div>
     </div>
   </Backdrop>
 )}
-        {/* Ad Rewards - same style as Menu, top section for Loadout */}
-        <div className="max-w-[860px] w-full panel-arcade p-3 border-ember/50 mb-2">
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              onClick={handleWatchGemsAd}
-              className="w-full p-3 border border-mag bg-[#0b1022] text-mag font-pixel text-[7px] cursor-pointer transition-all hover:bg-mag/10"
-              title="Watch Rewarded Ad · +3 GEMS"
-            >
-              <IconRewardedAd/> WATCH REWARDED AD · +3 GEMS
-            </button>
-            <button
-              onClick={handleWatchBPAd}
-              className="w-full p-3 border border-neon bg-[#0b1022] text-neon font-pixel text-[7px] cursor-pointer transition-all hover:bg-neon/10"
-              title="Watch Rewarded Ad · +400 BP"
-            >
-              <IconRewardedAd/> WATCH REWARDED AD · +400 BP
-            </button>
-          </div>
-        </div>
-
         <GemShop loadout={loadout} onChange={onChange} />
         <SkillShop loadout={loadout} onChange={onChange} />
       </div>
@@ -938,13 +923,11 @@ function DuelPrompt({
 }
 
 // ------------------------------------------------------------------ screens
-function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,onWatchGemsAd,onWatchBPAd}:{hs:Hs,muted:boolean,onStart:(m:Mode)=>void,onMute:()=>void,onBuilder:()=>void,onLoadout:()=>void,onDuelPrompt:()=>void,onWatchGemsAd:()=>void,onWatchBPAd:()=>void}){
+function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,onWatchGemsAd,onWatchBPAd,onOpenSettings,onOpenAccount}:{hs:Hs,muted:boolean,onStart:(m:Mode)=>void,onMute:()=>void,onBuilder:()=>void,onLoadout:()=>void,onDuelPrompt:()=>void,onWatchGemsAd:()=>void,onWatchBPAd:()=>void,onOpenSettings:()=>void,onOpenAccount:()=>void}){
   const isAndroid = /Android/i.test(navigator.userAgent || "");
   const daily=getChallenge("daily"); const weekly=getChallenge("weekly");
   const dailyBest= Number(localStorage.getItem(`bb_best_${daily.id}`)??0);
   const weeklyBest= Number(localStorage.getItem(`bb_best_${weekly.id}`)??0);
-  const [now,setNow]=useState(Date.now());
-  useEffect(()=>{ const id=setInterval(()=>setNow(Date.now()),1000); return()=>clearInterval(id); },[]);
   // Random tips rotation
   const TIPS = [
     "Avoid the RED cursed bricks — they drop bad powerups!",
@@ -976,59 +959,60 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,onWatchG
       <div className="absolute inset-0 bg-grid"/>
       <button onClick={onMute} className="absolute top-3 right-3 z-30 text-dim hover:text-ink p-2 cursor-pointer" title="Mute (M)"><IconSound off={muted}/></button>
       <div className="relative min-h-full flex flex-col items-center justify-center gap-2.5 px-4 py-5">
-        {/* Tip Section at TOP with Settings/Guide & Account/Sync buttons */}
-        <div className="max-w-[520px] w-full panel-arcade p-3 border-ember/50 mb-4">
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-ember font-pixel text-[7px]">💡 TIP</span>
-            <span className="font-pixel text-[6px] text-dim ml-auto">Changes every 8s</span>
-          </div>
-          <div className="font-pixel text-[7px] text-ink text-center leading-snug mb-3">{TIPS[tipIdx]}</div>
-          <div className="flex items-center justify-center gap-2">
-            <button type="button" onClick={()=>{onMute();}} className="border border-neon bg-[#0b1022] text-neon px-3 py-2 font-pixel text-[8px] cursor-pointer" title="Settings / Guide">SETTINGS / GUIDE</button>
-            <button type="button" onClick={()=>{}} className="border border-flame bg-[#0b1022] text-flame px-3 py-2 font-pixel text-[8px] cursor-pointer" title="Account / Sync">ACCOUNT / SYNC</button>
-          </div>
-        </div>
-
         <div className="flex items-center gap-2 mb-1">
           {["#ff4d6d","#ff9d2e","#ffd23e","#58ff9b","#3ef2ff"].map((c,i)=>(<div key={i} className="w-8 h-2.5 anim-float" style={{background:c, animationDelay:`${i*0.15}s`, boxShadow:`0 0 10px ${c}`}}/>))}
         </div>
         <h1 className="font-pixel text-[36px] leading-none tracking-tight"><span className="text-neon text-glow-neon">BLOCK</span> <span className="text-fire text-glow-fire">BUSTER</span></h1>
         <div className="font-pixel text-[8px] text-dim tracking-[0.35em] mb-1">ARCADE BRICK SIEGE</div>
 
-        <div className="grid grid-cols-2 gap-3 mt-1 max-w-[520px]">
-          <button onClick={()=>onStart("campaign")} className="group w-[250px] panel-arcade p-3.5 text-left transition-all hover:-translate-y-1 hover:border-fire hover:shadow-[0_0_34px_rgba(255,122,31,0.35)] cursor-pointer">
+        {/* Tip Section above Campaign/Survival with Settings/Guide & Account/Sync buttons */}
+        <div className="w-full panel-arcade p-3 border-ember/50 mb-4 max-w-full">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-ember font-pixel text-[7px]">💡 TIP</span>
+            <span className="font-pixel text-[6px] text-dim ml-auto">Changes every 8s</span>
+          </div>
+          <div className="font-pixel text-[7px] text-ink text-center leading-snug mb-3">{TIPS[tipIdx]}</div>
+          <div className="flex items-center justify-center gap-2">
+            <button type="button" onClick={onOpenSettings} className="border border-neon bg-[#0b1022] text-neon px-3 py-2 font-pixel text-[8px] cursor-pointer" title="Settings / Guide">SETTINGS / GUIDE</button>
+            <button type="button" onClick={onOpenAccount} className="border border-flame bg-[#0b1022] text-flame px-3 py-2 font-pixel text-[8px] cursor-pointer" title="Account / Sync">ACCOUNT / SYNC</button>
+          </div>
+        </div>
+
+        {/* Mobile: grid-cols-1, Desktop: grid-cols-2 */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-1 w-full">
+          <button onClick={()=>onStart("campaign")} className="group w-full panel-arcade p-3.5 text-left transition-all hover:-translate-y-1 hover:border-fire hover:shadow-[0_0_34px_rgba(255,122,31,0.35)] cursor-pointer">
             <div className="text-fire flex items-center gap-2.5 mb-2.5"><IconBricks/><span className="font-pixel text-[12px]">CAMPAIGN</span><span className="ml-auto font-pixel text-[6px] bg-fire text-white px-1.5 py-0.5">100 LVLS</span></div>
             <p className="text-[12px] leading-snug text-dim font-medium">100 levels. Bosses every 5 levels. Burst, Laser, Meteor &amp; Chain drops.</p>
             <div className="mt-2 font-pixel text-[7px] text-neon">✦ 650 Gems total: 10/20/30...100 per milestone + 5 per boss</div>
             <div className="mt-1 font-pixel text-[7px] text-ember">BEST <span className="text-flame">{hs.c.toLocaleString()}</span></div>
           </button>
-          <button onClick={()=>onStart("survival")} className="group w-[250px] panel-arcade p-3.5 text-left transition-all hover:-translate-y-1 hover:border-mag hover:shadow-[0_0_34px_rgba(255,46,166,0.35)] cursor-pointer">
+          <button onClick={()=>onStart("survival")} className="group w-full panel-arcade p-3.5 text-left transition-all hover:-translate-y-1 hover:border-mag hover:shadow-[0_0_34px_rgba(255,46,166,0.35)] cursor-pointer">
             <div className="text-mag flex items-center gap-2.5 mb-2.5"><IconSiege/><span className="font-pixel text-[12px]">SIEGE SWARM</span><span className="ml-auto font-pixel text-[6px] bg-mag text-white px-1.5 py-0.5">SWARM</span></div>
             <p className="text-[12px] leading-snug text-dim font-medium">Enemies and attack bricks enter from above. Survive as long as possible; waves get faster and more aggressive. Clear bricks to push formation back.</p>
             <div className="mt-2 font-pixel text-[7px] text-ember">BEST <span className="text-flame">{hs.s.toLocaleString()}</span> · PH {hs.sp>0?hs.sp:"—"}</div>
           </button>
-          <button onClick={onDuelPrompt} className="group w-[250px] panel-arcade p-3.5 text-left transition-all hover:-translate-y-1 hover:border-blood hover:shadow-[0_0_34px_rgba(255,61,90,0.35)] cursor-pointer">
+          <button onClick={onDuelPrompt} className="group w-full panel-arcade p-3.5 text-left transition-all hover:-translate-y-1 hover:border-blood hover:shadow-[0_0_34px_rgba(255,61,90,0.35)] cursor-pointer">
             <div className="text-blood flex items-center gap-2.5 mb-2.5"><IconVersus/><span className="font-pixel text-[12px]">DUEL</span><span className="ml-auto font-pixel text-[6px] bg-blood text-white px-1.5 py-0.5">MIRROR AI</span></div>
             <p className="text-[12px] leading-snug text-dim font-medium">Single-ball full-court rally. Cursed bricks attack both sides. Choose Noob to Elite on entry.</p>
             <div className="mt-2 font-pixel text-[7px] text-ember">BEST <span className="text-flame">{(hs.v??0).toLocaleString()}</span><span className="ml-2 text-blood">CHOOSE TIER ON ENTRY</span></div>
           </button>
-          <button onClick={onLoadout} className="group w-[250px] panel-arcade p-3.5 text-left transition-all hover:-translate-y-1 hover:border-ember hover:shadow-[0_0_34px_rgba(255,176,46,0.35)] cursor-pointer">
+          <button onClick={onLoadout} className="group w-full panel-arcade p-3.5 text-left transition-all hover:-translate-y-1 hover:border-ember hover:shadow-[0_0_34px_rgba(255,176,46,0.35)] cursor-pointer">
             <div className="text-ember flex items-center gap-2.5 mb-2.5"><IconLoadout/><span className="font-pixel text-[11px]">LOADOUT</span><span className="ml-auto font-pixel text-[6px] bg-ember text-black px-1.5 py-0.5">SKINS</span></div>
             <p className="text-[12px] leading-snug text-dim font-medium">Preview and buy paddle and ball skins using BP earned in Campaign and Siege.</p>
             <div className="mt-2 font-pixel text-[7px] text-ember">WALLET <span className="text-flame">{loadoutProgress().bp.toLocaleString()} BP</span></div>
           </button>
         </div>
 
-        <div className="flex gap-3 max-w-[520px] w-full">
+        <div className="flex gap-3 w-full max-w-full">
           <button onClick={onBuilder} className="group flex-1 panel-arcade p-3 text-left transition-all hover:-translate-y-0.5 hover:border-neon hover:shadow-[0_0_24px_rgba(62,242,255,0.3)] cursor-pointer">
             <div className="text-neon flex items-center gap-2 mb-1.5"><IconWrench/><span className="font-pixel text-[9px]">BUILDER</span></div>
             <div className="font-pixel text-[6px] text-dim">DESIGN · PLAY</div>
           </button>
         </div>
 
-        {/* Ad Rewards - full width, two equal columns matching Tips section */}
-        <div className="max-w-[520px] w-full panel-arcade p-3 border-ember/50 mb-2">
-          <div className="grid grid-cols-2 gap-2">
+        {/* Ad Rewards - full width, two equal columns on desktop, stacked on mobile */}
+        <div className="w-full panel-arcade p-3 border-ember/50 mb-2 max-w-full">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <button
               onClick={onWatchGemsAd}
               className="w-full p-3 border border-mag bg-[#0b1022] text-mag font-pixel text-[7px] cursor-pointer transition-all hover:bg-mag/10"
@@ -1046,8 +1030,8 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,onWatchG
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 max-w-[520px] w-full">
-          <button onClick={()=>onStart("daily")} className="panel-arcade p-3 text-left hover:border-ember hover:shadow-[0_0_20px_rgba(255,176,46,0.3)] transition-all cursor-pointer group">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-full">
+          <button onClick={()=>onStart("daily")} className="w-full panel-arcade p-3 text-left hover:border-ember hover:shadow-[0_0_20px_rgba(255,176,46,0.3)] transition-all cursor-pointer group">
             <div className="flex items-center gap-2 mb-2"><span className="text-ember"><IconCalendar/></span><span className="font-pixel text-[9px] text-ember">DAILY</span><span className="ml-auto font-pixel text-[6px] bg-ember text-black px-1.5 py-0.5">DAILY</span></div>
             <div className="font-pixel text-[8px] text-ink leading-tight">{daily.title.split("—")[1]?.trim()}</div>
             <div className="font-pixel text-[6px] text-dim mt-1">{daily.subtitle}</div>
@@ -1066,7 +1050,7 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,onWatchG
               </div>
             </div>
           </button>
-          <button onClick={()=>onStart("weekly")} className="panel-arcade p-3 text-left hover:border-blood hover:shadow-[0_0_20px_rgba(255,61,90,0.3)] transition-all cursor-pointer group">
+          <button onClick={()=>onStart("weekly")} className="w-full panel-arcade p-3 text-left hover:border-blood hover:shadow-[0_0_20px_rgba(255,61,90,0.3)] transition-all cursor-pointer group">
             <div className="flex items-center gap-2 mb-2"><span className="text-blood"><IconCalendar/></span><span className="font-pixel text-[9px] text-blood">WEEKLY</span><span className="ml-auto font-pixel text-[6px] bg-blood text-white px-1.5 py-0.5">WEEKLY</span></div>
             <div className="font-pixel text-[8px] text-ink leading-tight">{weekly.title.split("—")[1]?.trim()}</div>
             <div className="font-pixel text-[6px] text-dim mt-1">{weekly.subtitle}</div>
@@ -1093,7 +1077,6 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,onWatchG
         {isAndroid ? null : <div className="flex items-center gap-2 text-[10px] text-dim font-semibold">
           <span className="keycap">A</span><span className="keycap">D</span><span className="mr-1">or</span><span className="keycap">MOUSE</span><span className="mr-2">MOVE</span><span className="keycap">SPACE</span><span className="mr-2">LAUNCH</span><span className="keycap">P</span><span className="mr-1">PAUSE</span><span className="keycap">M</span><span className="mr-1">MUTE</span>
         </div>}
-        {now && <div className="font-pixel text-[6px] text-dim/60">DESIGN · PLAY</div>}
       </div>
     </div>
   );
@@ -1289,7 +1272,6 @@ export default function App(){
   const versusCanvasRef=useRef<HTMLCanvasElement>(null);
   const [screen,setScreen]=useState<Screen>("menu"); const [stats,setStats]=useState<Stats|null>(null);
   const [hs,setHs]=useState<Hs>(loadHs); const [muted,setMuted]=useState(false);
-  const [controls,setControls]=useState<"touch"|"joystick">(() => (localStorage.getItem("bb_controls") as "touch"|"joystick") || "touch");
   const [builderOpen,setBuilderOpen]=useState(false);
   const [loadoutOpen,setLoadoutOpen]=useState(false);
   const [settingsOpen,setSettingsOpen]=useState(false);
@@ -1298,15 +1280,6 @@ export default function App(){
   const [importBanner,setImportBanner]=useState<string|null>(null);
   const [duelPrompt,setDuelPrompt]=useState(false);
   const [confirmExit,setConfirmExit]=useState(false);
-  // Listen for control mode changes from Settings
-  useEffect(() => {
-    const handler = (e: CustomEvent) => {
-      const mode = e.detail as "touch" | "joystick";
-      setControls(mode);
-    };
-    window.addEventListener("controls-changed", handler as EventListener);
-    return () => window.removeEventListener("controls-changed", (handler as EventListener));
-  }, []);
   // Versus state lives in a ref to avoid re-renders 60×/s
   const versusRef=useRef<VersusState|null>(null);
   const versusEndRef=useRef<boolean>(false);
@@ -1368,9 +1341,7 @@ export default function App(){
   },[]);
 
   useEffect(()=>{
-    const canvas=canvasRef.current; if(!canvas) return; const eng=new Engine(canvas, handleScreen, handleBP, handleGems); engineRef.current=eng;
-    // Apply saved control preference to engine
-    eng.setControls(controls);
+    const canvas=canvasRef.current; if(!canvas) return; const eng=new Engine(canvas, handleScreen, handleBP, handleGems, () => { setBuilderOpen(true); }); engineRef.current=eng;
     initAds().catch(console.error);
     // Show banner on menu (will show when menu is active)
     if (!loadout.noAds) setBannerVisible(true);
@@ -1381,8 +1352,6 @@ export default function App(){
   },[handleScreen,handleBP]);
 
   const eng=()=>engineRef.current; const ui=()=>eng()?.sfx.ui();
-  // Sync controls setting to engine when it changes
-  useEffect(()=>{ engineRef.current?.setControls(controls); },[controls]);
   useEffect(()=>{ engineRef.current?.setSkins(loadout.paddle, loadout.ball); },[loadout.paddle, loadout.ball]);
   useEffect(()=>{ engineRef.current?.setShields(loadout.shields ?? 0); },[loadout.shields]);
   useEffect(()=>{ engineRef.current?.applySkillCharges(loadout.skillCharges ?? {}); },[loadout.skillCharges]);
@@ -1697,7 +1666,7 @@ export default function App(){
         {builderOpen ? <Builder onClose={()=>setBuilderOpen(false)} engineRef={engineRef}/> :
          loadoutOpen ? <Loadout loadout={loadout} onChange={(l)=>{ setLoadoutState(l); saveLoadout(l); }} onClose={()=>setLoadoutOpen(false)} handleWatchGemsAd={handleWatchGemsAd} handleWatchBPAd={handleWatchBPAd}/> :
           <>
-            {screen==="menu" && <Menu hs={hs} muted={muted} onStart={start} onMute={toggleMute} onBuilder={()=>setBuilderOpen(true)} onLoadout={()=>setLoadoutOpen(true)} onDuelPrompt={()=>setDuelPrompt(true)} onWatchGemsAd={handleWatchGemsAd} onWatchBPAd={handleWatchBPAd}/>}
+            {screen==="menu" && <Menu hs={hs} muted={muted} onStart={start} onMute={toggleMute} onBuilder={()=>setBuilderOpen(true)} onLoadout={()=>setLoadoutOpen(true)} onDuelPrompt={()=>setDuelPrompt(true)} onWatchGemsAd={handleWatchGemsAd} onWatchBPAd={handleWatchBPAd} onOpenSettings={()=>setSettingsOpen(true)} onOpenAccount={()=>setAccountOpen(true)}/>}
             {screen==="paused" && <Paused muted={muted} onResume={()=>{ui(); eng()?.togglePause();}} onRetry={()=>{ui(); eng()?.retry();}} onMenu={()=>{ui(); eng()?.toMenu();}} onMute={toggleMute}/>}
             {screen==="levelclear" && stats && (
           <LevelClear
@@ -1722,8 +1691,6 @@ export default function App(){
 
         {(screen==="menu"||screen==="paused") && !builderOpen && !loadoutOpen && !duelPrompt && !settingsOpen && (
           <>
-            <button type="button" onClick={()=>setSettingsOpen(true)} className="absolute top-3 left-3 z-40 border border-neon bg-[#0b1022] text-neon px-3 py-2 font-pixel text-[8px] cursor-pointer">SETTINGS / GUIDE</button>
-            <button type="button" onClick={()=>setAccountOpen(true)} className="absolute top-14 left-3 z-40 border border-flame bg-[#0b1022] text-flame px-3 py-2 font-pixel text-[8px] cursor-pointer">ACCOUNT / SYNC</button>
           </>
         )}
         {settingsOpen && <Settings muted={muted} onMute={toggleMute} onClose={()=>setSettingsOpen(false)}/>}

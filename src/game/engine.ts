@@ -40,8 +40,8 @@ export class Engine {
   tiltDirection = 1;
   /** Challenge quest ids already completed this run. */
   questsDone: string[] = [];
-  /** Control mode: "touch" (mouse/touch drag) or "joystick" (virtual joystick). */
-  controls: "touch" | "joystick" = "touch";
+  /** Control mode: "touch" (mouse/touch drag). */
+  controls: "touch" = "touch";
   /** Elapsed challenge time (used by clear/survive quests). */
   challengeElapsed = 0;
   phase=1; phaseT=0; spawnT=0;
@@ -108,10 +108,7 @@ export class Engine {
   ddaTier: DDATier = 0;
   ddaAdjustments: DDAAdjustments = getDDAAdjustments(0);
 
-  private keys={left:false,right:false}; private mouseX:number|null=null; private lastInput:"keys"|"mouse"|"joystick"="keys"; private joystickDir=0; private joystickActive=false; private joystickCenterX=0; private onBuilder:()=>void=()=>{};
-  // Public getters for draw.ts
-  getJoystickDir = () => this.joystickDir;
-  getJoystickActive = () => this.joystickActive;
+  private keys={left:false,right:false}; private mouseX:number|null=null; private lastInput:"keys"|"mouse"="keys"; private onBuilder:()=>void=()=>{};
   private raf=0; private last=0; private destroyed=false;
   private hKeyDown=(e:KeyboardEvent)=>this.onKeyDown(e); private hKeyUp=(e:KeyboardEvent)=>this.onKeyUp(e);
   private hMouseMove=(e:MouseEvent)=>this.onPointer(e.clientX);
@@ -119,9 +116,6 @@ export class Engine {
   private hMouseClick=()=>this.tryLaunch();
   private hTouchMove=(e:TouchEvent)=>{ e.preventDefault(); if(e.touches.length>0) this.onPointer(e.touches[0].clientX); };
   private hTouchStart=(e:TouchEvent)=>{ if(e.touches.length>0) this.onPointer(e.touches[0].clientX); this.tryLaunch(); };
-  private hJoystickStart=(e:PointerEvent)=>{ if(this.controls!=="joystick") return; /* const rect=this.canvas.getBoundingClientRect(); */ this.joystickActive=true; this.joystickCenterX=e.clientX; this.lastInput="joystick"; e.preventDefault(); };
-  private hJoystickMove=(e:PointerEvent)=>{ if(this.controls!=="joystick" || !this.joystickActive) return; const dx=e.clientX - this.joystickCenterX; const maxDist=80; this.joystickDir=clamp(dx/maxDist, -1, 1); this.lastInput="joystick"; e.preventDefault(); };
-  private hJoystickEnd=()=>{ if(this.controls!=="joystick") return; this.joystickActive=false; this.joystickDir=0; };
 
   constructor(canvas:HTMLCanvasElement, onScreen:(s:Screen,stats?:Stats)=>void, onBP:(amount:number)=>void=()=>{}, onGems:(amount:number)=>void=()=>{}, onBuilder:()=>void=()=>{}){
     this.canvas=canvas; this.onScreen=onScreen; this.onBP=onBP; this.onGems=onGems; this.onBuilder=onBuilder;
@@ -131,8 +125,6 @@ export class Engine {
     window.addEventListener("keydown",this.hKeyDown); window.addEventListener("keyup",this.hKeyUp);
     window.addEventListener("mousemove",this.hMouseMove); canvas.addEventListener("mousedown",this.hMouseDown); canvas.addEventListener("click",this.hMouseClick);
     canvas.addEventListener("touchmove",this.hTouchMove,{passive:false}); canvas.addEventListener("touchstart",this.hTouchStart,{passive:true});
-    // Joystick pointer events (mouse + touch)
-    canvas.addEventListener("pointerdown",this.hJoystickStart); window.addEventListener("pointermove",this.hJoystickMove); window.addEventListener("pointerup",this.hJoystickEnd); window.addEventListener("pointercancel",this.hJoystickEnd);
     this.last=performance.now();
     const tick=(now:number)=>{
       if(this.destroyed) return;
@@ -143,7 +135,7 @@ export class Engine {
     };
     this.raf=requestAnimationFrame(tick);
   }
-  destroy(){ this.destroyed=true; cancelAnimationFrame(this.raf); window.removeEventListener("keydown",this.hKeyDown); window.removeEventListener("keyup",this.hKeyUp); window.removeEventListener("mousemove",this.hMouseMove); this.canvas.removeEventListener("mousedown",this.hMouseDown); this.canvas.removeEventListener("click",this.hMouseClick); this.canvas.removeEventListener("touchmove",this.hTouchMove); this.canvas.removeEventListener("touchstart",this.hTouchStart); this.canvas.removeEventListener("pointerdown",this.hJoystickStart); window.removeEventListener("pointermove",this.hJoystickMove); window.removeEventListener("pointerup",this.hJoystickEnd); window.removeEventListener("pointercancel",this.hJoystickEnd); }
+  destroy(){ this.destroyed=true; cancelAnimationFrame(this.raf); window.removeEventListener("keydown",this.hKeyDown); window.removeEventListener("keyup",this.hKeyUp); window.removeEventListener("mousemove",this.hMouseMove); this.canvas.removeEventListener("mousedown",this.hMouseDown); this.canvas.removeEventListener("click",this.hMouseClick); this.canvas.removeEventListener("touchmove",this.hTouchMove); this.canvas.removeEventListener("touchstart",this.hTouchStart); }
   resize(){ const dpr=Math.min(window.devicePixelRatio||1,2); this.canvas.width=W*dpr; this.canvas.height=H*dpr; this.ctx.setTransform(dpr,0,0,dpr,0,0); }
 
   private onKeyDown(e:KeyboardEvent){ const c=e.code; if(c==="ArrowLeft"||c==="KeyA"){this.keys.left=true; this.lastInput="keys";} if(c==="ArrowRight"||c==="KeyD"){this.keys.right=true; this.lastInput="keys";} if(c==="ArrowLeft"||c==="ArrowRight"||c==="Space") e.preventDefault(); if(c==="Space") this.tryLaunch(); if(c==="KeyP"||c==="Escape") this.togglePause(); if(c==="KeyM"){this.sfx.ensure(); this.sfx.setMuted(!this.sfx.muted);} }
@@ -161,6 +153,10 @@ export class Engine {
   /** Apply purchased skill charges from Loadout. */
   applySkillCharges(charges: Record<string, number>){
     this.skillCharges = {...charges};
+    // Map skill charges to display fields
+    // Only shield and hex are skills that show as persistent charges
+    // drillCharges and goldenHits come from powerups picked up during gameplay
+    this.shieldCharges = charges.shield ?? 0;
     this.applyHexShield(charges);
   }
   /** Initialize hex shield timer from purchased skill. */
@@ -171,8 +167,8 @@ export class Engine {
       this.hexShieldTimer = 0;
     }
   }
-  /** Set the control mode: "touch" (mouse/touch drag) or "joystick" (virtual joystick). */
-  setControls(mode: "touch" | "joystick") {
+  /** Set the control mode: "touch" (mouse/touch drag). */
+  setControls(mode: "touch") {
     this.controls = mode;
   }
   /** Get the currently signed-in Firebase user. */
@@ -784,16 +780,16 @@ export class Engine {
     const ph=this.bossPhase;
     // First phase teaches the signature. Later phases add the same signature at much higher density.
     // All summon attacks now fire faster and more aggressively toward the paddle.
-    if(bossId==="titan") return ["titanBurst","summon"];
-    if(bossId==="viper") return ["viperRain","summon"];
-    if(bossId==="matriarch") return ["closingLasers","volley","fakeBalls"];
-    if(bossId==="colossus") return ph>=2?["suicideSummon","sniperRush","colossusSummon","summon","greaseBolt","colossusSummonPhase3"]:["suicideSummon","sniperRush","colossusSummon","summon","colossusSummonPhase3"];
-    if(bossId==="eclipse") return ["eclipse","summon"];
-    if(bossId==="prism") return ["prismBeams"];
-    if(bossId==="glitch") return ["glitchTeleport","summon"];
-    if(bossId==="gridbreaker") return ["vexriftHelper","sniperVolley","suicideSummon","summon"];
-    if(bossId==="berserker") return ["berserkerRain","berserkerLaser","summon","berserkerSummon"];
-    return ph===1?["titanBurst","summon"]:ph===2?["titanBurst","closingLasers","sniperRush","summon"]:["titanBurst","closingLasers","sniperRush","suicideSummon","prismBeams","glitchTeleport","summon"];
+    if(bossId==="titan") return ["titanBurst","laser","summon","summon"];
+    if(bossId==="viper") return ["viperRain","laser","summon","summon"];
+    if(bossId==="matriarch") return ["closingLasers","volley","fakeBalls","summon","summon"];
+    if(bossId==="colossus") return ph>=2?["suicideSummon","sniperRush","colossusSummon","laser","summon","summon","greaseBolt","colossusSummonPhase3"]:["suicideSummon","sniperRush","colossusSummon","laser","summon","summon","colossusSummonPhase3"];
+    if(bossId==="eclipse") return ["eclipse","laser","summon","summon"];
+    if(bossId==="prism") return ["prismBeams","summon","summon"];
+    if(bossId==="glitch") return ["glitchTeleport","summon","summon"];
+    if(bossId==="gridbreaker") return ["vexriftHelper","sniperVolley","suicideSummon","summon","summon"];
+    if(bossId==="berserker") return ["berserkerRain","berserkerLaser","summon","summon","berserkerSummon"];
+    return ph===1?["titanBurst","summon","summon"]:ph===2?["titanBurst","closingLasers","sniperRush","summon","summon"]:["titanBurst","closingLasers","sniperRush","suicideSummon","prismBeams","glitchTeleport","summon","summon"];
   }
   private pickBossAttack(boss:Brick): string { return pick(this.bossPool(boss)); }
   private applyCurse(){
@@ -843,23 +839,25 @@ export class Engine {
         break;
       }
       case "fakeBalls":{
-        // Matriarch summons fake balls that look like real balls but are 1.3x larger.
+        // Matriarch summons fake balls that look like real balls, 1.3x larger.
+        // Phase 1: 5 balls, Phase 2: 7 balls, Phase 3: 9 balls
+        // They behave like real balls - bounce off walls/edges, apply grease curse on paddle hit
         // Same color/trail as player's current ball skin, no red glow.
-        // Apply GREASE curse on contact.
-        const count = 3 + (phase-1)*2; // 3 in phase 1, 5 in phase 2, 7 in phase 3
+        const count = 5 + (phase-1)*2; // 5 in phase 1, 7 in phase 2, 9 in phase 3
         const speed = 320 * severity;
-        const spread = 0.25 + (phase-1)*0.1;
         for(let i=0; i<count; i++){
-          const a = (i-(count-1)/2)*spread + rand(-0.15,0.15);
+          // Random direction in full circle
+          const angle = rand(-Math.PI, Math.PI);
           this.projectiles.push({
             x: cx + rand(-30, 30),
             y: cy + rand(-10, 10),
-            vx: Math.sin(a) * speed,
-            vy: Math.cos(a) * speed,
-            r: BALL_R * 1.3, // 1.3x larger than real ball for visual distinction
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            r: BALL_R * 1.3, // 1.3x larger than real ball
             kind: "boss",
             grease: true, // GREASE curse on paddle hit
             fake: true, // identify as fake ball
+            maxAge: 10 + phase * 2, // limited duration: 12s, 14s, 16s
             dead: false
           } as any);
         }
@@ -961,30 +959,31 @@ export class Engine {
         break;
       }
       case "prismBeams":{
-        // Prism fires sequential laser beams one after another with warning
-        // Phase 1: 2 beams (5s each), Phase 2: 3 beams (5s each), Phase 3: 4 beams (5s each)
-        // Each laser gives warning, fires for 5s, then next laser targets player
-        const beamCount = 2 + (phase - 1); // 2, 3, 4
+        // Prism fires sequential single lasers at paddle
+        // Phase 1: 5 shots, Phase 2: 7 shots, Phase 3: 9 shots
+        // Each shot has warning, 0.7s duration, sequential firing with gaps
+        const shotCount = 5 + (phase - 1) * 2; // 5, 7, 9
         const width = 28;
-        const duration = 5; // each laser lasts 5 seconds
-        const interval = 0.5; // 0.5s between lasers
-        for(let i=0; i<beamCount; i++){
-          const targetX = clamp(this.paddle.x - width/2 + rand(-30,30), 0, W - width);
+        const duration = 0.7;
+        const warnTime = 0.6;
+        for(let i=0; i<shotCount; i++){
+          const targetX = clamp(this.paddle.x + this.paddle.w/2, width/2, W - width/2);
           const laser = {
             x: targetX,
             w: width,
             t: duration,
-            warn: 0.5 + i * interval,
+            warn: warnTime,
             active: false,
             dead: false,
-            duration: duration
-          } as Laser;
+            duration: duration,
+            applyTilt: true // apply tilt effect on paddle hit
+          } as Laser & {applyTilt?: boolean};
           this.lasers.push(laser);
-          this.arcs.push({x1:cx,y1:cy,x2:targetX+width/2,y2:PADDLE_Y,t:0.55 + i * interval,dead:false});
+          this.arcs.push({x1:cx,y1:cy,x2:targetX+width/2,y2:PADDLE_Y,t:warnTime + 0.1,dead:false});
         }
         this.sfx.laserWarn();
-        boss.cool = 7.0 * cooldownScale;
-        this.toast={text:`PRISM: ${beamCount} SEQUENTIAL LASERS`,color:"#7ef0ff",t:1};
+        boss.cool = 10.0 * cooldownScale; // 10s cooldown after all shots
+        this.toast={text:`PRISM: ${shotCount} LASERS`,color:"#7ef0ff",t:1};
         break;
       }
       case "glitchTeleport":{
@@ -1037,32 +1036,40 @@ export class Engine {
         this.sfx.lock(); boss.cool=1.9*cooldownScale; this.toast={text:"BOSS: SEEKER VOLLEY",color:"#c44dff",t:0.9};
         break;
       }
-      case "laser":{
-        const targetX=chance(0.7)?this.paddle.x:rand(120,W-120), width=70+(1-ratio)*40+(phase-1)*12;
-        this.lasers.push({x:targetX-width/2,w:width,t:0.5,warn:0.85/phase,active:false,dead:false,duration:BOSS_LASER_DURATION} as Laser);
-        this.sfx.laserWarn(); boss.cool=2.8*cooldownScale; this.toast={text:"BOSS: LASER CHARGE",color:"#ffd23e",t:0.9};
-        break;
-      }
       case "sweep":{
-        const width=48+(phase-1)*10, speed=180*severity;
-        for(let k=0;k<2;k++){ const idx=this.lasers.push({x:k===0?60:W-60-width,w:width,t:0.5,warn:0.6/phase,active:false,dead:false,duration:BOSS_LASER_DURATION} as Laser)-1; (this.lasers[idx] as Laser & {vx:number}).vx=k===0?speed:-speed; }
-        this.sfx.laserWarn(); boss.cool=3*cooldownScale; this.toast={text:"BOSS: SWEEP BEAM",color:"#ff9d2e",t:0.9};
+        // Titan fires 3 simultaneous beams centered on paddle
+        const width = 28;
+        const duration = 0.7;
+        const warnTime = 0.6;
+        const spread = 100; // 100px apart
+        const targetX = this.paddle.x + this.paddle.w/2;
+        for(let i=-1; i<=1; i++){
+          const laserTargetX = clamp(targetX + i * spread, width/2, W - width/2);
+          const laser = {
+            x: laserTargetX, w: width, t: duration, warn: warnTime,
+            active: false, dead: false, duration: duration, applyTilt: true
+          } as Laser;
+          this.lasers.push(laser);
+          this.arcs.push({x1:cx,y1:cy,x2:laserTargetX+width/2,y2:PADDLE_Y,t:warnTime + 0.1,dead:false});
+        }
+        this.sfx.laserWarn(); boss.cool = 10.0 * cooldownScale; // 10s cooldown
+        this.toast={text:`TITAN: 3 LASER BEAMS`,color:"#ff9d2e",t:0.9};
         break;
       }
       case "summon":{
-        // Every boss summons support bricks - 2 waves per phase, more brick types each phase
-        // Wave 1: at y=210, Wave 2: at y=260 (second row below)
-        const waveCount = 2; // always 2 waves
+        // Every boss summons support bricks - 4 waves per phase (x2 amount), more brick types each phase
+        // Waves at y=160, 210, 260, 310
+        const waveCount = 4; // x2 amount = 4 waves
         const baseCount = 4 + (phase - 1) * 2;
-        const kinds:BrickKind[]=["shielder","normal","sniper","suicide","healer","armor"];
+        const kinds:BrickKind[]=["shielder","normal","sniper","suicide","healer","armor","spitter"];
         for(let wave=0; wave<waveCount; wave++){
-          const count = baseCount + wave; // slightly more in second wave
-          const y = 210 + wave * 50;
-          const cols=[1,3,5,7,9,2,4,6];
+          const count = baseCount + wave; // slightly more in each subsequent wave
+          const y = 160 + wave * 50;
+          const cols=[1,3,5,7,9,2,4,6,0,8];
           for(let i=0;i<count;i++){
             const c=cols[i%cols.length], bx=48+c*86;
-            if(this.bricks.some(bb=>!bb.dead&&Math.abs(bb.x-bx)<20&&bb.y>180&&bb.y<320)) continue;
-            // Phase progression: more armor/healer in later phases
+            if(this.bricks.some(bb=>!bb.dead&&Math.abs(bb.x-bx)<20&&bb.y>140&&bb.y<360)) continue;
+            // Phase progression: more armor/healer/spitter in later phases
             let kind=pick(kinds);
             let hp = 1;
             if(kind==="normal") hp = phase===1?2:phase===2?3:4;
@@ -1071,12 +1078,51 @@ export class Engine {
             else if(kind==="shielder") hp = 4;
             else if(kind==="sniper") hp = 2;
             else if(kind==="suicide") hp = 1;
+            else if(kind==="spitter") hp = 2;
             const nb=makeSurvivalBrick(c,kind,hp,y);
             nb.y=y; nb.x=bx; (nb as any).bossId=(boss as any).bossId;
             this.bricks.push(nb);
           }
         }
-        this.sfx.block(); boss.cool=2.6*cooldownScale; this.toast={text:"BOSS: SUMMON WALL (x2)",color:"#6a7488",t:0.9};
+        // Fire 3 simultaneous laser beams centered on paddle
+        const width = 28;
+        const duration = 0.7;
+        const warnTime = 0.6;
+        const spread = 100; // 100px apart
+        const targetX = this.paddle.x + this.paddle.w/2;
+        for(let i=-1; i<=1; i++){
+          const laserTargetX = clamp(targetX + i * spread, width/2, W - width/2);
+          const laser = {
+            x: laserTargetX, w: width, t: duration, warn: warnTime,
+            active: false, dead: false, duration: duration, applyTilt: true
+          };
+          this.lasers.push(laser);
+          this.arcs.push({x1:cx,y1:cy,x2:laserTargetX+width/2,y2:PADDLE_Y,t:warnTime + 0.1,dead:false});
+        }
+        this.sfx.laserWarn();
+        this.sfx.block(); boss.cool = 10.0 * cooldownScale; // 10s cooldown
+        this.toast={text:`BOSS: SUMMON WALL + 3 LASERS`,color:"#6a7488",t:0.9};
+        break;
+      }
+      case "laser":{
+        // 3 simultaneous laser beams centered on paddle
+        const width = 28;
+        const duration = 0.7;
+        const warnTime = 0.6;
+        const spread = 100; // 100px apart
+        const targetX = this.paddle.x + this.paddle.w/2;
+        for(let i=-1; i<=1; i++){
+          const laserTargetX = clamp(targetX + i * spread, width/2, W - width/2);
+          const laser = {
+            x: laserTargetX, w: width, t: duration, warn: warnTime,
+            active: false, dead: false, duration: duration, applyTilt: true
+          } as Laser;
+          this.lasers.push(laser);
+          this.arcs.push({x1:cx,y1:cy,x2:laserTargetX+width/2,y2:PADDLE_Y,t:warnTime + 0.1,dead:false});
+        }
+        this.sfx.laserWarn(); boss.cool = 10.0 * cooldownScale; // 10s cooldown
+        const color = (boss as any).bossId=== "viper"? "#c44dff": (boss as any).bossId=== "colossus"? "#ffe95c": (boss as any).bossId=== "eclipse"? "#8f6bff": "#ffd23e";
+        this.toast={text:`BOSS: 3 LASER BEAMS`,color, t:0.9};
         break;
       }
       case "colossusSummon":{
@@ -1203,12 +1249,11 @@ export class Engine {
       }
       case "curse":{ this.applyCurse(); boss.cool=2.4*cooldownScale; break; }
       case "vexriftHelper":{
-        // VEXRIFT AI HELPER PADDLES — INVISIBLE time-limited helpers
+        // VEXRIFT AI HELPER PADDLES — VISIBLE time-limited helpers
         // track the lowest ball heading toward the boss and intercept it.
         // Phase 1 → 1 helper (15s), Phase 2 → 2 helpers (18s), Phase 3 → 3 helpers (21s).
         // Helpers fight back using cannon, beam, and thunder attacks.
         // They apply GREASE curse to the paddle and are vulnerable (can be destroyed).
-        // INVISIBLE - no visual paddle rendering, only their attacks are visible
         const helpersToSpawn = phase; // 1, 2, 3
         const helperW = 72;
         const helperRowY = cy + 46; // just below the boss
@@ -1223,13 +1268,12 @@ export class Engine {
             dir: 0,                // AI-driven movement
             flash: 0,
             dead: false,
-            skillTimer: 0,          // timer for skill usage
-            invisible: true         // INVISIBLE helpers
+            skillTimer: 0          // timer for skill usage
           });
         }
         this.sfx.beam();
         boss.cool = 3.8 * cooldownScale;
-        this.toast = { text: `VEXRIFT: ${helpersToSpawn} INVISIBLE HELPER${helpersToSpawn>1?"S":""}!`, color: "#00ffff", t: 1.4 };
+        this.toast = { text: `VEXRIFT: ${helpersToSpawn} ELITE HELPER${helpersToSpawn>1?"S":""}!`, color: "#00ffff", t: 1.4 };
         break;
       }
       case "sniperVolley":{
@@ -1265,15 +1309,25 @@ export class Engine {
         break;
       }
       case "berserkerLaser":{
-        // Random vertical laser beams — 1 or 2 columns at random x positions.
-        const beamCount = phase===1?1:2;
+        // Parallel laser beams aimed at player paddle
+        const beamCount = 5 + (phase - 1) * 2.5; // 5, 7.5, 10 -> floor to 5, 7, 10
+        const actualBeamCount = Math.floor(beamCount);
         const width = 28;
-        for(let i=0;i<beamCount;i++){
-          const tx = clamp(rand(80,W-80), width/2+10, W-width/2-10);
-          this.lasers.push({x:tx-width/2,w:width,t:0.5,warn:0.85/phase,active:false,dead:false,duration:BOSS_LASER_DURATION} as Laser);
+        const duration = 1.2;
+        const warnTime = 0.6;
+        const spread = Math.max(100, W / (actualBeamCount + 1));
+        const startX = (W - spread * (actualBeamCount - 1)) / 2;
+        for(let i=0; i<actualBeamCount; i++){
+          const targetX = clamp(startX + i * spread, width/2, W - width/2);
+          const laser = {
+            x: targetX, w: width, t: duration, warn: warnTime,
+            active: false, dead: false, duration: duration
+          } as Laser;
+          this.lasers.push(laser);
+          this.arcs.push({x1:cx,y1:cy,x2:targetX+width/2,y2:PADDLE_Y,t:warnTime + 0.1,dead:false});
         }
-        this.sfx.laserWarn(); boss.cool=3.5*cooldownScale;
-        this.toast={text:`BERSERKER: LASER STRIKE x${beamCount}`,color:"#ff4d6d",t:1.0};
+        this.sfx.laserWarn(); boss.cool = 3.5 * cooldownScale;
+        this.toast={text:`BERSERKER: ${actualBeamCount} LASER BEAMS`,color:"#ff4d6d",t:1.0};
         break;
       }
       case "berserkerSummon":{
@@ -1470,12 +1524,22 @@ export class Engine {
         break;
       }
       case "berserkerLaser": {
-        // Random laser
-        const beamCount = phase===1?1:1; // Only 1 beam
-        const width = 24;
-        for(let i=0;i<beamCount;i++) {
-          const tx = clamp(rand(80,W-80), width/2+10, W-width/2-10);
-          this.lasers.push({x:tx-width/2,w:width,t:0.5,warn:0.85/phase,active:false,dead:false,duration:BOSS_LASER_DURATION, fromSummoned: true} as Laser & {fromSummoned: boolean});
+        // Parallel laser beams aimed at player paddle
+        const beamCount = 5 + (phase - 1) * 2.5;
+        const actualBeamCount = Math.floor(beamCount);
+        const width = 28;
+        const duration = 1.2;
+        const warnTime = 0.6;
+        const spread = Math.max(100, W / (actualBeamCount + 1));
+        const startX = (W - spread * (actualBeamCount - 1)) / 2;
+        for(let i=0; i<actualBeamCount; i++){
+          const targetX = clamp(startX + i * spread, width/2, W - width/2);
+          const laser = {
+            x: targetX, w: width, t: duration, warn: warnTime,
+            active: false, dead: false, duration: duration, applyTilt: true, fromSummoned: true
+          } as Laser & {fromSummoned: boolean};
+          this.lasers.push(laser);
+          this.arcs.push({x1:cx,y1:cy,x2:targetX+width/2,y2:PADDLE_Y,t:warnTime + 0.1,dead:false});
         }
         this.sfx.laserWarn();
         break;
@@ -1671,7 +1735,6 @@ export class Engine {
       this.paddle.vx *= Math.pow(0.55,dt);
       this.paddle.x += this.paddle.vx*dt;
     } else if(this.lastInput==="keys"){ const dir=(this.keys.right?1:0)-(this.keys.left?1:0); this.paddle.x+=dir*PADDLE_SPEED*invert*dt; this.paddle.vx=dir*PADDLE_SPEED*invert; }
-    else if(this.lastInput==="joystick"){ const tvx=this.joystickDir*PADDLE_SPEED*invert; this.paddle.x+=tvx*dt; this.paddle.vx=tvx; }
     else if(this.mouseX!=null){ const target=invert<0?W-this.mouseX:this.mouseX; this.paddle.x+=(target-this.paddle.x)*(1-Math.exp(-16*dt)); this.paddle.vx=dt>0?(this.paddle.x-prevX)/dt:0; }
     this.paddleFlash = Math.max(0, this.paddleFlash - dt*3.2);
     // Trail skins leave particles behind as they move.
@@ -1968,25 +2031,22 @@ export class Engine {
               this.shieldCharges--; this.shieldFlash=0.4; ls.dead=true;
               this.sparks(ls.x+ls.w/2, SHIELD_Y, "#58c9ff", 16); this.sfx.block();
             } else if(this.invuln<=0){
-              // Check if this is a Prism boss laser - apply world tilt effect, grease curse AND damage player
-              const boss = this.bricks.find(b=>b.kind==="boss"&&!b.dead);
-              if(boss?.bossId === "prism"){
-                const laserState = ls as Laser & {vx?:number;stopX?:number;sequence?:string;nextGap?:number;paddleHit?:boolean};
-                if(!laserState.paddleHit){
-                  laserState.paddleHit = true;
-                  // PRISM BEAM: world tilt effect - arena feels bent
-                  this.burst(this.paddle.x, PADDLE_Y, "#7ef0ff", 24, true);
-                  this.fx.tilt = 0.75; // remaining effect time in seconds
-                  this.tiltDirection = (ls.x + ls.w/2) < W/2 ? -1 : 1; // Lean toward hit side
-                  this.shake = Math.max(this.shake, 8);
-                  this.flash = Math.max(this.flash, 0.5);
-                  this.sfx.beam();
-                  this.toast = { text:"ARENA BENT!", color:"#7ef0ff", t:1.2 };
-                }
-                // Apply grease curse from Prism laser hit
-                this.fx.grease += 9;
-                this.toast = { text:"PADDLE GREASED — PRISM BEAM!", color:"#ffd23e", t:1.4 };
+              // Check if this laser should apply tilt effect (all boss lasers with applyTilt flag)
+              const laserState = ls as Laser & {vx?:number;stopX?:number;sequence?:string;nextGap?:number;paddleHit?:boolean; applyTilt?: boolean};
+              if(laserState.applyTilt && !laserState.paddleHit){
+                laserState.paddleHit = true;
+                // TILT EFFECT: world tilt - arena feels bent
+                this.burst(this.paddle.x, PADDLE_Y, "#7ef0ff", 24, true);
+                this.fx.tilt = 0.75; // remaining effect time in seconds
+                this.tiltDirection = (ls.x + ls.w/2) < W/2 ? -1 : 1; // Lean toward hit side
+                this.shake = Math.max(this.shake, 8);
+                this.flash = Math.max(this.flash, 0.5);
+                this.sfx.beam();
+                this.toast = { text:"ARENA BENT!", color:"#7ef0ff", t:1.2 };
               }
+              // Apply grease curse from boss laser hit
+              this.fx.grease += 9;
+              this.toast = { text:"PADDLE GREASED — LASER!", color:"#ffd23e", t:1.4 };
               this.burst(this.paddle.x, PADDLE_Y, "#ffd23e", 22, true);
               this.loseLife("projectile");
             }
@@ -2218,6 +2278,24 @@ for(const g of this.bossGuards){
             this.projectiles.push({x:p.x,y:p.y,vx:Math.cos(a1)*sp*0.6,vy:Math.abs(Math.sin(a1))*sp*0.6,r:p.r*0.75,kind:"boss",dead:false,curve:0.06,maxAge:6});
             this.projectiles.push({x:p.x,y:p.y,vx:Math.cos(a2)*sp*0.6,vy:Math.abs(Math.sin(a2))*sp*0.6,r:p.r*0.75,kind:"boss",dead:false,curve:0.06,maxAge:6});
             this.score+=3; this.sparks(p.x,p.y,"#00ffff",10); this.sfx.brick(1);
+          } else if(p.fake) {
+            // FAKE BALL: bounces back like a real ball with grease curse
+            // Apply grease curse to paddle
+            this.fx.grease += 9;
+            this.burst(p.x,PADDLE_Y,"#ffd23e",24,true);
+            this.shake=Math.max(this.shake,8);
+            this.sfx.powerBad();
+            this.toast={text:"PADDLE GREASED — FAKE BALL!",color:"#ffd23e",t:1.4};
+            // Bounce back like a real ball
+            p.dead=false;
+            p.vy = -Math.abs(p.vy); // bounce upward
+            // Apply slight angle variation for realism
+            const ang = Math.atan2(p.vy, p.vx) + rand(-0.15, 0.15);
+            const sp = Math.hypot(p.vx, p.vy) * 1.02;
+            p.vx = Math.cos(ang) * sp;
+            p.vy = Math.sin(ang) * sp;
+            this.sfx.block();
+            this.toast={text:"FAKE BALL REFLECTED!",color:"#ffd23e",t:1.0};
           } else {
             p.dead=true; this.projectilesBlocked++; this.score+=5; this.sparks(p.x,p.y,"#ffd23e",8); this.sfx.block();
             const ang=Math.atan2(ball.vy,ball.vx)+rand(-0.25,0.25); const sp=this.ballSpeed()*1.02; ball.vx=Math.cos(ang)*sp; ball.vy=Math.sin(ang)*sp;
