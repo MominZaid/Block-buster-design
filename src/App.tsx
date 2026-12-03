@@ -3,6 +3,7 @@ import { Engine } from "./game/engine";
 import { Settings } from "./Settings";
 import { fmtTime } from "./game/core";
 import type { Mode, Screen, Stats, BuilderCell, BossId, BrickKind, PowerKind } from "./game/core";
+import type { LayoutPreference } from "./game/versus";
 import { getChallenge } from "./game/levels";
 import {
   startVersus, updateVersus, drawVersus, endVersus,
@@ -87,15 +88,25 @@ const PALETTE: {label:string, kind:BrickKind|"empty", color:string, hp:number, i
   {label:"BOSS BERSERK", kind:"boss",  color:"#ff4d6d", hp:240,  icon:"♦", bossId:"berserker"},
 ];
 
-function Builder({onClose, engineRef}:{onClose:()=>void, engineRef: React.MutableRefObject<Engine|null>}){
-  const [cells,setCells]=useState<BuilderCell[]>(()=> Array(BUILDER_COLS*BUILDER_ROWS).fill(null).map(()=>({kind:"empty", hp:1} as BuilderCell)));
+function Builder({onClose, engineRef, initialCells, initialDimensions, onBackToMenu}:{onClose:()=>void, engineRef: React.MutableRefObject<Engine|null>, initialCells?:BuilderCell[], initialDimensions?:{w:number, h:number}, onBackToMenu?:()=>void}){
+  const [cells,setCells]=useState<BuilderCell[]>(()=> initialCells ?? Array(BUILDER_COLS*BUILDER_ROWS).fill(null).map(()=>({kind:"empty", hp:1} as BuilderCell)));
   const [sel,setSel]=useState(1);
   const painting=useRef(false);
-  const w=BUILDER_COLS, h=BUILDER_ROWS;
+  // Use initial dimensions if provided (for returning to builder after win), otherwise use defaults
+  const w=initialDimensions?.w ?? BUILDER_COLS;
+  const h=initialDimensions?.h ?? BUILDER_ROWS;
   const handleClear=()=> setCells(Array(w*h).fill(null).map(()=>({kind:"empty", hp:1})));
   const handleTest=()=>{
     onClose();
     setTimeout(()=> engineRef.current?.startBuilderPreview(cells,w,h), 50);
+  };
+  const handleBack=()=>{
+    // Explicitly return to menu instead of just hiding the overlay
+    if (onBackToMenu) {
+      onBackToMenu();
+    } else {
+      onClose();
+    }
   };
   /** Additive paint keeps every click exactly on the cell the player picked. */
   const paintCell=(idx:number)=>{
@@ -115,7 +126,7 @@ function Builder({onClose, engineRef}:{onClose:()=>void, engineRef: React.Mutabl
       <div className="absolute inset-0 bg-grid opacity-30"/>
       <div className="relative min-h-full flex flex-col items-center p-4 gap-3">
         <div className="sticky top-0 z-10 flex items-center gap-3 w-full bg-arcade pb-2 border-b border-line">
-          <button onClick={onClose} className="font-pixel text-[8px] border border-line px-3 py-2 bg-[#0b1022] text-dim hover:text-ink flex items-center gap-2 cursor-pointer"><IconBack/> BACK</button>
+          <button onClick={handleBack} className="font-pixel text-[8px] border border-line px-3 py-2 bg-[#0b1022] text-dim hover:text-ink flex items-center gap-2 cursor-pointer"><IconBack/> BACK</button>
           <h2 className="font-pixel text-[13px] text-neon">SANDBOX BUILDER</h2>
           <div className="flex-1"/>
           <button onClick={handleClear} className="font-pixel text-[7px] border border-line px-3 py-2 bg-[#0b1022] text-dim hover:text-ink cursor-pointer">CLEAR</button>
@@ -151,7 +162,10 @@ function Builder({onClose, engineRef}:{onClose:()=>void, engineRef: React.Mutabl
                 );
               })}
             </div>
-            <div className="font-pixel text-[6px] text-dim mt-2">CLICK OR DRAG TO PLACE · RIGHT-CLICK ERASE · {cells.filter(c=>c.kind!=="empty").length} BRICKS</div>
+            <div className="font-pixel text-[6px] text-dim mt-2">
+              {cells.filter(c=>c.kind!=="empty").length} BRICKS
+              <span className="block sm:inline sm:ml-2 text-neon/70"> · CLICK OR DRAG TO PLACE · RIGHT-CLICK ERASE</span>
+            </div>
             <div className="font-pixel text-[6px] text-neon/70 mt-1">PLACEMENT MAP · TOP ROW = TOP OF THE ARENA</div>
           </div>
           <div className="w-full sm:w-[280px] flex flex-col gap-2">
@@ -396,7 +410,7 @@ function GemShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutSta
 
 // ------------------------------------------------------------------ LOADOUT
 
-function Loadout({loadout,onChange,onClose,handleWatchGemsAd,handleWatchBPAd}:{loadout:LoadoutState,onChange:(l:LoadoutState)=>void,onClose:()=>void,handleWatchGemsAd:()=>void,handleWatchBPAd:()=>void}){
+function Loadout({loadout,onChange,onClose,handleWatchGemsAd,handleWatchBPAd,layout}:{loadout:LoadoutState,onChange:(l:LoadoutState)=>void,onClose:()=>void,handleWatchGemsAd:()=>void,handleWatchBPAd:()=>void,layout?:LayoutPreference}){
   // Register handlers on window for global access
   useEffect(()=>{ window.handleWatchGemsAd = handleWatchGemsAd; return ()=>{ delete window.handleWatchGemsAd; }; },[]);
   // BP handler registered in App component's useEffect with BP multiplier logic
@@ -465,8 +479,8 @@ function Loadout({loadout,onChange,onClose,handleWatchGemsAd,handleWatchBPAd}:{l
             {(["ARCADE","ELEMENTAL","CHARACTER","ABSTRACT"] as const).map(cat => (
               <div key={cat} className="mb-2.5 last:mb-0">
                 <div className="font-pixel text-[6px] text-dim mb-1.5">{cat}</div>
-                {/* Mobile: grid-cols-2, Tablet+: grid-cols-3 */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {/* Mobile: grid-cols-2, Desktop: grid-cols-4, Tablet+: grid-cols-3 */}
+                <div className={`grid gap-2 ${layout === "desktop" ? "grid-cols-4" : "grid-cols-2 sm:grid-cols-3"}`}>
                   {PADDLE_SKIN_DEFS.filter(p=>p.category===cat).map(p=>{
                     const owned = loadout.unlockedPaddles.includes(p.id);
                     const cost = p.cost;
@@ -529,8 +543,8 @@ function Loadout({loadout,onChange,onClose,handleWatchGemsAd,handleWatchBPAd}:{l
             {(["ARCADE", "COSMIC", "ELEMENTAL"] as const).map(cat => (
               <div key={cat} className="mb-2.5 last:mb-0">
                 <div className="font-pixel text-[6px] text-dim mb-1.5">{cat}</div>
-                {/* Mobile: grid-cols-2, Tablet+: grid-cols-3 */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {/* Mobile: grid-cols-2, Desktop: grid-cols-4, Tablet+: grid-cols-3 */}
+                <div className={`grid gap-2 ${layout === "desktop" ? "grid-cols-4" : "grid-cols-2 sm:grid-cols-3"}`}>
                   {BALL_SKIN_DEFS.filter(b=>b.category===cat).map(b=>{
                     const owned = loadout.unlockedBalls.includes(b.id);
                     const cost = b.cost;
@@ -923,7 +937,7 @@ function DuelPrompt({
 }
 
 // ------------------------------------------------------------------ screens
-function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,onWatchGemsAd,onWatchBPAd,onOpenSettings,onOpenAccount}:{hs:Hs,muted:boolean,onStart:(m:Mode)=>void,onMute:()=>void,onBuilder:()=>void,onLoadout:()=>void,onDuelPrompt:()=>void,onWatchGemsAd:()=>void,onWatchBPAd:()=>void,onOpenSettings:()=>void,onOpenAccount:()=>void}){
+function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,onWatchGemsAd,onWatchBPAd,onOpenSettings,onOpenAccount,layout}:{hs:Hs,muted:boolean,onStart:(m:Mode)=>void,onMute:()=>void,onBuilder:()=>void,onLoadout:()=>void,onDuelPrompt:()=>void,onWatchGemsAd:()=>void,onWatchBPAd:()=>void,onOpenSettings:()=>void,onOpenAccount:()=>void,layout?:LayoutPreference}){
   const isAndroid = /Android/i.test(navigator.userAgent || "");
   const daily=getChallenge("daily"); const weekly=getChallenge("weekly");
   const dailyBest= Number(localStorage.getItem(`bb_best_${daily.id}`)??0);
@@ -978,8 +992,8 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,onWatchG
           </div>
         </div>
 
-        {/* Mobile: grid-cols-1, Desktop: grid-cols-2 */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-1 w-full">
+        {/* Layout preference controls grid: mobile=1 col, desktop=2 cols */}
+        <div className={`grid gap-3 mt-1 w-full ${layout === "desktop" ? "grid-cols-2" : "grid-cols-1"}`}>
           <button onClick={()=>onStart("campaign")} className="group w-full panel-arcade p-3.5 text-left transition-all hover:-translate-y-1 hover:border-fire hover:shadow-[0_0_34px_rgba(255,122,31,0.35)] cursor-pointer">
             <div className="text-fire flex items-center gap-2.5 mb-2.5"><IconBricks/><span className="font-pixel text-[12px]">CAMPAIGN</span><span className="ml-auto font-pixel text-[6px] bg-fire text-white px-1.5 py-0.5">100 LVLS</span></div>
             <p className="text-[12px] leading-snug text-dim font-medium">100 levels. Bosses every 5 levels. Burst, Laser, Meteor &amp; Chain drops.</p>
@@ -1012,7 +1026,7 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,onWatchG
 
         {/* Ad Rewards - full width, two equal columns on desktop, stacked on mobile */}
         <div className="w-full panel-arcade p-3 border-ember/50 mb-2 max-w-full">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className={`grid gap-2 ${layout === "desktop" ? "grid-cols-2" : "grid-cols-1"}`}>
             <button
               onClick={onWatchGemsAd}
               className="w-full p-3 border border-mag bg-[#0b1022] text-mag font-pixel text-[7px] cursor-pointer transition-all hover:bg-mag/10"
@@ -1030,7 +1044,7 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,onWatchG
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-full">
+        <div className={`grid gap-3 w-full max-w-full ${layout === "desktop" ? "grid-cols-2" : "grid-cols-1"}`}>
           <button onClick={()=>onStart("daily")} className="w-full panel-arcade p-3 text-left hover:border-ember hover:shadow-[0_0_20px_rgba(255,176,46,0.3)] transition-all cursor-pointer group">
             <div className="flex items-center gap-2 mb-2"><span className="text-ember"><IconCalendar/></span><span className="font-pixel text-[9px] text-ember">DAILY</span><span className="ml-auto font-pixel text-[6px] bg-ember text-black px-1.5 py-0.5">DAILY</span></div>
             <div className="font-pixel text-[8px] text-ink leading-tight">{daily.title.split("—")[1]?.trim()}</div>
@@ -1273,6 +1287,8 @@ export default function App(){
   const [screen,setScreen]=useState<Screen>("menu"); const [stats,setStats]=useState<Stats|null>(null);
   const [hs,setHs]=useState<Hs>(loadHs); const [muted,setMuted]=useState(false);
   const [builderOpen,setBuilderOpen]=useState(false);
+  const [builderCells, setBuilderCells] = useState<BuilderCell[] | null>(null);
+  const [builderDimensions, setBuilderDimensions] = useState<{w:number, h:number} | null>(null);
   const [loadoutOpen,setLoadoutOpen]=useState(false);
   const [settingsOpen,setSettingsOpen]=useState(false);
   const [accountOpen,setAccountOpen]=useState(false);
@@ -1341,7 +1357,17 @@ export default function App(){
   },[]);
 
   useEffect(()=>{
-    const canvas=canvasRef.current; if(!canvas) return; const eng=new Engine(canvas, handleScreen, handleBP, handleGems, () => { setBuilderOpen(true); }); engineRef.current=eng;
+    const canvas=canvasRef.current; if(!canvas) return; const eng=new Engine(canvas, handleScreen, handleBP, handleGems, () => {
+      const previewData = engineRef.current?.checkBuilderWin();
+      if (previewData) {
+        setBuilderCells(previewData.cells);
+        setBuilderDimensions({w: previewData.w, h: previewData.h});
+      } else {
+        setBuilderCells(null);
+        setBuilderDimensions(null);
+      }
+      setBuilderOpen(true);
+    }); engineRef.current=eng;
     initAds().catch(console.error);
     // Show banner on menu (will show when menu is active)
     if (!loadout.noAds) setBannerVisible(true);
@@ -1355,6 +1381,7 @@ export default function App(){
   useEffect(()=>{ engineRef.current?.setSkins(loadout.paddle, loadout.ball); },[loadout.paddle, loadout.ball]);
   useEffect(()=>{ engineRef.current?.setShields(loadout.shields ?? 0); },[loadout.shields]);
   useEffect(()=>{ engineRef.current?.applySkillCharges(loadout.skillCharges ?? {}); },[loadout.skillCharges]);
+  useEffect(()=>{ engineRef.current?.applyLayout(loadout.layout); },[loadout.layout, screen]);
   const toggleMute=()=>{ const e=eng(); if(!e) return; e.sfx.ensure(); e.sfx.setMuted(!e.sfx.muted); setMuted(e.sfx.muted); };
 
   // Hide banner when Remove Ads is purchased
@@ -1396,6 +1423,8 @@ export default function App(){
   const start=(m:Mode)=>{
     ui();
     eng()?.setShields(loadout.shields ?? 0);
+    // Apply layout preference before starting gameplay
+    eng()?.applyLayout(loadout.layout);
     // Show interstitial before starting a new run (except versus)
     if(m!=="versus") showInterstitial().catch(console.error);
     if(m==="campaign") eng()?.startCampaign();
@@ -1600,7 +1629,7 @@ export default function App(){
         {importBanner && screen==="menu" && !builderOpen && !loadoutOpen && (
           <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 bg-[#0b1022] border border-neon px-4 py-2 flex items-center gap-3">
             <span className="font-pixel text-[7px] text-neon">CUSTOM MAP DETECTED</span>
-            <button onClick={()=>{ const code=importBanner; setBuilderOpen(true); setImportBanner(null); setTimeout(()=>{ const el=document.querySelector<HTMLInputElement>('input[placeholder=\"paste code...\"]'); if(el){ el.value=code; el.dispatchEvent(new Event("change",{bubbles:true})); }},100); }} className="font-pixel text-[7px] bg-neon text-black px-2 py-1 cursor-pointer">OPEN BUILDER</button>
+            <button onClick={()=>{ const code=importBanner; setBuilderCells(null); setBuilderOpen(true); setImportBanner(null); setTimeout(()=>{ const el=document.querySelector<HTMLInputElement>('input[placeholder=\"paste code...\"]'); if(el){ el.value=code; el.dispatchEvent(new Event("change",{bubbles:true})); }},100); }} className="font-pixel text-[7px] bg-neon text-black px-2 py-1 cursor-pointer">OPEN BUILDER</button>
             <button onClick={()=>{ const code=importBanner; eng()?.startCustom(code); setImportBanner(null); }} className="font-pixel text-[7px] bg-fire text-white px-2 py-1 cursor-pointer">PLAY NOW</button>
             <button onClick={()=>setImportBanner(null)} className="font-pixel text-[7px] text-dim cursor-pointer">✕</button>
           </div>
@@ -1626,7 +1655,11 @@ export default function App(){
             )}
             {/* Skill Charge Buttons — shown when player has purchased charges */}
             {(loadout.skillCharges && Object.values(loadout.skillCharges).some(v=>v>0)) && (
-              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex gap-2 pointer-events-auto">
+              <div className={`absolute z-10 flex gap-2 pointer-events-auto ${
+                loadout.layout === "desktop"
+                  ? "left-1/3 top-1/2 -translate-y-1/2 -translate-x-1/2 flex-col"  // Desktop: center-left, vertical stack
+                  : "bottom-3 left-1/2 -translate-x-1/2"        // Mobile: bottom-center horizontal (unchanged)
+              }`}>
                 {SKILL_DEFS.map(s=>{
                   const charges = loadout.skillCharges?.[s.id] ?? 0;
                   if(charges <= 0) return null;
@@ -1639,7 +1672,6 @@ export default function App(){
                         setLoadoutState({...loadout, skillCharges: next});
                         saveLoadout({...loadout, skillCharges: next});
                         eng()?.applySkillCharges(next);
-                        // trigger the skill directly
                         eng()?.applyPower(s.id as PowerKind);
                       }}
                       className="flex flex-col items-center gap-0.5 px-3 py-2 border-2 cursor-pointer transition-all bg-[#0b1022]/95 backdrop-blur hover:scale-105"
@@ -1663,10 +1695,22 @@ export default function App(){
           </>
         )}
 
-        {builderOpen ? <Builder onClose={()=>setBuilderOpen(false)} engineRef={engineRef}/> :
-         loadoutOpen ? <Loadout loadout={loadout} onChange={(l)=>{ setLoadoutState(l); saveLoadout(l); }} onClose={()=>setLoadoutOpen(false)} handleWatchGemsAd={handleWatchGemsAd} handleWatchBPAd={handleWatchBPAd}/> :
+        {builderOpen ? <Builder
+          onClose={()=>setBuilderOpen(false)}
+          engineRef={engineRef}
+          initialCells={builderCells ?? undefined}
+          initialDimensions={builderDimensions ?? undefined}
+          onBackToMenu={()=>{
+            ui();
+            eng()?.toMenu();
+            setBuilderOpen(false);
+            setBuilderCells(null);
+            setBuilderDimensions(null);
+          }}
+        /> :
+         loadoutOpen ? <Loadout loadout={loadout} onChange={(l)=>{ setLoadoutState(l); saveLoadout(l); }} onClose={()=>setLoadoutOpen(false)} handleWatchGemsAd={handleWatchGemsAd} handleWatchBPAd={handleWatchBPAd} layout={loadout.layout}/> :
           <>
-            {screen==="menu" && <Menu hs={hs} muted={muted} onStart={start} onMute={toggleMute} onBuilder={()=>setBuilderOpen(true)} onLoadout={()=>setLoadoutOpen(true)} onDuelPrompt={()=>setDuelPrompt(true)} onWatchGemsAd={handleWatchGemsAd} onWatchBPAd={handleWatchBPAd} onOpenSettings={()=>setSettingsOpen(true)} onOpenAccount={()=>setAccountOpen(true)}/>}
+            {screen==="menu" && <Menu hs={hs} muted={muted} onStart={start} onMute={toggleMute} onBuilder={()=>{ setBuilderCells(null); setBuilderOpen(true); }} onLoadout={()=>setLoadoutOpen(true)} onDuelPrompt={()=>setDuelPrompt(true)} onWatchGemsAd={handleWatchGemsAd} onWatchBPAd={handleWatchBPAd} onOpenSettings={()=>setSettingsOpen(true)} onOpenAccount={()=>setAccountOpen(true)} layout={loadout.layout}/>}
             {screen==="paused" && <Paused muted={muted} onResume={()=>{ui(); eng()?.togglePause();}} onRetry={()=>{ui(); eng()?.retry();}} onMenu={()=>{ui(); eng()?.toMenu();}} onMute={toggleMute}/>}
             {screen==="levelclear" && stats && (
           <LevelClear
@@ -1693,7 +1737,7 @@ export default function App(){
           <>
           </>
         )}
-        {settingsOpen && <Settings muted={muted} onMute={toggleMute} onClose={()=>setSettingsOpen(false)}/>}
+        {settingsOpen && <Settings muted={muted} onMute={toggleMute} onClose={()=>setSettingsOpen(false)} layout={loadout.layout} onLayoutChange={(newLayout) => { const next = {...loadout, layout: newLayout}; setLoadoutState(next); saveLoadout(next); }}/>}
         {accountOpen && <CloudAccountPanel
           getLocalSnapshot={() => ({schemaVersion:1, loadout:{...loadout}, highScores:{...hs}})}
           applyCloudSnapshot={(cloud:CloudSnapshot)=>{

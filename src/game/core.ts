@@ -198,7 +198,7 @@ export interface Projectile {
 }
 
 export interface Beam { x: number; w: number; t: number; max: number; dead: boolean; fromHelper?: boolean; fromSummoned?: boolean; }
-export interface Arc { x1: number; y1: number; x2: number; y2: number; t: number; dead: boolean; grease?: boolean; }
+export interface Arc { x1: number; y1: number; x2: number; y2: number; t: number; dead: boolean; grease?: boolean; warnAt?: number; }
 export interface Meteor { x: number; y: number; warn: number; dead: boolean; }
 export interface Mark { brick: Brick; t: number; }
 
@@ -254,6 +254,9 @@ export interface Laser {
   dead: boolean;
   duration?: number; // custom duration for boss lasers (defaults to t when active)
   applyTilt?: boolean; // apply tilt effect on paddle hit
+  warnStart?: number;  // time at which warning should start (for sequential lasers)
+  targetRevisit?: boolean; // re-evaluate target when warning begins
+  warnStartReached?: boolean; // has warnStart been reached
 }
 
 export interface Star {

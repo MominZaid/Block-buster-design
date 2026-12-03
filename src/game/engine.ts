@@ -1,5 +1,5 @@
 import {
-  W, H, PADDLE_Y, SHIELD_Y, HELPER_Y, PADDLE_H, PADDLE_BASE_W, PADDLE_SPEED, BALL_R, MAX_HEAT, MAGMA_CHARGE_TIME, MAGMA_DURATION, MAX_BALLS, MAX_PARTICLES, BOSS_MOCK_DURATION, BOSS_LASER_DURATION,
+  W, H, PADDLE_Y, SHIELD_Y, HELPER_Y, PADDLE_H, PADDLE_BASE_W, PADDLE_SPEED, BALL_R, MAX_HEAT, MAGMA_CHARGE_TIME, MAGMA_DURATION, MAX_BALLS, MAX_PARTICLES, BOSS_MOCK_DURATION,
   clamp, rand, pick, chance, emptyFx, BAD_POOL, POWERS, BOSSES,
 } from "./core";
 import { getCurrentUser } from "../firebaseClient";
@@ -38,6 +38,8 @@ export class Engine {
   skillCharges: Record<string, number> = {};
   /** Direction of world tilt (-1 for left hit, +1 for right hit). */
   tiltDirection = 1;
+  /** Player-selected layout preference for UI positioning */
+  layout: "desktop" | "mobile" = "desktop";
   /** Challenge quest ids already completed this run. */
   questsDone: string[] = [];
   /** Control mode: "touch" (mouse/touch drag). */
@@ -100,6 +102,8 @@ export class Engine {
   /** Builder cells persisted so the player can return to the builder after preview. */
   builderCells: import("./core").BuilderCell[] = [];
   builderW = 10; builderH = 7;
+  /** Flag set when builder preview is won - used to restore builder state. */
+  builderWin = false;
   /** One rewarded-ad extra life per game over, Campaign & survival only. */
   extraLifeUsed = false;
 
@@ -166,6 +170,10 @@ export class Engine {
     } else {
       this.hexShieldTimer = 0;
     }
+  }
+  /** Apply layout preference from Loadout. */
+  applyLayout(preference: "desktop" | "mobile" | undefined){
+    this.layout = preference ?? "desktop";
   }
   /** Set the control mode: "touch" (mouse/touch drag). */
   setControls(mode: "touch") {
@@ -303,7 +311,29 @@ export class Engine {
     // boss level hint
     if(this.level%5===0) this.toast={text:def.name, color:"#ff3d3d", t:1.4};
   }
-  private win(){ if(this.builderPreview){ this.builderPreview=false; this.onBuilder(); return; } this.screen="victory"; this.sfx.clear(); this.onScreen("victory", this.stats()); }
+  private win(){ if(this.builderPreview){
+      // Pause the game BEFORE calling onBuilder so gameplay stops
+      this.screen = "menu";
+      this.paused = true;
+      this.builderWin = true;
+      this.onBuilder();
+      // onBuilder callback will open the builder screen with the won map
+      return;
+    }
+    this.screen="victory";
+    this.sfx.clear();
+    this.onScreen("victory", this.stats());
+  }
+
+  /** Check if builder preview was won and get the preview data. */
+  checkBuilderWin(): { cells: import("./core").BuilderCell[]; w: number; h: number } | null {
+    if (!this.builderWin) return null;
+    // Return data first, then clear flag
+    const result = { cells: this.builderCells, w: this.builderW, h: this.builderH };
+    this.builderWin = false;
+    this.builderPreview = false; // Clear preview flag after win is processed
+    return result;
+  }
   private gameOver(){ if(this.screen==="gameover") return;
     // Don't set builderPreview = false here - keep it true so retry() knows to restart this built map
     this.screen="gameover";
@@ -326,6 +356,12 @@ export class Engine {
     this.onScreen("playing");
   }
   stats(): Stats { return { score:Math.floor(this.score), mode:this.mode, level:this.level, phase:this.phase, time:this.mode==="survival"||this.mode==="daily"||this.mode==="weekly"? (this.challengeTimeLeft!=null? (this.challenge?.timeLimit ?? 0) - (this.challengeTimeLeft ?? 0) : this.timeSurvived || this.runT) : this.runT, bricks:this.bricksDestroyed, maxCombo: Math.min(1+this.maxChain*0.1,5), challengeId: this.challengeId, questsDone: [...this.questsDone] }; }
+
+  /** Get builder preview data to restore the builder after a win. */
+  getBuilderPreviewData(): { cells: import("./core").BuilderCell[]; w: number; h: number } | null {
+    if (!this.builderPreview || !this.builderCells.length) return null;
+    return { cells: this.builderCells, w: this.builderW, h: this.builderH };
+  }
 
   /** Evaluate Daily/Weekly quest goals, awarding BP and a toast as each lands. */
   private checkChallengeQuests(){
@@ -781,13 +817,13 @@ export class Engine {
     // First phase teaches the signature. Later phases add the same signature at much higher density.
     // All summon attacks now fire faster and more aggressively toward the paddle.
     if(bossId==="titan") return ["titanBurst","laser","summon","summon"];
-    if(bossId==="viper") return ["viperRain","laser","summon","summon"];
+    if(bossId==="viper") return ["viperRain","viperBeams","summon","summon"];
     if(bossId==="matriarch") return ["closingLasers","volley","fakeBalls","summon","summon"];
     if(bossId==="colossus") return ph>=2?["suicideSummon","sniperRush","colossusSummon","laser","summon","summon","greaseBolt","colossusSummonPhase3"]:["suicideSummon","sniperRush","colossusSummon","laser","summon","summon","colossusSummonPhase3"];
     if(bossId==="eclipse") return ["eclipse","laser","summon","summon"];
     if(bossId==="prism") return ["prismBeams","summon","summon"];
-    if(bossId==="glitch") return ["glitchTeleport","summon","summon"];
-    if(bossId==="gridbreaker") return ["vexriftHelper","sniperVolley","suicideSummon","summon","summon"];
+    if(bossId==="glitch") return ["glitchTeleport","glitchBeams","summon","summon"];
+    if(bossId==="gridbreaker") return ["vexriftHelper","vexriftBeams","sniperVolley","suicideSummon","summon","summon"];
     if(bossId==="berserker") return ["berserkerRain","berserkerLaser","summon","summon","berserkerSummon"];
     return ph===1?["titanBurst","summon","summon"]:ph===2?["titanBurst","closingLasers","sniperRush","summon","summon"]:["titanBurst","closingLasers","sniperRush","suicideSummon","prismBeams","glitchTeleport","summon","summon"];
   }
@@ -961,29 +997,118 @@ export class Engine {
       case "prismBeams":{
         // Prism fires sequential single lasers at paddle
         // Phase 1: 5 shots, Phase 2: 7 shots, Phase 3: 9 shots
-        // Each shot has warning, 0.7s duration, sequential firing with gaps
+        // Each shot: 0.7s warning, 0.7s active. Next warning starts after previous beam ends.
+        // shot i: warn at attackStartTime + i * (warnTime + duration), active at attackStartTime + i * (warnTime + duration) + warnTime
+        // This ensures no overlapping beams: warnTime=0.7, duration=0.7, total cycle=1.4s
         const shotCount = 5 + (phase - 1) * 2; // 5, 7, 9
         const width = 28;
         const duration = 0.7;
-        const warnTime = 0.6;
+        const warnTime = 0.7; // 0.7 seconds to react before each beam fires
+        const attackStartTime = this.t; // Local attack start time
         for(let i=0; i<shotCount; i++){
-          const targetX = clamp(this.paddle.x + this.paddle.w/2, width/2, W - width/2);
+          const paddleCenter = clamp(this.paddle.x + this.paddle.w/2, width/2, W - width/2);
+          const warnStart = attackStartTime + i * (warnTime + duration);
           const laser = {
-            x: targetX,
+            x: paddleCenter - width/2, // Laser x is left edge, centered on paddle
             w: width,
             t: duration,
             warn: warnTime,
+            warnStart: warnStart,
             active: false,
             dead: false,
             duration: duration,
-            applyTilt: true // apply tilt effect on paddle hit
-          } as Laser & {applyTilt?: boolean};
+            applyTilt: true,
+            targetRevisit: true, // Re-evaluate target when warning begins
+            warnStartReached: false
+          } as Laser & {applyTilt?: boolean; warnStart?: number; targetRevisit?: boolean; warnStartReached?: boolean};
           this.lasers.push(laser);
-          this.arcs.push({x1:cx,y1:cy,x2:targetX+width/2,y2:PADDLE_Y,t:warnTime + 0.1,dead:false});
+          // Warning arc synchronized to this shot's warn phase
+          this.arcs.push({x1:cx,y1:cy,x2:paddleCenter,y2:PADDLE_Y,t:warnTime,dead:false,warnAt: warnStart});
         }
         this.sfx.laserWarn();
-        boss.cool = 10.0 * cooldownScale; // 10s cooldown after all shots
+        boss.cool = 10.0 * cooldownScale;
         this.toast={text:`PRISM: ${shotCount} LASERS`,color:"#7ef0ff",t:1};
+        break;
+      }
+      case "viperBeams":{
+        // Viper fires sequential lasers at the paddle
+        // Phase 1: 5 shots, Phase 2: 7 shots, Phase 3: 9 shots
+        // Each shot: 0.7s warning (to react), 0.7s active. Next warning starts after previous beam ends.
+        const shotCount = 5 + (phase - 1) * 2; // 5, 7, 9
+        const width = 28;
+        const duration = 0.7;
+        const warnTime = 0.7; // 0.7 seconds to react before each beam fires
+        const attackStartTime = this.t;
+        for(let i=0; i<shotCount; i++){
+          const paddleCenter = clamp(this.paddle.x + this.paddle.w/2, width/2, W - width/2);
+          const warnStart = attackStartTime + i * (warnTime + duration);
+          const laser = {
+            x: paddleCenter - width/2, // Laser x is left edge, centered on paddle
+            w: width, t: duration, warn: warnTime, warnStart,
+            active: false, dead: false, duration, applyTilt: true,
+            targetRevisit: true,
+            warnStartReached: false
+          } as Laser & { warnStart?: number; targetRevisit?: boolean; warnStartReached?: boolean };
+          this.lasers.push(laser);
+          this.arcs.push({x1:cx,y1:cy,x2:paddleCenter,y2:PADDLE_Y,t:warnTime,dead:false,warnAt: warnStart});
+        }
+        this.sfx.laserWarn();
+        boss.cool = 10.0 * cooldownScale;
+        this.toast={text:`VIPER: ${shotCount} LASERS`,color:"#c44dff",t:1};
+        break;
+      }
+      case "glitchBeams":{
+        // Glitch fires sequential lasers at the paddle
+        // Phase 1: 5 shots, Phase 2: 7 shots, Phase 3: 9 shots
+        // Each shot: 0.7s warning (to react), 0.7s active. Next warning starts after previous beam ends.
+        const shotCount = 5 + (phase - 1) * 2; // 5, 7, 9
+        const width = 28;
+        const duration = 0.7;
+        const warnTime = 0.7; // 0.7 seconds to react before each beam fires
+        const attackStartTime = this.t;
+        for(let i=0; i<shotCount; i++){
+          const paddleCenter = clamp(this.paddle.x + this.paddle.w/2, width/2, W - width/2);
+          const warnStart = attackStartTime + i * (warnTime + duration);
+          const laser = {
+            x: paddleCenter - width/2, // Laser x is left edge, centered on paddle
+            w: width, t: duration, warn: warnTime, warnStart,
+            active: false, dead: false, duration, applyTilt: true,
+            targetRevisit: true,
+            warnStartReached: false
+          } as Laser & { warnStart?: number; targetRevisit?: boolean; warnStartReached?: boolean };
+          this.lasers.push(laser);
+          this.arcs.push({x1:cx,y1:cy,x2:paddleCenter,y2:PADDLE_Y,t:warnTime,dead:false,warnAt: warnStart});
+        }
+        this.sfx.laserWarn();
+        boss.cool = 10.0 * cooldownScale;
+        this.toast={text:`GLITCH: ${shotCount} LASERS`,color:"#ff2ea6",t:1};
+        break;
+      }
+      case "vexriftBeams":{
+        // Vexrift fires sequential lasers at the paddle
+        // Phase 1: 5 shots, Phase 2: 7 shots, Phase 3: 9 shots
+        // Each shot: 0.7s warning (to react), 0.7s active. Next warning starts after previous beam ends.
+        const shotCount = 5 + (phase - 1) * 2; // 5, 7, 9
+        const width = 28;
+        const duration = 0.7;
+        const warnTime = 0.7; // 0.7 seconds to react before each beam fires
+        const attackStartTime = this.t;
+        for(let i=0; i<shotCount; i++){
+          const paddleCenter = clamp(this.paddle.x + this.paddle.w/2, width/2, W - width/2);
+          const warnStart = attackStartTime + i * (warnTime + duration);
+          const laser = {
+            x: paddleCenter - width/2, // Laser x is left edge, centered on paddle
+            w: width, t: duration, warn: warnTime, warnStart,
+            active: false, dead: false, duration, applyTilt: true,
+            targetRevisit: true,
+            warnStartReached: false
+          } as Laser & { warnStart?: number; targetRevisit?: boolean; warnStartReached?: boolean };
+          this.lasers.push(laser);
+          this.arcs.push({x1:cx,y1:cy,x2:paddleCenter,y2:PADDLE_Y,t:warnTime,dead:false,warnAt: warnStart});
+        }
+        this.sfx.laserWarn();
+        boss.cool = 10.0 * cooldownScale;
+        this.toast={text:`VEXRIFT: ${shotCount} LASERS`,color:"#00ffff",t:1};
         break;
       }
       case "glitchTeleport":{
@@ -1093,11 +1218,11 @@ export class Engine {
         for(let i=-1; i<=1; i++){
           const laserTargetX = clamp(targetX + i * spread, width/2, W - width/2);
           const laser = {
-            x: laserTargetX, w: width, t: duration, warn: warnTime,
+            x: laserTargetX - width/2, w: width, t: duration, warn: warnTime,
             active: false, dead: false, duration: duration, applyTilt: true
           };
           this.lasers.push(laser);
-          this.arcs.push({x1:cx,y1:cy,x2:laserTargetX+width/2,y2:PADDLE_Y,t:warnTime + 0.1,dead:false});
+          this.arcs.push({x1:cx,y1:cy,x2:laserTargetX,y2:PADDLE_Y,t:warnTime + 0.1,dead:false});
         }
         this.sfx.laserWarn();
         this.sfx.block(); boss.cool = 10.0 * cooldownScale; // 10s cooldown
@@ -1114,11 +1239,11 @@ export class Engine {
         for(let i=-1; i<=1; i++){
           const laserTargetX = clamp(targetX + i * spread, width/2, W - width/2);
           const laser = {
-            x: laserTargetX, w: width, t: duration, warn: warnTime,
+            x: laserTargetX - width/2, w: width, t: duration, warn: warnTime,
             active: false, dead: false, duration: duration, applyTilt: true
           } as Laser;
           this.lasers.push(laser);
-          this.arcs.push({x1:cx,y1:cy,x2:laserTargetX+width/2,y2:PADDLE_Y,t:warnTime + 0.1,dead:false});
+          this.arcs.push({x1:cx,y1:cy,x2:laserTargetX,y2:PADDLE_Y,t:warnTime + 0.1,dead:false});
         }
         this.sfx.laserWarn(); boss.cool = 10.0 * cooldownScale; // 10s cooldown
         const color = (boss as any).bossId=== "viper"? "#c44dff": (boss as any).bossId=== "colossus"? "#ffe95c": (boss as any).bossId=== "eclipse"? "#8f6bff": "#ffd23e";
@@ -1309,22 +1434,23 @@ export class Engine {
         break;
       }
       case "berserkerLaser":{
-        // Parallel laser beams aimed at player paddle
+        // Parallel laser beams aimed at player paddle - center the spread on the paddle
         const beamCount = 5 + (phase - 1) * 2.5; // 5, 7.5, 10 -> floor to 5, 7, 10
         const actualBeamCount = Math.floor(beamCount);
         const width = 28;
         const duration = 1.2;
         const warnTime = 0.6;
         const spread = Math.max(100, W / (actualBeamCount + 1));
-        const startX = (W - spread * (actualBeamCount - 1)) / 2;
+        const paddleCenter = clamp(this.paddle.x + this.paddle.w/2, width/2 + spread * (actualBeamCount - 1) / 2, W - width/2 - spread * (actualBeamCount - 1) / 2);
+        const startX = paddleCenter - spread * (actualBeamCount - 1) / 2;
         for(let i=0; i<actualBeamCount; i++){
           const targetX = clamp(startX + i * spread, width/2, W - width/2);
           const laser = {
-            x: targetX, w: width, t: duration, warn: warnTime,
-            active: false, dead: false, duration: duration
-          } as Laser;
+            x: targetX - width/2, w: width, t: duration, warn: warnTime,
+            active: false, dead: false, duration: duration, applyTilt: true
+          } as Laser & {applyTilt?: boolean};
           this.lasers.push(laser);
-          this.arcs.push({x1:cx,y1:cy,x2:targetX+width/2,y2:PADDLE_Y,t:warnTime + 0.1,dead:false});
+          this.arcs.push({x1:cx,y1:cy,x2:targetX,y2:PADDLE_Y,t:warnTime + 0.1,dead:false});
         }
         this.sfx.laserWarn(); boss.cool = 3.5 * cooldownScale;
         this.toast={text:`BERSERKER: ${actualBeamCount} LASER BEAMS`,color:"#ff4d6d",t:1.0};
@@ -1408,15 +1534,101 @@ export class Engine {
 
     switch(attack) {
       case "prismBeams": {
-        // Prism beams - vertical lasers
-        const n = 2 + (phase-1); // Fewer beams than normal
+        // Prism fires sequential lasers at the paddle
+        // Phase 1: 3 shots, Phase 2: 4 shots, Phase 3: 5 shots
+        // Each shot: 0.7s warning (to react), 0.7s active. Next warning starts after previous beam ends.
+        const shotCount = 3 + (phase - 1); // 3, 4, 5
         const width = 28;
-        const lane = 160;
-        for(let i=0;i<n;i++) {
-          const offset = (i-(n-1)/2)*lane/Math.max(1,n-1);
-          const tx = clamp(this.paddle.x + offset - width/2, 0, W-width);
-          this.lasers.push({x:tx,w:width,t:0.5,warn:0.75/phase,active:false,dead:false,duration:BOSS_LASER_DURATION, fromSummoned: true} as Laser & {fromSummoned: boolean});
-          this.arcs.push({x1:cx,y1:cy,x2:tx+width/2,y2:PADDLE_Y,t:0.55,dead:false});
+        const duration = 0.7;
+        const warnTime = 0.7; // 0.7 seconds to react before each beam fires
+        const attackStartTime = this.t;
+        for(let i=0; i<shotCount; i++){
+          const paddleCenter = clamp(this.paddle.x + this.paddle.w/2, width/2, W - width/2);
+          const warnStart = attackStartTime + i * (warnTime + duration);
+          const laser = {
+            x: paddleCenter - width/2, // Laser x is left edge, centered on paddle
+            w: width, t: duration, warn: warnTime, warnStart,
+            active: false, dead: false, duration, applyTilt: true, fromSummoned: true,
+            targetRevisit: true,
+            warnStartReached: false
+          } as Laser & {fromSummoned: boolean; warnStart?: number; targetRevisit?: boolean; warnStartReached?: boolean};
+          this.lasers.push(laser);
+          this.arcs.push({x1:cx,y1:cy,x2:paddleCenter,y2:PADDLE_Y,t:warnTime,dead:false,warnAt: warnStart});
+        }
+        this.sfx.laserWarn();
+        break;
+      }
+      case "viperBeams": {
+        // Viper fires sequential lasers at the paddle (summoned version - fewer shots)
+        // Phase 1: 3 shots, Phase 2: 4 shots, Phase 3: 5 shots
+        // Each shot: 0.7s warning (to react), 0.7s active. Next warning starts after previous beam ends.
+        const shotCount = 3 + (phase - 1); // 3, 4, 5
+        const width = 28;
+        const duration = 0.7;
+        const warnTime = 0.7; // 0.7 seconds to react before each beam fires
+        const attackStartTime = this.t;
+        for(let i=0; i<shotCount; i++){
+          const paddleCenter = clamp(this.paddle.x + this.paddle.w/2, width/2, W - width/2);
+          const warnStart = attackStartTime + i * (warnTime + duration);
+          const laser = {
+            x: paddleCenter - width/2, // Laser x is left edge, centered on paddle
+            w: width, t: duration, warn: warnTime, warnStart,
+            active: false, dead: false, duration, applyTilt: true, fromSummoned: true,
+            targetRevisit: true,
+            warnStartReached: false
+          } as Laser & {fromSummoned: boolean; warnStart?: number; targetRevisit?: boolean; warnStartReached?: boolean};
+          this.lasers.push(laser);
+          this.arcs.push({x1:cx,y1:cy,x2:paddleCenter,y2:PADDLE_Y,t:warnTime,dead:false,warnAt: warnStart});
+        }
+        this.sfx.laserWarn();
+        break;
+      }
+      case "glitchBeams": {
+        // Glitch fires sequential lasers at the paddle (summoned version - fewer shots)
+        // Phase 1: 3 shots, Phase 2: 4 shots, Phase 3: 5 shots
+        // Each shot: 0.7s warning (to react), 0.7s active. Next warning starts after previous beam ends.
+        const shotCount = 3 + (phase - 1); // 3, 4, 5
+        const width = 28;
+        const duration = 0.7;
+        const warnTime = 0.7; // 0.7 seconds to react before each beam fires
+        const attackStartTime = this.t;
+        for(let i=0; i<shotCount; i++){
+          const paddleCenter = clamp(this.paddle.x + this.paddle.w/2, width/2, W - width/2);
+          const warnStart = attackStartTime + i * (warnTime + duration);
+          const laser = {
+            x: paddleCenter - width/2, // Laser x is left edge, centered on paddle
+            w: width, t: duration, warn: warnTime, warnStart,
+            active: false, dead: false, duration, applyTilt: true, fromSummoned: true,
+            targetRevisit: true,
+            warnStartReached: false
+          } as Laser & {fromSummoned: boolean; warnStart?: number; targetRevisit?: boolean; warnStartReached?: boolean};
+          this.lasers.push(laser);
+          this.arcs.push({x1:cx,y1:cy,x2:paddleCenter,y2:PADDLE_Y,t:warnTime,dead:false,warnAt: warnStart});
+        }
+        this.sfx.laserWarn();
+        break;
+      }
+      case "vexriftBeams": {
+        // Vexrift fires sequential lasers at the paddle (summoned version - fewer shots)
+        // Phase 1: 3 shots, Phase 2: 4 shots, Phase 3: 5 shots
+        // Each shot: 0.7s warning (to react), 0.7s active. Next warning starts after previous beam ends.
+        const shotCount = 3 + (phase - 1); // 3, 4, 5
+        const width = 28;
+        const duration = 0.7;
+        const warnTime = 0.7; // 0.7 seconds to react before each beam fires
+        const attackStartTime = this.t;
+        for(let i=0; i<shotCount; i++){
+          const paddleCenter = clamp(this.paddle.x + this.paddle.w/2, width/2, W - width/2);
+          const warnStart = attackStartTime + i * (warnTime + duration);
+          const laser = {
+            x: paddleCenter - width/2, // Laser x is left edge, centered on paddle
+            w: width, t: duration, warn: warnTime, warnStart,
+            active: false, dead: false, duration, applyTilt: true, fromSummoned: true,
+            targetRevisit: true,
+            warnStartReached: false
+          } as Laser & {fromSummoned: boolean; warnStart?: number; targetRevisit?: boolean; warnStartReached?: boolean};
+          this.lasers.push(laser);
+          this.arcs.push({x1:cx,y1:cy,x2:paddleCenter,y2:PADDLE_Y,t:warnTime,dead:false,warnAt: warnStart});
         }
         this.sfx.laserWarn();
         break;
@@ -1524,22 +1736,23 @@ export class Engine {
         break;
       }
       case "berserkerLaser": {
-        // Parallel laser beams aimed at player paddle
+        // Parallel laser beams aimed at player paddle - center the spread on the paddle
         const beamCount = 5 + (phase - 1) * 2.5;
         const actualBeamCount = Math.floor(beamCount);
         const width = 28;
         const duration = 1.2;
         const warnTime = 0.6;
         const spread = Math.max(100, W / (actualBeamCount + 1));
-        const startX = (W - spread * (actualBeamCount - 1)) / 2;
+        const paddleCenter = clamp(this.paddle.x + this.paddle.w/2, width/2 + spread * (actualBeamCount - 1) / 2, W - width/2 - spread * (actualBeamCount - 1) / 2);
+        const startX = paddleCenter - spread * (actualBeamCount - 1) / 2;
         for(let i=0; i<actualBeamCount; i++){
           const targetX = clamp(startX + i * spread, width/2, W - width/2);
           const laser = {
-            x: targetX, w: width, t: duration, warn: warnTime,
+            x: targetX - width/2, w: width, t: duration, warn: warnTime,
             active: false, dead: false, duration: duration, applyTilt: true, fromSummoned: true
-          } as Laser & {fromSummoned: boolean};
+          } as Laser & {fromSummoned: boolean; applyTilt?: boolean};
           this.lasers.push(laser);
-          this.arcs.push({x1:cx,y1:cy,x2:targetX+width/2,y2:PADDLE_Y,t:warnTime + 0.1,dead:false});
+          this.arcs.push({x1:cx,y1:cy,x2:targetX,y2:PADDLE_Y,t:warnTime + 0.1,dead:false});
         }
         this.sfx.laserWarn();
         break;
@@ -1992,19 +2205,44 @@ export class Engine {
 
     // lasers
     for(const ls of this.lasers){
-      // Boss lasers have a fixed duration once active
+      // Warn phase: count down before the beam activates
+      if(!ls.active && ls.warn>0){
+        // For sequential lasers, check if warnStart time has passed
+        if (ls.warnStart !== undefined && this.t < ls.warnStart) {
+          // Still waiting for the scheduled warning start time - don't decrement warn
+        } else {
+          // Warning phase active - count down
+          // Re-evaluate target when first entering warning phase for sequential lasers
+          if (ls.targetRevisit && !ls.warnStartReached) {
+            ls.warnStartReached = true;
+            const width = ls.w;
+            const paddleCenter = clamp(this.paddle.x + this.paddle.w/2, width/2, W - width/2);
+            ls.x = paddleCenter - width/2; // Update left edge
+            // Also update the warning arc target if it exists
+            // Note: arcs are separate; they already have their own warnAt timing
+          }
+          ls.warn -= dt;
+          if(ls.warn <= 0){
+            ls.active = true;
+            this.sfx.laserFire();
+            this.shake = Math.max(this.shake, 10);
+            // When beam activates, set duration to the initial beam duration (stored in t)
+            if (ls.duration !== undefined && ls.t !== undefined) {
+              ls.duration = ls.t;
+            }
+          }
+        }
+      }
+      // Boss lasers have a fixed duration once active - count down the beam duration
       if(ls.active && ls.duration !== undefined) {
         ls.duration -= dt;
         if(ls.duration <= 0) { ls.dead = true; continue; }
       }
-      // Warn phase: count down before the beam activates
-      if(!ls.active && ls.warn>0){
-        ls.warn-=dt;
-        if(ls.warn<=0){ ls.active=true; this.sfx.laserFire(); this.shake=Math.max(this.shake,10); }
+      // For lasers without custom duration, use t as remaining time
+      else if(ls.active) {
+        ls.t -= dt;
+        if(ls.t <= 0) { ls.dead = true; continue; }
       }
-      // Active lasers count down their remaining time; when it hits 0 they vanish.
-      if(ls.active) ls.t -= dt;
-      if(ls.t<=0) { ls.dead=true; continue; }
       const laserState=ls as Laser & {vx?:number;stopX?:number;sequence?:string;nextGap?:number};
         const vx=laserState.vx;
         if(vx){
@@ -2557,7 +2795,14 @@ for(const g of this.bossGuards){
       }
     }
     this.beams=this.beams.filter(b=>!b.dead);
-    for(const a of this.arcs){ a.t-=dt; if(a.t<=0) a.dead=true; }
+    for(const a of this.arcs){
+        // Only count down arc lifetime (t) when its warning time has arrived
+        // Arcs with warnAt should not expire before their warnAt time
+        if (a.warnAt === undefined || this.t >= a.warnAt) {
+          a.t -= dt;
+          if (a.t <= 0) a.dead = true;
+        }
+      }
     this.arcs=this.arcs.filter(a=>!a.dead);
     for(const m of this.meteors){
       m.warn-=dt;
@@ -2640,11 +2885,13 @@ for(const g of this.bossGuards){
         // Ball speed increases as time goes by - reset ball on level transition
         this.balls = [this.stuckBall()];
 
-        // Builder preview: return to menu instead of advancing to level 6
+        // Builder preview: return to builder with the won map instead of going to menu
         if(this.builderPreview){
           this.sfx.clear();
+          // Don't call win() here - we already won. Just trigger the builder callback.
           this.builderPreview = false;
-          this.toMenu();
+          this.builderWin = true;
+          this.onBuilder();
           return;
         }
 

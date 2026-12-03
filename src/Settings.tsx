@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { POWERS } from "./game/core";
 import type { PowerKind } from "./game/core";
+import type { LayoutPreference } from "./game/versus";
 
 /** Exhaustive: adding a PowerKind requires documenting it here too. */
 export const POWER_HELP: Record<PowerKind, string> = {
@@ -50,12 +51,68 @@ export const POWER_HELP: Record<PowerKind, string> = {
   heavy: "AVOID: adds strong downward acceleration to the ball for 10 seconds.",
   ballshrink: "AVOID: shrinks the ball for 10 seconds, making it harder to track and catch.",
   ghost: "PASSIVE: lets you phase through bricks for 8 seconds without breaking them.",
-  hex: "PROJECTS a hexagonal cyan barrier around your paddle that blocks 3 enemy shots and suicide fragments. Your ball passes through freely. Clears on level end. Tap HX in Loadout to buy charges.",
+  hex: "PROJECTS a hexagonal cyan barrier around your paddle that blocks 3 enemy shots and suicide fragments. Your ball passes through it freely. Clears on level end. Tap HX in Loadout to buy charges.",
 };
 
-export function Settings({ muted, onMute, onClose }: { muted: boolean; onMute: () => void; onClose: () => void }) {
+interface LayoutCardProps {
+  layout: LayoutPreference;
+  onSelect: (layout: LayoutPreference) => void;
+  currentLayout: LayoutPreference;
+}
+
+const LayoutCard: React.FC<LayoutCardProps> = ({ layout, onSelect, currentLayout }) => {
+  const isSelected = currentLayout === layout;
+  // Use neon for desktop layout, flame for mobile layout
+  // Selected state uses neon, unselected uses flame for the other layout
+  const isDesktop = layout === "desktop";
+  const colors = isDesktop
+    ? { bg: "bg-[#0b1022]", border: isSelected ? "border-neon" : "border-flame", text: isSelected ? "text-neon" : "text-flame", accent: isSelected ? "#58c9ff" : "#ff4d6d" }
+    : { bg: "bg-[#0b1022]", border: isSelected ? "border-neon" : "border-flame", text: isSelected ? "text-neon" : "text-flame", accent: isSelected ? "#58c9ff" : "#ff4d6d" };
+
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(layout)}
+      className={`w-full p-3 border-2 ${colors.border} ${colors.bg} text-left cursor-pointer transition-all hover:scale-[1.02] ${isSelected ? 'ring-2' : ''}`}
+      style={{ "--tw-ring-color": colors.accent } as React.CSSProperties}
+    >
+      <div className="font-pixel text-[10px] text-dim mb-1">
+        {layout === "desktop" ? "DESKTOP LAYOUT" : "MOBILE LAYOUT"}
+        {isSelected && <span className="text-neon/70 ml-2">✓ SELECTED</span>}
+      </div>
+      <div className="text-[11px] text-ink mb-2">
+        {layout === "desktop"
+          ? "Wide-screen arrangement optimized for larger displays. More space for menus, ads, and status panels in wider viewports."
+          : "Compact, mobile-friendly arrangement. Essential elements prioritized for smaller screens with proper spacing and Android safe areas."
+        }
+      </div>
+      <div className="text-[8px] text-dim">
+        {layout === "desktop"
+          ? "Canvas center, menus full-width, skill charges left, ads right, status at bottom"
+          : "Canvas fills screen, minimal margins, stacked elements, safe area padding"
+        }
+      </div>
+    </button>
+  );
+};
+
+export function Settings({ muted, onMute, onClose, layout, onLayoutChange }: {
+  muted: boolean;
+  onMute: () => void;
+  onClose: () => void;
+  layout?: LayoutPreference;
+  onLayoutChange?: (layout: LayoutPreference) => void;
+}) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "good" | "bad">("all");
+  // Track local state for layout to trigger re-renders when changed
+  const [localLayout, setLocalLayout] = useState<LayoutPreference>(layout ?? "desktop");
+
+  // Sync local state when prop changes
+  useEffect(() => {
+    if (layout) setLocalLayout(layout);
+  }, [layout]);
+
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
       if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); onClose(); }
@@ -70,6 +127,16 @@ export function Settings({ muted, onMute, onClose }: { muted: boolean; onMute: (
   const entries = (Object.entries(POWERS) as [PowerKind, typeof POWERS[PowerKind]][]).filter(([key, meta]) =>
     (filter === "all" || meta.good === (filter === "good")) &&
     `${meta.name} ${meta.tag} ${POWER_HELP[key]}`.toLowerCase().includes(query.toLowerCase()));
+
+  const handleLayoutChange = (newLayout: LayoutPreference) => {
+    setLocalLayout(newLayout);
+    onLayoutChange?.(newLayout);
+    // Close settings after layout change - the change applies immediately
+    onClose();
+  };
+
+  const currentLayout = localLayout;
+
   return <div role="dialog" aria-modal="true" aria-labelledby="settings-title" className="absolute inset-0 z-50 bg-[#070b18] overflow-y-auto p-3 sm:p-5 text-ink">
     <div className="max-w-[850px] mx-auto space-y-4">
       <header className="flex items-center gap-3 sticky top-0 bg-[#070b18] py-2 z-10 border-b border-line">
@@ -81,26 +148,25 @@ export function Settings({ muted, onMute, onClose }: { muted: boolean; onMute: (
         <button type="button" onClick={onMute} aria-pressed={!muted} className="border border-neon px-4 py-2 mb-3 cursor-pointer">Sound: {muted ? "OFF" : "ON"}</button>
         <p>Move with your mouse, touch, Left/Right arrows or A/D. Click, tap or press Space to launch. P pauses; M toggles sound. This guide is available from the menu and while paused.</p>
       </section>
-      <section className="panel-arcade p-4 text-[13px] leading-relaxed">
-        <h3 className="font-pixel text-[10px] text-neon mb-3">CONTROLS</h3>
-        <p className="mb-2">Choose how to move the paddle.</p>
-        <div className="flex gap-2 flex-wrap">
-          {(["touch", "joystick"] as const).map(mode => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => {
-                localStorage.setItem("bb_controls", mode);
-                window.dispatchEvent(new CustomEvent("controls-changed", { detail: mode }));
-              }}
-              className={`border px-4 py-2 text-[12px] cursor-pointer ${localStorage.getItem("bb_controls") === mode ? "border-neon text-neon bg-neon/10" : "border-line text-dim"}`}
-            >
-              {mode === "touch" ? "Touch" : "Joystick"}
-            </button>
-          ))}
+
+      <section className="panel-arcade p-4 text-[13px] leading-relaxed space-y-2">
+        <h3 className="font-pixel text-[10px] text-flame mb-2">INTERFACE LAYOUT</h3>
+        <p className="text-[12px] text-dim mb-3">Choose how the game interface is arranged on screen:</p>
+        <div className="grid sm:grid-cols-1 gap-3 mb-2">
+          <LayoutCard
+            layout="desktop"
+            onSelect={handleLayoutChange}
+            currentLayout={currentLayout}
+          />
+          <LayoutCard
+            layout="mobile"
+            onSelect={handleLayoutChange}
+            currentLayout={currentLayout}
+          />
         </div>
-        <p className="text-[11px] text-dim mt-2">Touch: drag anywhere to move. Joystick: virtual stick at bottom-left.</p>
+        <p className="text-[10px] text-dim italic">Your choice is saved and applies across all devices.</p>
       </section>
+
       <section className="panel-arcade p-4 text-[13px] leading-relaxed space-y-2">
         <h3 className="font-pixel text-[10px] text-flame">KNOW BEFORE YOU PLAY</h3>
         <p><strong>Siege:</strong> starts with four stationary rows. Finish an occupied row to move the remaining formation down one row and add a new top row. Simultaneous line clears cause one advance, not multiple drops. Time alone never lowers bricks.</p>

@@ -1,4 +1,5 @@
 import type { Engine } from "./engine";
+import type { FxState, PowerKind } from "./core";
 import { W, H, PADDLE_Y, SHIELD_Y, HELPER_Y, PADDLE_H, BALL_R, MAX_HEAT, MAGMA_CHARGE_TIME, MAGMA_DURATION, POWERS, RARITY, RARITY_COLOR, fmtTime, BOSS_MOCK_DURATION, MAPS, rand } from "./core";
 import { LEVEL_NAMES, CAMPAIGN_LEVELS } from "./levels";
 import { drawPaddleSkin, drawBallSkin, drawPremiumAuraPaddle, drawPremiumAuraBall, isPremiumPaddle, isPremiumBall } from "./skins";
@@ -725,104 +726,138 @@ function drawHud(ctx: CanvasRenderingContext2D, e: Engine) {
 }
 
 function drawChips(ctx: CanvasRenderingContext2D, e: Engine) {
-  const chips: { label: string; color: string }[] = [];
-  const add = (label: string, secs: number, color: string) =>
-    chips.push({ label: `${label} ${Math.ceil(secs)}`, color });
-  if (e.fx.wide > 0) add("WIDE", e.fx.wide, "#3ef2ff");
-  if (e.fx.slow > 0) add("SLOW", e.fx.slow, "#58ff9b");
-  if (e.fx.magnet > 0) add("MAGNET", e.fx.magnet, "#ffd23e");
-  if (e.fx.freeze > 0) add("FREEZE", e.fx.freeze, "#b96bff");
-  if (e.fx.ghost > 0) add("GHOST", e.fx.ghost, "#58ff9b");
-  if (e.fx.fast > 0) add("FAST", e.fx.fast, "#ff7a2e");
-  if (e.fx.shrink > 0) add("SHRINK", e.fx.shrink, "#ff4d4d");
-  if (e.fx.poison > 0) add("POISON", e.fx.poison, "#4dff7c");
-  if (e.fx.chaos > 0) add("CHAOS", e.fx.chaos, "#ff2ea6");
-  if (e.fx.gravity > 0) add("GRAVITY", e.fx.gravity, "#ffa02e");
-  if (e.fx.invisible > 0) add("INVIS", e.fx.invisible, "#9aa7ff");
-  if (e.fx.teleport > 0) add("TELEPORT", e.fx.teleport, "#ff2ea6");
-  if (e.fx.dilate > 0) add("DILATE", e.fx.dilate, "#7ef0ff");
-  if (e.fx.blind > 0) add("BLIND", e.fx.blind, "#8a93a8");
-  if (e.fx.invert > 0) add("INVERT", e.fx.invert, "#ff8833");
-  if (e.fx.frag > 0) add("FRAG", e.fx.frag, "#c46bff");
-  if (e.fx.grease > 0) add("GREASE", e.fx.grease, "#ffd23e");
-  if (e.fx.tiny > 0) add("TINY", e.fx.tiny, "#ff9d2e");
-  if (e.fx.twopaddle > 0) add("SPLIT", e.fx.twopaddle, "#ff4d6d");
-  if (e.fx.stickybad > 0) add("PRANK", e.fx.stickybad, "#c44dff");
-  if (e.fx.heavy > 0) add("HEAVY", e.fx.heavy, "#8a93a8");
-  if (e.fx.ballshrink > 0) add("MINI", e.fx.ballshrink, "#7ef0ff");
+  // Separate helpful effects from harmful effects (curses)
+  const helpfulChips: { label: string; color: string }[] = [];
+  const curseChips: { label: string; color: string }[] = [];
+
+  // Import FxState type for proper typing
+  type FxKey = keyof FxState;
+
+  // All FxState effects - let POWERS metadata classify them
+  const allEffects: { key: FxKey; fallbackName: string; color: string }[] = [
+    { key: "wide", fallbackName: "WIDE", color: "#3ef2ff" },
+    { key: "slow", fallbackName: "SLOW", color: "#58ff9b" },
+    { key: "magnet", fallbackName: "MAGNET", color: "#ffd23e" },
+    { key: "freeze", fallbackName: "FREEZE", color: "#b96bff" },
+    { key: "ghost", fallbackName: "GHOST", color: "#58ff9b" },
+    { key: "fast", fallbackName: "FAST", color: "#ff7a2e" },
+    { key: "shrink", fallbackName: "SHRINK", color: "#ff4d4d" },
+    { key: "poison", fallbackName: "POISON", color: "#4dff7c" },
+    { key: "chaos", fallbackName: "CHAOS", color: "#ff2ea6" },
+    { key: "gravity", fallbackName: "GRAVITY", color: "#ffa02e" },
+    { key: "invisible", fallbackName: "INVISIBLE", color: "#9aa7ff" },
+    { key: "dilate", fallbackName: "DILATE", color: "#7ef0ff" },
+    { key: "thunder", fallbackName: "THUNDER", color: "#ffe95c" },
+    { key: "blind", fallbackName: "BLIND", color: "#8a93a8" },
+    { key: "invert", fallbackName: "INVERT", color: "#ff8833" },
+    { key: "frag", fallbackName: "FRAG", color: "#c46bff" },
+    { key: "grease", fallbackName: "GREASE", color: "#ffd23e" },
+    { key: "stun", fallbackName: "STUN", color: "#ffe95c" },
+    { key: "teleport", fallbackName: "TELEPORT", color: "#ff2ea6" },
+    { key: "tiny", fallbackName: "TINY", color: "#ff9d2e" },
+    { key: "twopaddle", fallbackName: "SPLIT", color: "#ff4d6d" },
+    { key: "stickybad", fallbackName: "PRANK", color: "#c44dff" },
+    { key: "heavy", fallbackName: "HEAVY", color: "#8a93a8" },
+    { key: "ballshrink", fallbackName: "MINI", color: "#7ef0ff" },
+    { key: "helper", fallbackName: "HELPER", color: "#7cff4d" },
+    { key: "tilt", fallbackName: "TILT", color: "#7ef0ff" },
+  ];
+
+  // Helper to add chip with POWERS metadata for good/bad classification
+  const addChip = (fxKey: FxKey, fallbackName: string, color: string) => {
+    const secs = e.fx[fxKey];
+    if (secs <= 0) return;
+    const meta = POWERS[fxKey as PowerKind];
+    const label = meta?.name ?? fallbackName;
+    // Use meta.good to distinguish helpful vs harmful effects
+    if (meta && meta.good) {
+      helpfulChips.push({ label: `${label} ${Math.ceil(secs)}`, color });
+    } else if (meta && !meta.good) {
+      curseChips.push({ label: `${label} ${Math.ceil(secs)}`, color });
+    } else {
+      // No metadata - classify by name pattern (fallback)
+      if (label.includes("CURSE") || label.includes("PRANK") || label.includes("GREASE") ||
+          label.includes("POISON") || label.includes("SHRINK") || label.includes("STUN") ||
+          label.includes("TINY") || label.includes("SPLIT") || label.includes("HEAVY") ||
+          label.includes("MINI") || label.includes("FRAG") || label.includes("TELEPORT") ||
+          label.includes("BLIND") || label.includes("INVERT") || label.includes("CHAOS") ||
+          label.includes("GRAVITY") || label.includes("FAST") || label.includes("INVISIBLE")) {
+        curseChips.push({ label: `${label} ${Math.ceil(secs)}`, color });
+      } else {
+        helpfulChips.push({ label: `${label} ${Math.ceil(secs)}`, color });
+      }
+    }
+  };
+
+  // Classify all effects using POWERS metadata
+  for (const effect of allEffects) {
+    addChip(effect.key, effect.fallbackName, effect.color);
+  }
+
+  // Quest progress and tagged bricks are neutral indicators
   if (e.mode === "daily" || e.mode === "weekly") {
     const total = e.challenge?.quests.length ?? 0;
-    if (total > 0) chips.push({ label: `QUESTS ${e.questsDone.length}/${total}`, color: "#ffcf4d" });
+    if (total > 0) helpfulChips.push({ label: `QUESTS ${e.questsDone.length}/${total}`, color: "#ffcf4d" });
   }
-  if (e.marks.length > 0) chips.push({ label: `TAGGED ${e.marks.length}`, color: "#ffd23e" });
+  if (e.marks.length > 0) helpfulChips.push({ label: `TAGGED ${e.marks.length}`, color: "#ffd23e" });
 
-  // Draw timed effect chips at center-right
-  if (chips.length > 0) {
-    const cw = (l: string) => l.length * 7 + 14;
-    let total = chips.reduce((s, c) => s + cw(c.label) + 8, -8);
-    while (total > W - 24 && chips.length > 1) {
-      const last = chips.pop();
-      if (!last) break;
-      total -= cw(last.label) + 8;
-    }
+  // Helper function to draw chips at a position
+  const drawChipStack = (chips: { label: string; color: string }[], xPos: number, yBase: number) => {
+    if (chips.length === 0) return;
     const chipH = 16;
     const gap = 6;
-    const chipW = 84;
-    const centerRightX = W - 14 - chipW; // Same as original right-center, but vertical stack
-    const totalHeight = chips.length * (chipH + gap) - gap;
-    let y = H / 2 - totalHeight / 2;
-    let x = centerRightX;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.font = `7px ${PX}`;
-    for (const c of chips) {
-      const w = cw(c.label);
+    for (let i = 0; i < chips.length; i++) {
+      const c = chips[i];
+      const w = chips[i].label.length * 7 + 14;
+      const chipY = yBase + i * (chipH + gap);
       ctx.fillStyle = "rgba(8,12,28,0.85)";
-      rr(ctx, x, y, w, chipH, 4);
+      rr(ctx, xPos, chipY, w, chipH, 4);
       ctx.fill();
       ctx.strokeStyle = c.color;
       ctx.lineWidth = 1;
-      rr(ctx, x + 0.5, y + 0.5, w - 1, chipH - 1, 4);
+      rr(ctx, xPos + 0.5, chipY + 0.5, w - 1, chipH - 1, 4);
       ctx.stroke();
       ctx.fillStyle = c.color;
-      ctx.fillText(c.label, x + 6, y + chipH / 2);
-      y += chipH + gap;
+      ctx.fillText(c.label, xPos + 6, chipY + chipH / 2);
+    }
+  };
+
+  // Position: Helpful effects at bottom-center for both layouts
+  // Curse effects at vertical center-right for desktop, bottom-center for mobile
+  if (e.layout === "desktop") {
+    // Desktop: helpful at bottom-center
+    if (helpfulChips.length > 0) {
+      const yBase = H - 20;
+      const xPos = W / 2 - (helpfulChips[0].label.length * 7 + 14) / 2;
+      drawChipStack(helpfulChips, xPos, yBase);
+    }
+    // Curse chips at vertical center-right (stacked within canvas bounds)
+    if (curseChips.length > 0) {
+      const chipH = 16;
+      const gap = 6;
+      const totalHeight = curseChips.length * (chipH + gap) - gap;
+      const xPos = W - 14 - 84;
+      // Center vertically: start from middle, going up
+      const startY = H / 2 - totalHeight / 2;
+      drawChipStack(curseChips, xPos, startY);
+    }
+  } else {
+    // Mobile: stack all chips at bottom-center, helpful above curses
+    const yBase = H - 20;
+    if (helpfulChips.length > 0) {
+      drawChipStack(helpfulChips, W / 2 - 140, yBase);
+    }
+    if (curseChips.length > 0 && helpfulChips.length > 0) {
+      drawChipStack(curseChips, W - 14 - 84, yBase - helpfulChips.length * 22);
+    } else if (curseChips.length > 0) {
+      drawChipStack(curseChips, W / 2 - 140, yBase);
     }
   }
 
-  // Draw skill charges (Shield / Drill / Gold / Hex Shield) in a center-left vertical panel
-  // Hex shield is shown as a timer (seconds remaining), distinct from the SHIELD charge count
-  const skillChargeChips: { label: string; color: string }[] = [];
-  if (e.shieldCharges > 0) skillChargeChips.push({ label: `SHIELD ${e.shieldCharges}`, color: "#58c9ff" });
-  if (e.drillCharges > 0) skillChargeChips.push({ label: `DRILL x${e.drillCharges}`, color: "#b0bcd8" });
-  if (e.goldenHits > 0) skillChargeChips.push({ label: `GOLD x${e.goldenHits}`, color: "#ffcf4d" });
-  if (e.hexShieldTimer > 0) skillChargeChips.push({ label: `HEX ${Math.ceil(e.hexShieldTimer)}s`, color: "#58e0ff" });
-
-  if (skillChargeChips.length > 0) {
-    const chipW = 84;
-    const chipH = 18;
-    const gap = 6;
-    const centerLeftX = (W - chipW - 20) / 2; // center-left position (20px from center)
-    const totalHeight = skillChargeChips.length * (chipH + gap) - gap;
-    const startY = H / 2 - totalHeight / 2;
-
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.font = `7px ${PX}`;
-    for (let i = 0; i < skillChargeChips.length; i++) {
-      const chip = skillChargeChips[i];
-      const chipY = startY + i * (chipH + gap);
-      ctx.fillStyle = "rgba(8,12,28,0.85)";
-      rr(ctx, centerLeftX, chipY, chipW, chipH, 4);
-      ctx.fill();
-      ctx.strokeStyle = chip.color;
-      ctx.lineWidth = 1;
-      rr(ctx, centerLeftX + 0.5, chipY + 0.5, chipW - 1, chipH - 1, 4);
-      ctx.stroke();
-      ctx.fillStyle = chip.color;
-      ctx.fillText(chip.label, centerLeftX + 6, chipY + chipH / 2);
-    }
-  }
+  // Skill charge display removed - handled by DOM buttons in App.tsx (authoritative interactive controls)
 }
 
 function drawToast(ctx: CanvasRenderingContext2D, e: Engine) {
@@ -831,21 +866,30 @@ function drawToast(ctx: CanvasRenderingContext2D, e: Engine) {
   const pop = t > 0.85 ? 1 + (t - 0.85) * 1.6 : 1;
   const alpha = t < 0.3 ? t / 0.3 : 1;
 
-  // Heuristic: helpful messages go to center, curse messages go to center-right
+  // Position based on layout preference and message type
+  // Helpful messages go to center
+  // Negative curse messages go to center-right (right side of center)
   const isCurseMessage = (): boolean => {
-    const text = e.toast!.text.toUpperCase();
+    const text = (e.toast?.text ?? "").toUpperCase();
     // Curse-related keywords
     if (text.includes("CURSE:") || text.includes("GREASED") || text.includes("POISON") ||
         text.includes("TELEPORT") || text.includes("BLIND") || text.includes("INVERTED") ||
         text.includes("SHRINK") || text.includes("SHIELD DOWN") || text.includes("STUNNED") ||
-        text.includes("SLIDE") || text.includes("PRANK BALL CURSE") || text.includes("PADDLE GREASED")) return true;
+        text.includes("SLIDE") || text.includes("PRANK BALL CURSE") || text.includes("PADDLE GREASED") ||
+        text.includes("FAKE BALL") || text.includes("BALL LOST") || text.includes("DAMAGE")) return true;
     return false;
   };
 
-  const xPos = isCurseMessage() ? W - 120 : W / 2;
+  // Position: helpful at center, curse at center-right
+  // Desktop: curse at 80% from left (right of center), helpful at center
+  // Mobile: curse at 75% from left, helpful at center
+  const xPos = e.layout === "desktop"
+    ? (isCurseMessage() ? W * 0.77 : W / 2)  // Desktop: curse at 77% from left, helpful at center
+    : (isCurseMessage() ? W * 0.75 : W / 2);  // Mobile: curse at 75% from left, helpful at center
+  const yPos = 168;
 
   ctx.save();
-  ctx.translate(xPos, 168);
+  ctx.translate(xPos, yPos);
   ctx.scale(pop, pop);
   ctx.globalAlpha = alpha;
   ctx.font = `11px ${PX}`;
@@ -1066,7 +1110,9 @@ export function draw(e: Engine) {
 
     // lasers (boss)
     for (const ls of e.lasers) {
-      if (ls.warn > 0) {
+      // Check if this sequential laser should start warning
+      const shouldWarn = ls.warn > 0 && (ls.warnStart === undefined || e.t >= ls.warnStart);
+      if (shouldWarn) {
         // warning phase - dashed line
         const alpha = 0.35 + 0.35 * Math.sin(e.t * 14);
         ctx.strokeStyle = `rgba(255,210,62,${alpha})`;
@@ -1173,8 +1219,12 @@ export function draw(e: Engine) {
       ctx.fillRect(bm.x + bm.w / 2 - 2, 0, 4, PADDLE_Y);
     }
 
-    // chain lightning arcs
+    // chain lightning arcs and laser warning arcs
     for (const arc of e.arcs) {
+      // Check if this arc has a delayed start (laser warning arcs)
+      const shouldDraw = arc.warnAt === undefined || e.t >= arc.warnAt;
+      if (!shouldDraw) continue;
+
       const a = Math.max(0, arc.t / 0.35);
       ctx.strokeStyle = `rgba(126,240,255,${a})`;
       ctx.lineWidth = 2.5;

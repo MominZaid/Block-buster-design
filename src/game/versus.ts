@@ -45,6 +45,8 @@ export type PaddleSkin = PaddleSkinDef;
 export type BallSkin = BallSkinDef;
 
 
+export type LayoutPreference = "desktop" | "mobile";
+
 export interface LoadoutState {
   bp: number; unlockedPaddles: string[]; unlockedBalls: string[];
   paddle: string; ball: string;
@@ -57,6 +59,8 @@ export interface LoadoutState {
   duelDifficulty?: DuelDifficulty;
   /** Permanent ad removal purchased once via Play Billing (non-consumable). Rewarded ads still work. */
   noAds?: boolean;
+  /** Player-selected layout preference for interface arrangement */
+  layout?: LayoutPreference;
 }
 export const MAX_SHIELDS = 10;
 export const SHIELD_PRICE = 150;
@@ -66,6 +70,7 @@ export const loadLoadout = (): LoadoutState => {
     const saved = localStorage.getItem("bb_loadout");
     if (saved) {
       const parsed = JSON.parse(saved) as Partial<LoadoutState>;
+      // Default: desktop layout (user preference takes priority over viewport)
       return {
         bp: parsed.bp ?? 0,
         unlockedPaddles: parsed.unlockedPaddles ?? ["classic"],
@@ -77,12 +82,15 @@ export const loadLoadout = (): LoadoutState => {
         skillCharges: parsed.skillCharges ?? {},
         duelDifficulty: parsed.duelDifficulty ?? "noob",
         noAds: parsed.noAds ?? false,
+        layout: parsed.layout ?? "desktop",
       };
     }
   } catch { /* Storage is optional. */ }
+  // Default: desktop layout (user preference takes priority over viewport)
   return {
     bp: 0, unlockedPaddles: ["classic"], unlockedBalls: ["classic"], paddle: "classic", ball: "classic",
     gems: 0, shields: 0, skillCharges: {}, duelDifficulty: "noob",
+    layout: "desktop",
   };
 };
 export const saveLoadout = (state: LoadoutState) => {
@@ -145,6 +153,8 @@ export interface DuelState {
   magmaChargeT: number;
   /** Remaining Magma Ball duration. */
   magmaT: number;
+  /** Player-selected layout preference for UI positioning */
+  layout?: LayoutPreference;
 }
 export type VersusState = DuelState;
 
@@ -216,6 +226,7 @@ export function startVersus(loadout: LoadoutState, sfx: Sfx): DuelState {
     toast: { text: `${difficulty.label} DUEL`, color: difficulty.color, t: 1.6, side: "P" },
     results: { playerRows: 0, cpuRows: 0, bricksP: 0, bricksO: 0, winner: "P" },
     newHigh: false, rally: 0, ramp: 1, noLossT: 0, magmaChargeT: 0, magmaT: 0,
+    layout: loadout.layout,
   };
 }
 
@@ -955,10 +966,25 @@ export function drawVersus(ctx: CanvasRenderingContext2D, state: DuelState) {
 
   drawArenaHud(ctx, state);
   if (state.toast) {
+    // Position based on layout preference
+    // Desktop: helpful at center, curse at center-right
+    // Mobile: all messages at center (original behavior)
+    const isCurseMessage = (): boolean => {
+      const text = (state.toast?.text ?? "").toUpperCase();
+      // Curse-related keywords
+      if (text.includes("CURSE:") || text.includes("GREASED") || text.includes("POISON") ||
+          text.includes("TELEPORT") || text.includes("BLIND") || text.includes("INVERTED") ||
+          text.includes("SHRINK") || text.includes("SHIELD DOWN") || text.includes("STUNNED") ||
+          text.includes("SLIDE") || text.includes("PRANK BALL CURSE") || text.includes("PADDLE GREASED")) return true;
+      return false;
+    };
     const y = state.toast.side === "P" ? H - 104 : 84;
+    const xPos = state.layout === "desktop"
+      ? (isCurseMessage() ? W - 120 : W / 2)
+      : W / 2;
     ctx.font = '10px "Press Start 2P", monospace'; ctx.textAlign = "center";
     ctx.shadowColor = state.toast.color; ctx.shadowBlur = 12; ctx.fillStyle = state.toast.color;
-    ctx.fillText(state.toast.text, W / 2, y); ctx.shadowBlur = 0;
+    ctx.fillText(state.toast.text, xPos, y); ctx.shadowBlur = 0;
   }
   if (state.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${state.flash * 0.3})`; ctx.fillRect(0, 0, W, H); }
 }
