@@ -1619,8 +1619,8 @@ export default function App(){
   };
 
   return (
-    <div className="w-full h-full bg-void flex items-center justify-center font-ui text-ink select-none overflow-hidden" style={{height: "100dvh"}}>
-      <div className="relative" style={{width:"min(100vw, calc(100dvh * 1.5484))", aspectRatio:"960 / 620"}}>
+    <div className="w-full h-full bg-void flex items-center justify-center font-ui text-ink select-none overflow-hidden" style={{height: "100dvh", width: "100vw"}}>
+      <div className="relative" style={{width: "min(100vw, calc(100dvh * 1.5484))", aspectRatio: "960 / 620", maxWidth: "100vw", maxHeight: "100dvh"}}>
         <canvas ref={canvasRef} className="w-full h-full block" style={{display: versusRef.current ? "none" : "block"}}/>
         <canvas ref={versusCanvasRef} className="w-full h-full block absolute inset-0" style={{display: versusRef.current ? "block" : "none"}}/>
         <div className="absolute inset-0 scanlines pointer-events-none opacity-50"/>
@@ -1655,11 +1655,7 @@ export default function App(){
             )}
             {/* Skill Charge Buttons — shown when player has purchased charges */}
             {(loadout.skillCharges && Object.values(loadout.skillCharges).some(v=>v>0)) && (
-              <div className={`absolute z-10 pointer-events-auto ${
-                loadout.layout === "desktop"
-                  ? "left-[320px] top-1/2 -translate-y-1/2 flex-col"  // Desktop: TRUE center-left (W/3 = 320px on 960px canvas), vertical stack centered vertically
-                  : "bottom-3 left-1/2 -translate-x-1/2"              // Mobile: bottom-center horizontal (unchanged)
-              }`}>
+              <div className="absolute z-10 pointer-events-auto bottom-2 left-1/2 -translate-x-1/2 flex flex-row items-center gap-1.5">
                 {SKILL_DEFS.map(s=>{
                   const charges = loadout.skillCharges?.[s.id] ?? 0;
                   if(charges <= 0) return null;
@@ -1674,12 +1670,12 @@ export default function App(){
                         eng()?.applySkillCharges(next);
                         eng()?.applyPower(s.id as PowerKind);
                       }}
-                      className="flex flex-col items-center gap-0.5 px-3 py-2 border-2 cursor-pointer transition-all bg-[#0b1022]/95 backdrop-blur hover:scale-105"
-                      style={{borderColor:s.color, boxShadow:`0 0 8px ${s.color}40`}}
+                      className="flex flex-row items-center gap-1 px-2 py-1 border-2 cursor-pointer transition-all bg-[#0b1022]/95 backdrop-blur hover:scale-105 active:scale-95"
+                      style={{borderColor:s.color, boxShadow:`0 0 6px ${s.color}40`, minWidth: '44px', minHeight: '44px'}}
                     >
-                      <span className="font-pixel text-[9px]" style={{color:s.color}}>{s.tag}</span>
-                      <span className="font-pixel text-[5px] text-ink">{s.name.split(" ")[0]}</span>
-                      <span className="font-pixel text-[8px] text-neon">×{charges}</span>
+                      <span className="font-pixel text-[7px]" style={{color:s.color}}>{s.tag}</span>
+                      <span className="font-pixel text-[4px] text-ink hidden sm:inline">{s.name.split(" ")[0]}</span>
+                      <span className="font-pixel text-[7px] text-neon">×{charges}</span>
                     </button>
                   );
                 })}
