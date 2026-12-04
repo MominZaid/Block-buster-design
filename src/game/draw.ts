@@ -826,7 +826,7 @@ function drawChips(ctx: CanvasRenderingContext2D, e: Engine) {
   };
 
   // Position: Helpful effects at bottom-center for both layouts
-  // Curse effects at vertical center-right for desktop, bottom-center for mobile
+  // Curse effects at vertical center-right for BOTH desktop and mobile
   if (e.layout === "desktop") {
     // Desktop: helpful at bottom-center
     if (helpfulChips.length > 0) {
@@ -845,15 +845,20 @@ function drawChips(ctx: CanvasRenderingContext2D, e: Engine) {
       drawChipStack(curseChips, xPos, startY);
     }
   } else {
-    // Mobile: stack all chips at bottom-center, helpful above curses
-    const yBase = H - 20;
+    // Mobile: helpful at bottom-center, curses at center-right
+    // Helpful effects at bottom-center
     if (helpfulChips.length > 0) {
+      const yBase = H - 20;
       drawChipStack(helpfulChips, W / 2 - 140, yBase);
     }
-    if (curseChips.length > 0 && helpfulChips.length > 0) {
-      drawChipStack(curseChips, W - 14 - 84, yBase - helpfulChips.length * 22);
-    } else if (curseChips.length > 0) {
-      drawChipStack(curseChips, W / 2 - 140, yBase);
+    // Curse effects at vertical center-right (same as desktop)
+    if (curseChips.length > 0) {
+      const chipH = 16;
+      const gap = 6;
+      const totalHeight = curseChips.length * (chipH + gap) - gap;
+      const xPos = W - 14 - 84;
+      const startY = H / 2 - totalHeight / 2;
+      drawChipStack(curseChips, xPos, startY);
     }
   }
 
