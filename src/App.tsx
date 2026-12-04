@@ -1619,8 +1619,8 @@ export default function App(){
   };
 
   return (
-    <div className="w-full h-full bg-void flex items-center justify-center font-ui text-ink select-none overflow-hidden" style={{height: "100%", width: "100%"}}>
-      <div className="relative" style={{width: "100%", aspectRatio: "960 / 620"}}>
+    <div className="w-full h-full bg-void flex items-center justify-center font-ui text-ink select-none overflow-hidden">
+      <div className="relative" style={{width:"min(100vw, calc(100dvh * 1.5484))", aspectRatio:"960 / 620"}}>
         <canvas ref={canvasRef} className="w-full h-full block" style={{display: versusRef.current ? "none" : "block"}}/>
         <canvas ref={versusCanvasRef} className="w-full h-full block absolute inset-0" style={{display: versusRef.current ? "block" : "none"}}/>
         <div className="absolute inset-0 scanlines pointer-events-none opacity-50"/>
@@ -1654,15 +1654,15 @@ export default function App(){
               </div>
             )}
             {/* Skill Charge Buttons — shown when player has purchased charges */}
-            {loadout.skillCharges && Object.values(loadout.skillCharges).some(v => v > 0) ? (
-              <div className="absolute z-10 pointer-events-auto left-[320px] top-1/2 -translate-y-1/2 flex flex-col items-center gap-1.5">
-                {SKILL_DEFS.map(s => {
+            {(loadout.skillCharges && Object.values(loadout.skillCharges).some(v=>v>0)) && (
+              <div className="absolute z-10 flex flex-col gap-2 pointer-events-auto bottom-3 left-3">
+                {SKILL_DEFS.map(s=>{
                   const charges = loadout.skillCharges?.[s.id] ?? 0;
-                  if (charges <= 0) return null;
+                  if(charges <= 0) return null;
                   return (
                     <button
                       key={s.id}
-                      onClick={() => {
+                      onClick={()=>{
                         const next = {...loadout.skillCharges};
                         next[s.id] = (next[s.id] ?? 0) - 1;
                         setLoadoutState({...loadout, skillCharges: next});
@@ -1670,23 +1670,17 @@ export default function App(){
                         eng()?.applySkillCharges(next);
                         eng()?.applyPower(s.id as PowerKind);
                       }}
-                      className="flex flex-row items-center gap-1 px-2 py-1 border-2 cursor-pointer transition-all bg-[#0b1022]/95 backdrop-blur hover:scale-105 active:scale-95"
-                      style={{borderColor: s.color, boxShadow: `0 0 6px ${s.color}40`, minWidth: '44px', minHeight: '44px'}}
+                      className="flex flex-col items-center gap-0.5 px-3 py-2 border-2 cursor-pointer transition-all bg-[#0b1022]/95 backdrop-blur hover:scale-105"
+                      style={{borderColor:s.color, boxShadow:`0 0 8px ${s.color}40`}}
                     >
-                      <span className="font-pixel text-[7px]" style={{color: s.color}}>{s.tag}</span>
-                      <span className="font-pixel text-[4px] text-ink hidden sm:inline">{s.name.split(" ")[0]}</span>
-                      <span className="font-pixel text-[7px] text-neon">×{charges}</span>
+                      <span className="font-pixel text-[9px]" style={{color:s.color}}>{s.tag}</span>
+                      <span className="font-pixel text-[5px] text-ink">{s.name.split(" ")[0]}</span>
+                      <span className="font-pixel text-[8px] text-neon">×{charges}</span>
                     </button>
                   );
                 })}
               </div>
-            ) : loadout.skillCharges ? (
-              <div className="absolute z-10 pointer-events-auto left-[320px] top-1/2 -translate-y-1/2 flex flex-col items-center gap-1.5 opacity-50">
-                <div className="flex flex-row items-center gap-1 px-2 py-1 border-2 border-dim/50 bg-[#0b1022]/95 backdrop-blur text-dim">
-                  <span className="font-pixel text-[7px]">NO CHARGES</span>
-                </div>
-              </div>
-            ) : null}
+            )}
           </>
         )}
 

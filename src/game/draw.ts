@@ -826,7 +826,7 @@ function drawChips(ctx: CanvasRenderingContext2D, e: Engine) {
   };
 
   // Position: Helpful effects at bottom-center for both layouts
-  // Curse effects at vertical center-right for BOTH desktop and mobile
+  // Curse effects at vertical center-right for desktop, bottom-center for mobile
   if (e.layout === "desktop") {
     // Desktop: helpful at bottom-center
     if (helpfulChips.length > 0) {
@@ -845,20 +845,15 @@ function drawChips(ctx: CanvasRenderingContext2D, e: Engine) {
       drawChipStack(curseChips, xPos, startY);
     }
   } else {
-    // Mobile: helpful at bottom-center, curses at center-right
-    // Helpful effects at bottom-center
+    // Mobile: stack all chips at bottom-center, helpful above curses
+    const yBase = H - 20;
     if (helpfulChips.length > 0) {
-      const yBase = H - 20;
       drawChipStack(helpfulChips, W / 2 - 140, yBase);
     }
-    // Curse effects at vertical center-right (same as desktop)
-    if (curseChips.length > 0) {
-      const chipH = 16;
-      const gap = 6;
-      const totalHeight = curseChips.length * (chipH + gap) - gap;
-      const xPos = W - 14 - 84;
-      const startY = H / 2 - totalHeight / 2;
-      drawChipStack(curseChips, xPos, startY);
+    if (curseChips.length > 0 && helpfulChips.length > 0) {
+      drawChipStack(curseChips, W - 14 - 84, yBase - helpfulChips.length * 22);
+    } else if (curseChips.length > 0) {
+      drawChipStack(curseChips, W / 2 - 140, yBase);
     }
   }
 
@@ -1209,6 +1204,75 @@ export function draw(e: Engine) {
       ctx.textAlign = "left";
       ctx.fillStyle = "rgba(150,230,255,0.85)";
       ctx.fillText(`SHIELD x${e.shieldCharges}`, 10, y - 12);
+    }
+
+    // HEX SHIELD — wide flat-topped hexagon around the paddle, absorbs 3 shots
+    if (e.hexShieldCharges > 0) {
+      const cx = e.paddle.x;
+      const cy = PADDLE_Y + PADDLE_H / 2;
+      const r = 56; // radius to encompass paddle width
+      const pulse = 0.6 + 0.3 * Math.sin(e.t * 8) + e.hexShieldFlash;
+      const breakPulse = e.hexShieldBreak || 0;
+
+      // Hexagon vertices
+      const vertices = [];
+      for (let i = 0; i < 6; i++) {
+        const angle = (i / 6) * Math.PI * 2 - Math.PI / 6; // flat top
+        vertices.push({ x: cx + Math.cos(angle) * r, y: cy + Math.sin(angle) * r * 0.7 });
+      }
+
+      // Glow
+      ctx.save();
+      ctx.shadowColor = "#58e0ff";
+      ctx.shadowBlur = 15 * pulse;
+
+      // Fill
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      g.addColorStop(0, `rgba(88,224,255,${0.08 * pulse})`);
+      g.addColorStop(0.7, `rgba(88,224,255,${0.03 * pulse})`);
+      g.addColorStop(1, "rgba(88,224,255,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      vertices.forEach((v, i) => i === 0 ? ctx.moveTo(v.x, v.y) : ctx.lineTo(v.x, v.y));
+      ctx.closePath();
+      ctx.fill();
+
+      // Border
+      ctx.strokeStyle = `rgba(88,224,255,${0.8 * pulse + breakPulse})`;
+      ctx.lineWidth = 2.5 + e.hexShieldFlash * 3;
+      ctx.beginPath();
+      vertices.forEach((v, i) => i === 0 ? ctx.moveTo(v.x, v.y) : ctx.lineTo(v.x, v.y));
+      ctx.closePath();
+      ctx.stroke();
+
+      // Interception indicators (3 dots, fading as used)
+      for (let i = 0; i < 3; i++) {
+        const angle = (i / 3) * Math.PI * 2 - Math.PI / 2;
+        const ir = r * 1.15;
+        const ix = cx + Math.cos(angle) * ir;
+        const iy = cy + Math.sin(angle) * ir * 0.7;
+        const used = i >= e.hexShieldCharges;
+        const usedNum = used ? 1 : 0;
+        ctx.fillStyle = used ? `rgba(255,61,90,${0.3 + breakPulse})` : `rgba(88,224,255,${0.9 - usedNum * 0.3})`;
+        ctx.beginPath();
+        ctx.arc(ix, iy, 5, 0, Math.PI * 2);
+        ctx.fill();
+        if (!used) {
+          ctx.strokeStyle = `#58e0ff`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(ix, iy, 7, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      ctx.restore();
+
+      // Label
+      ctx.font = `6px ${PX}`;
+      ctx.textAlign = "left";
+      ctx.fillStyle = `rgba(88,224,255,${0.9})`;
+      ctx.fillText(`HEX ${e.hexShieldCharges}`, cx - r - 10, cy - r - 10);
     }
 
     // player laser beam columns

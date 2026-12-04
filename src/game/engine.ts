@@ -84,10 +84,10 @@ export class Engine {
   /** Berserker: countdown to next rain volley. */
   berserkRainNext = 0;
   /** Hex shield (skill): timer-based active shield that blocks all enemy projectiles. */
-  hexShieldTimer = 0;          // seconds remaining on active shield
+  hexShieldTimer = 0;          // seconds remaining on active shield (legacy timer-based)
   hexShieldFlash = 0;          // flash when blocking
   hexShieldBreak = 0;          // break flash when expires
-  // hexShieldCharges removed - now timer-based
+  hexShieldCharges = 0;        // active interceptions remaining (3 per activation)
   // Siege mode scale factor
   siegeScale = 1;
   // new power-up state
@@ -163,13 +163,22 @@ export class Engine {
     this.shieldCharges = charges.shield ?? 0;
     this.applyHexShield(charges);
   }
-  /** Initialize hex shield timer from purchased skill. */
+  /** Initialize hex shield timer from purchased skill (legacy timer-based). */
   applyHexShield(charges: Record<string, number>){
     if (charges.hex && charges.hex > 0) {
       this.hexShieldTimer = 5.0; // 5 seconds of invulnerability per charge
     } else {
       this.hexShieldTimer = 0;
     }
+  }
+
+  /** Activate Hex Shield from a consumed charge - provides 3 interceptions. */
+  activateHexShield(){
+    if (this.hexShieldCharges > 0) return; // Already active, don't double-activate
+    this.hexShieldCharges = 3; // 3 interceptions as documented
+    this.hexShieldTimer = 0; // Clear legacy timer
+    this.sfx.powerGood();
+    this.toast = { text:"HEX SHIELD ACTIVE", color:"#58e0ff", t:1.4 };
   }
   /** Apply layout preference from Loadout. */
   applyLayout(preference: "desktop" | "mobile" | undefined){
@@ -285,8 +294,12 @@ export class Engine {
     this.bossTelegraph=null; this.bossTelegraphT=0; this.bossVulnerable=0; this.bossPhase=1;
     this.bossDarkT=0; this.bossGlitchT=0; this.bossGlitchNext=0; this.bossGlitchFlash=0; this.bossId=null; this.bossGuards=[];
     this.bossViperRainT=0; this.bossViperRainNext=0; this.bossMoveDir=1;
+    this.hexShieldCharges = 0;
+    this.hexShieldTimer = 0;
+    this.hexShieldFlash = 0;
+    this.hexShieldBreak = 0;
     this.berserkT=0; this.berserkRainNext=0;
-    this.hexShieldTimer=0; this.hexShieldFlash=0; this.hexShieldBreak=0;
+    this.hexShieldTimer=0; this.hexShieldFlash=0; this.hexShieldBreak=0; this.hexShieldCharges=0;
     this.levelBrickTotal=0;
     this.paddle.x=W/2; this.paddle.w=PADDLE_BASE_W;
   }
@@ -306,8 +319,9 @@ export class Engine {
     this.bossPhase=1; this.bossTelegraph=null; this.bossTelegraphT=0; this.bossVulnerable=0;
     this.bossDarkT=0; this.bossGlitchT=0; this.bossGlitchNext=0; this.bossGlitchFlash=0; this.bossGuards=[];
     this.bossViperRainT=0; this.bossViperRainNext=0;
-    // Reapply hex shield charges from loadout for the new level
-    this.applyHexShield(this.skillCharges);
+    // Hex Shield is now charge-based and only activates when player taps the button
+    // Clear any legacy timer
+    this.hexShieldTimer = 0;
     // boss level hint
     if(this.level%5===0) this.toast={text:def.name, color:"#ff3d3d", t:1.4};
   }
@@ -519,6 +533,7 @@ export class Engine {
       case "heavy": fx.heavy = Math.max(fx.heavy, dur); break;
       case "ballshrink": fx.ballshrink = Math.max(fx.ballshrink, dur); break;
       case "shield": this.shieldCharges += 3; break;
+      case "hex": this.activateHexShield(); break;
       case "nova":{ for(const b of [...this.bricks]) if(!b.dead&&!b.armor&&b.hp<5) this.destroyBrick(b,false); this.flash=Math.max(this.flash,0.8); this.shake=Math.max(this.shake,16); this.sfx.explosion(); break; }
       case "dilate": fx.dilate += 15; break;
       case "thunder": fx.thunder += 12; break;
@@ -2636,16 +2651,21 @@ for(const g of this.bossGuards){
         if(p.dead) continue;
       }
 
-      // HEX SHIELD — wide flat-topped hexagon around the paddle, absorbs enemy shots
-      // Triggers just above the paddle (above SHIELD_Y line), consumes one charge per shot
-      const crossedHex = p.vy>0 && prevY+p.r < PADDLE_Y+8 && p.y+p.r >= PADDLE_Y-4 && this.hexShieldTimer > 0 && !p.reflected;
+      // HEX SHIELD — wide flat-topped hexagon around the paddle, absorbs enemy shots and suicide fragments
+      // Triggers just above the paddle (above SHIELD_Y line), consumes one charge per interception (max 3)
+      const crossedHex = p.vy>0 && prevY+p.r < PADDLE_Y+8 && p.y+p.r >= PADDLE_Y-4 && this.hexShieldCharges > 0 && !p.reflected;
       if(crossedHex){
         p.dead = true;
         this.projectilesBlocked++;
         this.score += 15;
-        this.hexShieldFlash = 0.35;
-        this.sparks(p.x, PADDLE_Y, "#58e0ff", 18);
+        this.hexShieldCharges--;
+        this.hexShieldFlash = 0.5;
+        this.hexShieldBreak = this.hexShieldCharges === 0 ? 0.8 : 0.35;
+        this.sparks(p.x, PADDLE_Y, "#58e0ff", 20);
         this.sfx.block();
+        if (this.hexShieldCharges === 0) {
+          this.toast = { text:"HEX SHIELD DEPLETED", color:"#58e0ff", t:1.4 };
+        }
         continue;
       }
 
@@ -2737,13 +2757,18 @@ for(const g of this.bossGuards){
       if(f.dead) continue; f.vy+=700*dt; f.x+=f.vx*dt; f.y+=f.vy*dt; f.rot+=f.vr*dt; if(f.y>H){ f.dead=true; this.sparks(f.x,H-6,"#ff9d2e",8); continue; }
       for(const seg of this.getSegs()){
         // HEX SHIELD intercepts suicide fragments too
-        if(this.hexShieldTimer > 0 && f.y > PADDLE_Y-8 && f.y < PADDLE_Y+4 && Math.abs(f.x-seg.x) < seg.w/2 + 8){
+        if(this.hexShieldCharges > 0 && f.y > PADDLE_Y-8 && f.y < PADDLE_Y+4 && Math.abs(f.x-seg.x) < seg.w/2 + 8){
           f.dead = true;
           this.projectilesBlocked++;
           this.score += 15;
-          this.hexShieldFlash = 0.35;
-          this.sparks(f.x, PADDLE_Y, "#58e0ff", 14);
+          this.hexShieldCharges--;
+          this.hexShieldFlash = 0.5;
+          this.hexShieldBreak = this.hexShieldCharges === 0 ? 0.8 : 0.35;
+          this.sparks(f.x, PADDLE_Y, "#58e0ff", 16);
           this.sfx.block();
+          if (this.hexShieldCharges === 0) {
+            this.toast = { text:"HEX SHIELD DEPLETED", color:"#58e0ff", t:1.4 };
+          }
           continue; // skip paddle hit
         }
         if(f.y>PADDLE_Y-8 && f.y<PADDLE_Y+PADDLE_H+8 && Math.abs(f.x-seg.x)<seg.w/2+8){
@@ -2868,6 +2893,11 @@ for(const g of this.bossGuards){
         if(shell.length){ this.shake=Math.max(this.shake,10); this.sfx.explosion(); }
         this.bricks = [];
         this.score += 500;
+        // Clear Hex Shield at level end (as documented)
+        this.hexShieldCharges = 0;
+        this.hexShieldTimer = 0;
+        this.hexShieldFlash = 0;
+        this.hexShieldBreak = 0;
         if(this.mode!=="daily" && this.mode!=="weekly") this.lives = Math.min(10, this.lives+1);
         // Capture the "Clear in 4:00" quest before leaving the playing state.
         this.checkChallengeQuests();
