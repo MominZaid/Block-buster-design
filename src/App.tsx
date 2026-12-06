@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Engine } from "./game/engine";
 import { Settings } from "./Settings";
-import { fmtTime } from "./game/core";
+import { fmtTime, W, H, MOBILE } from "./game/core";
 import type { Mode, Screen, Stats, BuilderCell, BossId, BrickKind, PowerKind } from "./game/core";
 import type { LayoutPreference } from "./game/versus";
 import { getChallenge } from "./game/levels";
@@ -1453,14 +1453,14 @@ export default function App(){
     const cnv = versusCanvasRef.current; if(!cnv) return;
     const ctx = cnv.getContext("2d"); if(!ctx) return;
     const dpr = Math.min(window.devicePixelRatio||1, 2);
-    cnv.width = 960 * dpr; cnv.height = 620 * dpr;
+    cnv.width = W * dpr; cnv.height = H * dpr;
     ctx.setTransform(dpr,0,0,dpr,0,0);
     // input tracking
     const input = { x: null as number | null, click: false, left: false, right: false };
     const onMove = (clientX: number) => {
       const rect = cnv.getBoundingClientRect();
       if (rect.width <= 0) return;
-      input.x = ((clientX - rect.left)/rect.width) * 960;
+      input.x = ((clientX - rect.left)/rect.width) * W;
     };
     const onClick = () => { input.click = true; };
     const onMouseMove = (e: MouseEvent) => {
@@ -1619,10 +1619,23 @@ export default function App(){
   };
 
   return (
-    <div className="w-full h-full bg-void flex items-center justify-center font-ui text-ink select-none overflow-hidden">
-      <div className="relative" style={{width:"min(100vw, calc(100dvh * 1.5484))", aspectRatio:"960 / 620"}}>
-        <canvas ref={canvasRef} className="w-full h-full block" style={{display: versusRef.current ? "none" : "block"}}/>
-        <canvas ref={versusCanvasRef} className="w-full h-full block absolute inset-0" style={{display: versusRef.current ? "block" : "none"}}/>
+    <div className="w-full h-full bg-void font-ui text-ink select-none overflow-hidden relative" style={{width:"100vw", height:"100dvh"}}>
+        {MOBILE ? (
+            // Mobile: centered stage, aspect preserved (never stretched),
+            // width-fit with height capped at 100dvh → letterbox bands on tall phones
+            <div className="absolute inset-0 flex items-center justify-center">
+                <div className="relative" style={{width: `min(100vw, calc(100dvh * ${W / H}))`, aspectRatio: `${W}/${H}`}}>
+                    <canvas ref={canvasRef} className="w-full h-full block" style={{display: versusRef.current ? "none" : "block"}}/>
+                    <canvas ref={versusCanvasRef} className="w-full h-full block" style={{display: versusRef.current ? "block" : "none"}}/>
+                </div>
+            </div>
+        ) : (
+            // Desktop: canvas fills viewport (unchanged)
+            <>
+                <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" style={{display: versusRef.current ? "none" : "block"}}/>
+                <canvas ref={versusCanvasRef} className="absolute inset-0 w-full h-full block" style={{display: versusRef.current ? "block" : "none"}}/>
+            </>
+        )}
         <div className="absolute inset-0 scanlines pointer-events-none opacity-50"/>
         <div className="absolute inset-0 crt-vignette pointer-events-none"/>
 
@@ -1655,7 +1668,7 @@ export default function App(){
             )}
             {/* Skill Charge Buttons — shown when player has purchased charges */}
             {(loadout.skillCharges && Object.values(loadout.skillCharges).some(v=>v>0)) && (
-              <div className="absolute z-10 flex flex-col gap-2 pointer-events-auto bottom-3 left-3">
+              <div className="absolute z-10 flex flex-col gap-1.5 pointer-events-auto bottom-3 left-3">
                 {SKILL_DEFS.map(s=>{
                   const charges = loadout.skillCharges?.[s.id] ?? 0;
                   if(charges <= 0) return null;
@@ -1670,12 +1683,17 @@ export default function App(){
                         eng()?.applySkillCharges(next);
                         eng()?.applyPower(s.id as PowerKind);
                       }}
-                      className="flex flex-col items-center gap-0.5 px-3 py-2 border-2 cursor-pointer transition-all bg-[#0b1022]/95 backdrop-blur hover:scale-105"
-                      style={{borderColor:s.color, boxShadow:`0 0 8px ${s.color}40`}}
+                      className="w-[44px] h-[44px] flex items-center justify-center border-2 cursor-pointer transition-all bg-[#0b1022]/95 backdrop-blur hover:scale-105 rounded-full box-border"
+                      style={{
+                        borderColor: s.color,
+                        boxShadow: `0 0 8px ${s.color}40`,
+                        backgroundColor: s.color + "33"
+                      }}
+                      aria-label={`${s.name} ×${charges}`}
+                      title={`${s.name} ×${charges}`}
                     >
                       <span className="font-pixel text-[9px]" style={{color:s.color}}>{s.tag}</span>
-                      <span className="font-pixel text-[5px] text-ink">{s.name.split(" ")[0]}</span>
-                      <span className="font-pixel text-[8px] text-neon">×{charges}</span>
+                      <span className="absolute -top-1 -right-1 font-pixel text-[7px] text-neon bg-[#0b1022]/90 rounded-full px-1 min-w-[12px] text-center">{charges}</span>
                     </button>
                   );
                 })}
@@ -1782,6 +1800,5 @@ export default function App(){
           />
         )}
       </div>
-    </div>
   );
 }

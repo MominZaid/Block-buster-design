@@ -167,7 +167,7 @@ export function buildBossLevel(level:number, bossId?: BossId, adjustments?: DDAA
   const colsInfo = BOSS_COLORS[id] ?? C.boss;
   const baseHp = Math.min(95, (BOSSES[id]?.baseHp ?? 120) + Math.floor(level/5)*18 + (level%5)*4);
   const hp = Math.floor(baseHp * (adjustments?.bossHpMult ?? 1.0));
-  const boss = B(W/2 - 190, 96, 380, 62, "boss", hp, colsInfo[0], colsInfo[1]);
+  const boss = B(W/2 - 95, 96, 190, 31, "boss", hp, colsInfo[0], colsInfo[1]);
   (boss as any).bossId = id;
   boss.cool = 2.2;
   bricks.push(boss);
@@ -355,7 +355,7 @@ export function buildChallengeLevel(spec: ChallengeSpec): LevelDef {
   const rng = seededRng(spec.seed * 13331);
   // generate a curated hard level
   const bricks:Brick[]=[]; const cols=10; const w=cellW(cols);
-  const rows=6;
+  const rows=8; // increased from 6 — more bricks per challenge
   for(let r=0;r<rows;r++){
     for(let c=0;c<cols;c++){
       if(rng()<0.1) continue;
@@ -381,7 +381,7 @@ export function buildChallengeLevel(spec: ChallengeSpec): LevelDef {
   const bossType = ["viper", "matriarch", "colossus", "eclipse", "prism", "glitch"][Math.floor(bossRng() * 6)];
   const bossColors = BOSS_COLORS[bossType as BossId] ?? ["#ff3d3d", "#7a1220"];
 
-  const mb = B(W/2 - 100, 70, 200, 36, "boss",
+  const mb = B(W/2 - 50, 70, 100, 18, "boss",
     60 + Math.floor(bossRng() * 60),
     bossColors[0], bossColors[1]);
   (mb as any).bossId = bossType;
@@ -452,10 +452,10 @@ export function makeSurvivalBrick(c:number,kind:BrickKind,hp:number,y:number): B
   const w=survivalCellW();
   const color = kind==="normal"? ROWS[c%ROWS.length][0] : (C as any)[kind]?.[0] ?? "#ff3d3d";
   const edge  = kind==="normal"? ROWS[c%ROWS.length][1] : (C as any)[kind]?.[1] ?? "#7a1220";
-  // boss mini in survival
+  // boss mini in survival (50% smaller)
   if(kind==="boss"){
-    const b=B(M + c*(w+GAP), y, w*2.2, 28, "boss", 30+Math.floor(Math.random()*20), "#ff3d3d","#7a1220");
-    (b as any).bossId="titan"; b.w = w*1.6; b.cool=4;
+    const b=B(M + c*(w+GAP), y, w*1.1, 14, "boss", 30+Math.floor(Math.random()*20), "#ff3d3d","#7a1220");
+    (b as any).bossId="titan"; b.w = w*0.8; b.cool=4;
     return b;
   }
   const b=B(M + c*(w+GAP), y, w, 22, kind, hp, color, edge); b.col=c; return b;

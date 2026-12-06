@@ -2,14 +2,26 @@
 // Block Buster — core types, constants and data
 // ---------------------------------------------------------------------------
 
-export const W = 960;
-export const H = 620;
+// World resolution: picked ONCE at module load from the platform UA.
+// Mobile (Android/iOS) → 540×960 portrait world. Desktop → 960×620 landscape.
+// No mid-match world switching: rotation or resize keeps the loaded world.
+export const MOBILE = typeof navigator !== "undefined"
+  && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || "");
+export const W = MOBILE ? 540 : 960;
+export const H = MOBILE ? 960 : 620;
 export const PADDLE_Y = H - 54;
 export const SHIELD_Y = H - 54 - 30; // barrier line ABOVE the paddle so it intercepts incoming fire
 export const HELPER_Y = H - 108; // rescue paddle sits above the main paddle
 export const PADDLE_H = 16;
-export const PADDLE_BASE_W = 88;
-export const PADDLE_SPEED = 660;
+// Paddle size/speed scale with field width (SC=1 on desktop → byte-identical):
+// keeps the SAME relative presence (88/960 = 49/540 field-width fraction)
+// and responsiveness (660/960 = 371/540 field-widths/s). Not a difficulty multiplier.
+export const SC = W / 960;
+export const PADDLE_BASE_W = Math.round(88 * SC);   // 88 desktop / 49 mobile
+export const PADDLE_SPEED = Math.round(660 * SC);   // 660 desktop / 371 mobile
+// Power-up fall: height-proportional so it traverses the field in the same
+// relative time (110/620 = 170/960). 110 desktop / 170 mobile.
+export const POWERUP_FALL = Math.round(110 * H / 620);
 export const BALL_R = 6;
 export const MAX_HEAT = 7;
 export const FIRE_DURATION = 10;

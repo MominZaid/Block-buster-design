@@ -136,7 +136,8 @@ public class AdMobPlugin extends Plugin {
                     }
                 }
             });
-            interstitialAd.show(activity);
+            // All WebView/AdView methods must run on the main UI thread
+            activity.runOnUiThread(() -> interstitialAd.show(activity));
         } else {
             loadInterstitialAd();
             call.resolve(new JSObject().put("status", "unavailable"));
@@ -225,8 +226,6 @@ public class AdMobPlugin extends Plugin {
                 public void onAdDismissedFullScreenContent() {
                     super.onAdDismissedFullScreenContent();
                     loadRewardedAd(placement);
-                    // The reward is delivered via OnUserEarnedRewardListener in show()
-                    // We don't resolve here; the reward callback will emit the event
                 }
 
                 @Override
@@ -247,50 +246,52 @@ public class AdMobPlugin extends Plugin {
                 }
             });
 
-            // This is the ONLY place rewards are granted — via Google's OnUserEarnedRewardListener
-            adToShow.show(activity, rewardItem -> {
-                PluginCall callToResolve;
-                if (placement.equals("extraLife")) callToResolve = extraLifeCall;
-                else if (placement.equals("bp")) callToResolve = bpCall;
-                else if (placement.equals("skillCharge")) callToResolve = skillCall;
-                else callToResolve = rewardedCall;
-                if (callToResolve != null) {
-                    JSObject result = new JSObject();
-                    result.put("status", "earned");
-                    result.put("verified", true);
-                    result.put("placement", placement);
-                    result.put("transactionId", "ad_" + System.currentTimeMillis());
-                    if (placement.equals("gems")) {
-                        result.put("gemsAwarded", 3);
-                    } else if (placement.equals("bp")) {
-                        result.put("bpAwarded", 400);
-                    } else if (placement.equals("skillCharge")) {
-                        // skillId is passed by UI layer
-                    } else {
-                        result.put("extraLivesAwarded", 1);
+            // Must run on main UI thread for WebView/AdView
+            activity.runOnUiThread(() -> {
+                adToShow.show(activity, rewardItem -> {
+                    PluginCall callToResolve;
+                    if (placement.equals("extraLife")) callToResolve = extraLifeCall;
+                    else if (placement.equals("bp")) callToResolve = bpCall;
+                    else if (placement.equals("skillCharge")) callToResolve = skillCall;
+                    else callToResolve = rewardedCall;
+                    if (callToResolve != null) {
+                        JSObject result = new JSObject();
+                        result.put("status", "earned");
+                        result.put("verified", true);
+                        result.put("placement", placement);
+                        result.put("transactionId", "ad_" + System.currentTimeMillis());
+                        if (placement.equals("gems")) {
+                            result.put("gemsAwarded", 3);
+                        } else if (placement.equals("bp")) {
+                            result.put("bpAwarded", 400);
+                        } else if (placement.equals("skillCharge")) {
+                            // skillId is passed by UI layer
+                        } else {
+                            result.put("extraLivesAwarded", 1);
+                        }
+                        callToResolve.resolve(result);
+                        if (placement.equals("extraLife")) extraLifeCall = null;
+                        else if (placement.equals("bp")) bpCall = null;
+                        else if (placement.equals("skillCharge")) skillCall = null;
+                        else rewardedCall = null;
                     }
-                    callToResolve.resolve(result);
-                    if (placement.equals("extraLife")) extraLifeCall = null;
-                    else if (placement.equals("bp")) bpCall = null;
-                    else if (placement.equals("skillCharge")) skillCall = null;
-                    else rewardedCall = null;
-                }
-                // Also emit a Capacitor event for the TypeScript layer to react to
-                JSObject eventData = new JSObject();
-                eventData.put("placement", placement);
-                eventData.put("status", "earned");
-                eventData.put("verified", true);
-                eventData.put("transactionId", "ad_" + System.currentTimeMillis());
-                if (placement.equals("gems")) {
-                    eventData.put("gemsAwarded", 3);
-                } else if (placement.equals("bp")) {
-                    eventData.put("bpAwarded", 400);
-                } else if (placement.equals("skillCharge")) {
-                    // skillId passed by UI
-                } else {
-                    eventData.put("extraLivesAwarded", 1);
-                }
-                notifyListeners("rewardedAdEarned", eventData);
+                    // Also emit a Capacitor event for the TypeScript layer to react to
+                    JSObject eventData = new JSObject();
+                    eventData.put("placement", placement);
+                    eventData.put("status", "earned");
+                    eventData.put("verified", true);
+                    eventData.put("transactionId", "ad_" + System.currentTimeMillis());
+                    if (placement.equals("gems")) {
+                        eventData.put("gemsAwarded", 3);
+                    } else if (placement.equals("bp")) {
+                        eventData.put("bpAwarded", 400);
+                    } else if (placement.equals("skillCharge")) {
+                        // skillId passed by UI
+                    } else {
+                        eventData.put("extraLivesAwarded", 1);
+                    }
+                    notifyListeners("rewardedAdEarned", eventData);
+                });
             });
         } else {
             loadRewardedAd(placement);

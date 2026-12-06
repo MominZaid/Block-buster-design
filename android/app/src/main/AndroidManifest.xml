@@ -44,11 +44,7 @@
             android:theme="@style/AppTheme.NoActionBarLaunch"
             android:launchMode="singleTask"
             android:exported="true"
-            android:screenOrientation="landscape"
-            android:windowSoftInputMode="adjustResize"
-            android:resizeableActivity="false"
-            android:enableVrMode="false">
-            <meta-data android:name="android.notch_support" android:value="true" />
+            android:screenOrientation="portrait">
 
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

@@ -1,6 +1,6 @@
 import {
   W, H, PADDLE_Y, SHIELD_Y, HELPER_Y, PADDLE_H, PADDLE_BASE_W, PADDLE_SPEED, BALL_R, MAX_HEAT, MAGMA_CHARGE_TIME, MAGMA_DURATION, MAX_BALLS, MAX_PARTICLES, BOSS_MOCK_DURATION,
-  clamp, rand, pick, chance, emptyFx, BAD_POOL, POWERS, BOSSES,
+  POWERUP_FALL, clamp, rand, pick, chance, emptyFx, BAD_POOL, POWERS, BOSSES,
 } from "./core";
 import { getCurrentUser } from "../firebaseClient";
 import type { Mode, Screen, Brick, Ball, PowerUp, Projectile, Fragment, Particle, Cloud, Wave, Laser, Beam, Arc, Meteor, Mark, Star, PowerKind, FxState, Stats, BrickKind, ChallengeSpec, BossId, MapId } from "./core";
@@ -500,7 +500,7 @@ export class Engine {
       }
     }
     if(kind==="multi"||kind==="split") this.soloDropMisses=0;
-    if(!kind) return; this.powerups.push({x:b.x+b.w/2,y:b.y+b.h/2,vy:110,kind,dead:false,sway:Math.random()*6});
+    if(!kind) return; this.powerups.push({x:b.x+b.w/2,y:b.y+b.h/2,vy:POWERUP_FALL,kind,dead:false,sway:Math.random()*6});
   }
   applyPower(kind:PowerKind){
     const meta=POWERS[kind]; if(meta.good) this.sfx.powerGood(); else this.sfx.powerBad(); this.toast={text:meta.name,color:meta.color,t:1.1}; const fx=this.fx;
@@ -803,12 +803,12 @@ export class Engine {
     if(Math.random()<0.7){
       const goodPowers:PowerKind[]=["wide","split","multi","magnet","shield","nova","dilate","thunder","cannon","beam","drill","acid","chain","meteor","tag","golden","shrinkray","igniter","hammer","helper"];
       const kind=goodPowers[Math.floor(Math.random()*goodPowers.length)];
-      this.powerups.push({x:nb.x+nb.w/2,y:nb.y+nb.h/2,vy:110,kind,dead:false,sway:Math.random()*6});
+      this.powerups.push({x:nb.x+nb.w/2,y:nb.y+nb.h/2,vy:POWERUP_FALL,kind,dead:false,sway:Math.random()*6});
     } else {
       // 30% chance it drops a curse
       const badPowers:PowerKind[]=["shrink","poison","chaos","gravity","teleport","blind","invert","frag","grease","tiny","twopaddle","stickybad","heavy","ballshrink"];
       const kind=badPowers[Math.floor(Math.random()*badPowers.length)];
-      this.powerups.push({x:nb.x+nb.w/2,y:nb.y+nb.h/2,vy:110,kind,dead:false,sway:Math.random()*6});
+      this.powerups.push({x:nb.x+nb.w/2,y:nb.y+nb.h/2,vy:POWERUP_FALL,kind,dead:false,sway:Math.random()*6});
     }
   }
   private spawnRow(y=86){ if(this.bricks.filter(b=>!b.dead).length>90) return; const row=this.siegeRow++; let spawned=0; const weights=survivalWeights(this.phase); const total=weights.reduce((s,w)=>s+w[1],0); const hp=standardHp(this.phase); for(let c=0;c<SURV_COLS;c++){ if(!chance(0.68) && (c<SURV_COLS-1||spawned>0)) continue; let r=Math.random()*total; let kind:BrickKind="normal"; for(const [k,wgt] of weights){ r-=wgt; if(r<=0){ kind=k; break; } } const bhp=kind==="normal"? hp : kind==="spitter"?2 : kind==="shielder"?5 : kind==="healer"?3 : 1; const b=makeSurvivalBrick(c, kind as any, kind==="boss"? 35: bhp, y); // boss mini random handled inside
@@ -1295,12 +1295,12 @@ export class Engine {
         // Lifetime: 15s base, +3s per phase beyond 1 (18s in phase 2, 21s in phase 3)
         const baseLifetime = 15 + (this.bossPhase - 1) * 3;
 
-        // Create the summoned boss brick at mid-arena
+        // Create the summoned boss brick at mid-arena (50% smaller)
         const summonedBoss: Brick = {
-          x: W/2 - 60,
+          x: W/2 - 48,
           y: 220,
-          w: 120,
-          h: 36,
+          w: 60,
+          h: 18,
           hp: scaledHp,
           maxHp: scaledHp,
           kind: "boss",
@@ -1481,12 +1481,12 @@ export class Engine {
         // Lifetime: 12s base, +2s per phase beyond 1 (14s in phase 2, 16s in phase 3)
         const baseLifetime = 12 + (this.bossPhase - 1) * 2;
 
-        // Create the summoned boss brick at mid-arena
+        // Create the summoned boss brick at mid-arena (50% smaller)
         const summonedBoss: Brick = {
-          x: W/2 - 60,
+          x: W/2 - 48,
           y: 220,
-          w: 120,
-          h: 36,
+          w: 60,
+          h: 18,
           hp: scaledHp,
           maxHp: scaledHp,
           kind: "boss",

@@ -1,6 +1,6 @@
 import type { Engine } from "./engine";
 import type { FxState, PowerKind } from "./core";
-import { W, H, PADDLE_Y, SHIELD_Y, HELPER_Y, PADDLE_H, BALL_R, MAX_HEAT, MAGMA_CHARGE_TIME, MAGMA_DURATION, POWERS, RARITY, RARITY_COLOR, fmtTime, BOSS_MOCK_DURATION, MAPS, rand } from "./core";
+import { W, H, SC, PADDLE_Y, SHIELD_Y, HELPER_Y, PADDLE_H, BALL_R, MAX_HEAT, MAGMA_CHARGE_TIME, MAGMA_DURATION, POWERS, RARITY, RARITY_COLOR, fmtTime, BOSS_MOCK_DURATION, MAPS, rand } from "./core";
 import { LEVEL_NAMES, CAMPAIGN_LEVELS } from "./levels";
 import { drawPaddleSkin, drawBallSkin, drawPremiumAuraPaddle, drawPremiumAuraBall, isPremiumPaddle, isPremiumBall } from "./skins";
 
@@ -696,31 +696,35 @@ function drawHud(ctx: CanvasRenderingContext2D, e: Engine) {
   ctx.fillText(label, 26, 70);
 
   // right panel
-  const px = W - 242;
+  // right panel — width & inner spacing scale with SC (=1 on desktop)
+  const pw = Math.round(242 * SC);
+  const px = W - pw;
   const ph = e.mode === "survival" ? 100 : 66;
-  panel(ctx, px, 12, 242, ph);
+  panel(ctx, px, 12, pw, ph);
+  const heartSpace = Math.round(19 * SC), heartSize = Math.round(8 * SC);
   for (let i = 0; i < 10; i++) {
-    heart(ctx, px + 12 + i * 19, 24, 8, i < e.lives ? "#ff3d5a" : "rgba(255,61,90,0.14)");
+    heart(ctx, px + Math.round(12 * SC) + i * heartSpace, 24, heartSize, i < e.lives ? "#ff3d5a" : "rgba(255,61,90,0.14)");
   }
   ctx.font = `8px ${PX}`;
   ctx.textAlign = "left";
   ctx.fillStyle = "#c9d4ff";
   if (e.mode === "campaign") {
-    ctx.fillText(`LV ${e.level}/${CAMPAIGN_LEVELS}  ${LEVEL_NAMES[e.level - 1] ?? ""}`, px + 16, 64);
+    ctx.fillText(`LV ${e.level}/${CAMPAIGN_LEVELS}  ${LEVEL_NAMES[e.level - 1] ?? ""}`, px + Math.round(16 * SC), 64);
   } else {
     const left = Math.max(0, Math.ceil(60 - e.phaseT));
-    ctx.fillText(`PHASE ${e.phase}  ${left}s`, px + 16, 58);
+    ctx.fillText(`PHASE ${e.phase}  ${left}s`, px + Math.round(16 * SC), 58);
     ctx.textAlign = "right";
     ctx.fillStyle = "rgba(127,147,200,0.9)";
-    ctx.fillText(`T+${fmtTime(e.timeSurvived)}`, px + 204, 58);
+    ctx.fillText(`T+${fmtTime(e.timeSurvived)}`, px + pw - Math.round(38 * SC), 58);
     ctx.textAlign = "left";
     const tc = e.phase === 1 ? "#58ff9b" : e.phase === 2 ? "#ffd23e" : e.phase === 3 ? "#ff7a1f" : "#ff3d5a";
     ctx.fillStyle = "rgba(10,14,32,0.95)";
-    rr(ctx, px + 16, 66, 188, 7, 3);
+    const barInner = Math.round(188 * SC);
+    rr(ctx, px + Math.round(16 * SC), 66, barInner, 7, 3);
     ctx.fill();
     ctx.fillStyle = tc;
     const frac = Math.min(1, e.phaseT / 60);
-    rr(ctx, px + 16, 66, Math.max(4, 188 * frac), 7, 3);
+    rr(ctx, px + Math.round(16 * SC), 66, Math.max(4, barInner * frac), 7, 3);
     ctx.fill();
   }
 }
@@ -825,6 +829,10 @@ function drawChips(ctx: CanvasRenderingContext2D, e: Engine) {
     }
   };
 
+  // Calculate max chip width for positioning
+  const maxChipWidth = (chips: { label: string; color: string }[]) =>
+    chips.length > 0 ? Math.max(...chips.map(c => c.label.length * 7 + 14)) : 0;
+
   // Position: Helpful effects at bottom-center for both layouts
   // Curse effects at vertical center-right for desktop, bottom-center for mobile
   if (e.layout === "desktop") {
@@ -839,9 +847,12 @@ function drawChips(ctx: CanvasRenderingContext2D, e: Engine) {
       const chipH = 16;
       const gap = 6;
       const totalHeight = curseChips.length * (chipH + gap) - gap;
-      const xPos = W - 14 - 84;
+      const maxW = maxChipWidth(curseChips);
+      // Position so the widest chip fits with 14px right padding
+      const xPos = W - 14 - maxW;
       // Center vertically: start from middle, going up
-      const startY = H / 2 - totalHeight / 2;
+      // Clamp to stay within canvas bounds
+      const startY = Math.max(chipH, Math.min(H - chipH - totalHeight, H / 2 - totalHeight / 2));
       drawChipStack(curseChips, xPos, startY);
     }
   } else {
@@ -851,7 +862,8 @@ function drawChips(ctx: CanvasRenderingContext2D, e: Engine) {
       drawChipStack(helpfulChips, W / 2 - 140, yBase);
     }
     if (curseChips.length > 0 && helpfulChips.length > 0) {
-      drawChipStack(curseChips, W - 14 - 84, yBase - helpfulChips.length * 22);
+      const maxW = maxChipWidth(curseChips);
+      drawChipStack(curseChips, W - 14 - maxW, yBase - helpfulChips.length * 22);
     } else if (curseChips.length > 0) {
       drawChipStack(curseChips, W / 2 - 140, yBase);
     }
@@ -883,13 +895,21 @@ function drawToast(ctx: CanvasRenderingContext2D, e: Engine) {
   // Position: helpful at center, curse at center-right
   // Desktop: curse at 80% from left (right of center), helpful at center
   // Mobile: curse at 75% from left, helpful at center
-  const xPos = e.layout === "desktop"
+  const rawXPos = e.layout === "desktop"
     ? (isCurseMessage() ? W * 0.77 : W / 2)  // Desktop: curse at 77% from left, helpful at center
     : (isCurseMessage() ? W * 0.75 : W / 2);  // Mobile: curse at 75% from left, helpful at center
   const yPos = 168;
 
+  // Measure text width to clamp within canvas
   ctx.save();
-  ctx.translate(xPos, yPos);
+  ctx.font = `11px ${PX}`;
+  ctx.textAlign = "center";
+  const textWidth = ctx.measureText(e.toast.text).width * pop; // account for scale
+  const halfWidth = textWidth / 2;
+  // Clamp so text stays within canvas with 8px padding
+  const clampedXPos = Math.max(halfWidth + 8, Math.min(W - halfWidth - 8, rawXPos));
+
+  ctx.translate(clampedXPos, yPos);
   ctx.scale(pop, pop);
   ctx.globalAlpha = alpha;
   ctx.font = `11px ${PX}`;
@@ -1414,7 +1434,7 @@ export function draw(e: Engine) {
   // Boss HP bar at top of screen (always visible during boss battles)
   if (bossAlive && e.screen === "playing") {
     const hpRatio = bossAlive.hp / bossAlive.maxHp;
-    const barW = 600;
+    const barW = Math.round(600 * SC); // 600 desktop / 338 mobile — never wider than screen
     const barX = (W - barW) / 2;
     const barY = 18;
     const barH = 16;
