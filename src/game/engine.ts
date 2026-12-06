@@ -259,6 +259,8 @@ export class Engine {
     this.loadLevel(); this.screen="playing"; this.paused=false; this.onScreen("playing");
   }
   retry(){
+    // Cancel any in-progress retry laugh sound
+    this.sfx.cancelRetrySound();
     if(this.builderPreview){
       // Restart the same builder preview level
       this.startBuilderPreview(this.builderCells, this.builderW, this.builderH);
@@ -351,7 +353,7 @@ export class Engine {
   private gameOver(){ if(this.screen==="gameover") return;
     // Don't set builderPreview = false here - keep it true so retry() knows to restart this built map
     this.screen="gameover";
-    this.sfx.over();
+    this.sfx.gameOverSound(); // plays random Player_lose_life_laugh WAV
     this.onScreen("gameover", this.stats());
   }
   /** Grant 1 life back via a rewarded ad. Campaign, Survival, Daily, Weekly only; keeps level/progress. On LevelClear, transitions back to playing. */

@@ -1,9 +1,32 @@
 // Tiny synthesized arcade sound engine (no assets).
+// Also supports external WAV files from /public/audio/ via HTMLAudioElement.
 
 export class Sfx {
   private ac: AudioContext | null = null;
   private master: GainNode | null = null;
   muted = false;
+
+  // External WAV files (preloaded for instant playback)
+  private metalPaddleHit!: HTMLAudioElement;
+  private retrySounds: HTMLAudioElement[] = [];
+  private currentRetrySound: HTMLAudioElement | null = null;
+
+  // Preload is called via ensure()
+  private preload() {
+    if (typeof window === "undefined") return;
+    this.metalPaddleHit = new Audio("/audio/metal_pipe_falling.wav");
+    this.metalPaddleHit.volume = 1.0;
+    // Preload retry laugh sounds
+    this.retrySounds = [
+      new Audio("/audio/Player_lose_life_laugh.wav"),
+      new Audio("/audio/Player_lose_life_laugh2.wav"),
+      new Audio("/audio/Player_lose_life_laugh3.wav"),
+    ];
+    this.retrySounds.forEach((a) => (a.volume = 1.0));
+    // Preload by small trick
+    this.retrySounds.forEach((a) => (a.preload = "auto"));
+    this.metalPaddleHit.preload = "auto";
+  }
 
   ensure() {
     if (!this.ac) {
@@ -15,6 +38,8 @@ export class Sfx {
       this.master = this.ac.createGain();
       this.master.gain.value = this.muted ? 0 : 0.42;
       this.master.connect(this.ac.destination);
+      // Preload external audio files
+      this.preload();
     }
     if (this.ac.state === "suspended") void this.ac.resume();
   }
@@ -72,8 +97,28 @@ export class Sfx {
     }
   }
 
-  paddle(heat: number) {
-    this.tone(240 + heat * 70, 200 + heat * 60, 0.06, "square", 0.35);
+  paddle(_heat?: number) {
+    // Use external WAV for paddle hit; respects this.muted via volume
+    if (this.metalPaddleHit && !this.muted) {
+      this.metalPaddleHit.currentTime = 0;
+      this.metalPaddleHit.play().catch(() => {});
+    }
+  }
+  /** Play random retry/laugh sound when game over popup appears. */
+  randomRetrySound() {
+    if (!this.retrySounds.length || this.muted) return;
+    const clip = this.retrySounds[Math.floor(Math.random() * this.retrySounds.length)];
+    this.currentRetrySound = clip.cloneNode() as HTMLAudioElement;
+    this.currentRetrySound.volume = 1.0;
+    this.currentRetrySound.play().catch(() => {});
+  }
+  /** Cancel retry sound if player clicks Retry immediately. */
+  cancelRetrySound() {
+    if (this.currentRetrySound) {
+      this.currentRetrySound.pause();
+      this.currentRetrySound.currentTime = 0;
+      this.currentRetrySound = null;
+    }
   }
   brick(n: number) {
     const f = 320 + Math.min(24, n) * 38;
@@ -126,7 +171,12 @@ export class Sfx {
     [440, 554, 659, 880].forEach((f, i) => this.tone(f, f, 0.13, "square", 0.28, i * 0.09));
   }
   over() {
+    // Legacy synth fallback; modern use: gameOverSound() for external WAV
     [330, 262, 196, 131].forEach((f, i) => this.tone(f, f * 0.88, 0.24, "triangle", 0.38, i * 0.15));
+  }
+  /** Play random retry/laugh sound when game over popup appears. */
+  gameOverSound() {
+    this.randomRetrySound();
   }
   shoot() {
     this.tone(880, 600, 0.05, "square", 0.1);
