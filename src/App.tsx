@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Engine } from "./game/engine";
 import { Settings } from "./Settings";
-import { fmtTime, W, H, MOBILE } from "./game/core";
+import { fmtTime, W, H, MOBILE, DESKTOP_WIDE_W, DESKTOP_WIDE_H } from "./game/core";
 import type { Mode, Screen, Stats, BuilderCell, BossId, BrickKind, PowerKind } from "./game/core";
 import type { LayoutPreference } from "./game/versus";
 import { getChallenge } from "./game/levels";
@@ -1670,10 +1670,14 @@ export default function App(){
                 </div>
             </div>
         ) : (
-            // Desktop: canvas fills viewport (unchanged)
+            // Desktop: wide mode (16:9, ~70% viewport width) centered, with side space for HUD
             <>
-                <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" style={{display: versusRef.current ? "none" : "block"}}/>
-                <canvas ref={versusCanvasRef} className="absolute inset-0 w-full h-full block" style={{display: versusRef.current ? "block" : "none"}}/>
+                <div className="absolute inset-0 flex items-center justify-center">
+                    <div className="relative" style={{width: `min(100vw, 70vw)`, aspectRatio: `${DESKTOP_WIDE_W}/${DESKTOP_WIDE_H}`, maxHeight: "100dvh"}}>
+                        <canvas ref={canvasRef} className="w-full h-full block" style={{display: versusRef.current ? "none" : "block"}}/>
+                        <canvas ref={versusCanvasRef} className="w-full h-full block" style={{display: versusRef.current ? "block" : "none"}}/>
+                    </div>
+                </div>
             </>
         )}
         <div className="absolute inset-0 scanlines pointer-events-none opacity-50"/>

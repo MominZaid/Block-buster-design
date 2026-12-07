@@ -1,6 +1,7 @@
 import {
   W, H, PADDLE_Y, SHIELD_Y, HELPER_Y, PADDLE_H, PADDLE_BASE_W, PADDLE_SPEED, BALL_R, MAX_HEAT, MAGMA_CHARGE_TIME, MAGMA_DURATION, MAX_BALLS, MAX_PARTICLES, BOSS_MOCK_DURATION,
   POWERUP_FALL, clamp, rand, pick, chance, emptyFx, BAD_POOL, POWERS, BOSSES,
+  getActiveDimensions, setActiveDimensions,
 } from "./core";
 import { getCurrentUser } from "../firebaseClient";
 import type { Mode, Screen, Brick, Ball, PowerUp, Projectile, Fragment, Particle, Cloud, Wave, Laser, Beam, Arc, Meteor, Mark, Star, PowerKind, FxState, Stats, BrickKind, ChallengeSpec, BossId, MapId } from "./core";
@@ -192,7 +193,22 @@ export class Engine {
     this.raf=requestAnimationFrame(tick);
   }
   destroy(){ this.destroyed=true; cancelAnimationFrame(this.raf); window.removeEventListener("keydown",this.hKeyDown); window.removeEventListener("keyup",this.hKeyUp); window.removeEventListener("mousemove",this.hMouseMove); this.canvas.removeEventListener("mousedown",this.hMouseDown); this.canvas.removeEventListener("click",this.hMouseClick); this.canvas.removeEventListener("touchmove",this.hTouchMove); this.canvas.removeEventListener("touchstart",this.hTouchStart); this.canvas.removeEventListener("touchend",this.hTouchEnd); this.canvas.removeEventListener("touchcancel",this.hTouchCancel); }
-  resize(){ const dpr=Math.min(window.devicePixelRatio||1,2); this.canvas.width=W*dpr; this.canvas.height=H*dpr; this.ctx.setTransform(dpr,0,0,dpr,0,0); }
+  resize(){
+    const dims = getActiveDimensions();
+    const dpr=Math.min(window.devicePixelRatio||1,2);
+    this.canvas.width=dims.w*dpr;
+    this.canvas.height=dims.h*dpr;
+    this.ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+
+  /** Update the game dimensions (e.g., for desktop wide mode) */
+  updateDimensions(w: number, h: number) {
+    setActiveDimensions(w, h);
+    this.resize();
+    this.paddle.x = w/2; // Re-center paddle
+    this.paddle.w = Math.round(88 * (w / 960)); // Scale paddle width proportionally
+    this.paddle.x = Math.max(this.paddle.w / 2, Math.min(w - this.paddle.w / 2, this.paddle.x)); // Clamp to bounds
+  }
 
   private onKeyDown(e:KeyboardEvent){ const c=e.code; if(c==="ArrowLeft"||c==="KeyA"){this.keys.left=true; this.lastInput="keys";} if(c==="ArrowRight"||c==="KeyD"){this.keys.right=true; this.lastInput="keys";} if(c==="ArrowLeft"||c==="ArrowRight"||c==="Space") e.preventDefault(); if(c==="Space") this.tryLaunch(); if(c==="KeyP"||c==="Escape") this.togglePause(); if(c==="KeyM"){this.sfx.ensure(); this.sfx.setMuted(!this.sfx.muted);} }
   private onKeyUp(e:KeyboardEvent){ const c=e.code; if(c==="ArrowLeft"||c==="KeyA") this.keys.left=false; if(c==="ArrowRight"||c==="KeyD") this.keys.right=false; }

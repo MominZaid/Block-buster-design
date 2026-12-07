@@ -3,17 +3,46 @@
 // ---------------------------------------------------------------------------
 
 // World resolution: picked ONCE at module load from the platform UA.
-// Mobile (Android/iOS) → 540×960 portrait world. Desktop → 960×620 landscape.
+// Mobile (Android/iOS) → 540×960 portrait world.
+// Desktop Standard → 960×620 landscape (legacy).
+// Desktop Wide → 1344×756 (16:9, ~70% of 1920px viewport).
 // No mid-match world switching: rotation or resize keeps the loaded world.
 export const MOBILE = typeof navigator !== "undefined"
   && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || "");
-export const W = MOBILE ? 540 : 960;
-export const H = MOBILE ? 960 : 620;
+
+// Legacy desktop dimensions (for backward compatibility)
+export const LEGACY_DESKTOP_W = 960;
+export const LEGACY_DESKTOP_H = 620;
+
+// Wide desktop dimensions (16:9, ~70% of 1920px viewport width)
+export const DESKTOP_WIDE_W = 1344;
+export const DESKTOP_WIDE_H = 756;
+
+// Mobile dimensions (portrait)
+export const MOBILE_W = 540;
+export const MOBILE_H = 960;
+
+// Active dimensions - determined at module load, can be overridden via setActiveDimensions
+let _activeW = MOBILE ? MOBILE_W : LEGACY_DESKTOP_W;
+let _activeH = MOBILE ? MOBILE_H : LEGACY_DESKTOP_H;
+
+export function getActiveDimensions(): { w: number; h: number } {
+  return { w: _activeW, h: _activeH };
+}
+
+export function setActiveDimensions(w: number, h: number) {
+  _activeW = w;
+  _activeH = h;
+}
+
+// Backward compatibility exports - these reflect the active dimensions
+export const W = _activeW;
+export const H = _activeH;
 export const PADDLE_Y = H - 54;
 export const SHIELD_Y = H - 54 - 30; // barrier line ABOVE the paddle so it intercepts incoming fire
 export const HELPER_Y = H - 108; // rescue paddle sits above the main paddle
 export const PADDLE_H = 16;
-// Paddle size/speed scale with field width (SC=1 on desktop → byte-identical):
+// Paddle size/speed scale with field width (SC=1 on legacy desktop → byte-identical):
 // keeps the SAME relative presence (88/960 = 49/540 field-width fraction)
 // and responsiveness (660/960 = 371/540 field-widths/s). Not a difficulty multiplier.
 export const SC = W / 960;
