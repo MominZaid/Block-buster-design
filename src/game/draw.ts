@@ -486,6 +486,63 @@ function drawHelper(ctx: CanvasRenderingContext2D, e: Engine) {
   ctx.fillText("HELPER", h.x, HELPER_Y - 14);
 }
 
+// Trajectory Preview — shows predicted ball path after next bounce (red dashed line)
+function drawTrajectoryPreview(ctx: CanvasRenderingContext2D, e: Engine) {
+  if (e.fx.trajectory <= 0) return;
+  const balls = e.balls.filter(b => !b.dead && !b.stuck);
+  if (balls.length === 0) return;
+
+  ctx.save();
+  ctx.strokeStyle = "rgba(255, 64, 64, 0.8)";
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 6]);
+  ctx.lineDashOffset = -e.t * 40;
+
+  for (const ball of balls) {
+    let x = ball.x;
+    let y = ball.y;
+    let vx = ball.vx;
+    let vy = ball.vy;
+    const dt = 1/60;
+
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+
+    let steps = 0;
+    while (steps < 300) {
+      // Simulate physics step
+      x += vx * dt * 1; // use worldScale=1
+      y += vy * dt * (e.fx.freeze > 0 ? 0.08 : 1); // use ballScale
+
+      // Wall collisions
+      if (x <= BALL_R) { x = BALL_R; vx = Math.abs(vx); }
+      else if (x >= W - BALL_R) { x = W - BALL_R; vx = -Math.abs(vx); }
+      if (y <= BALL_R) { y = BALL_R; vy = Math.abs(vy); }
+
+      // Paddle collision - stop after first paddle bounce
+      const paddleLeft = e.paddle.x - e.paddle.w / 2;
+      const paddleRight = e.paddle.x + e.paddle.w / 2;
+      if (y >= PADDLE_Y - BALL_R - 1 && y < PADDLE_Y + PADDLE_H + BALL_R) {
+        if (x >= paddleLeft && x <= paddleRight) {
+          break; // stop after first paddle bounce preview
+        }
+      }
+
+      ctx.lineTo(x, y);
+      // update velocity for next iteration
+      vx = vx; vy = vy;
+
+      // Stop after simulating enough distance
+      if (steps++ > 300) break;
+    }
+
+    ctx.stroke();
+  }
+
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
 function drawBossGuards(ctx: CanvasRenderingContext2D, e: Engine) {
   if (!e.bossGuards || e.bossGuards.length === 0) return;
   for (const g of e.bossGuards) {
@@ -743,7 +800,7 @@ function drawChips(ctx: CanvasRenderingContext2D, e: Engine) {
     { key: "slow", fallbackName: "SLOW", color: "#58ff9b" },
     { key: "magnet", fallbackName: "MAGNET", color: "#ffd23e" },
     { key: "freeze", fallbackName: "FREEZE", color: "#b96bff" },
-    { key: "ghost", fallbackName: "GHOST", color: "#58ff9b" },
+    { key: "trajectory", fallbackName: "TRAJECTORY", color: "#ff2ea6" },
     { key: "fast", fallbackName: "FAST", color: "#ff7a2e" },
     { key: "shrink", fallbackName: "SHRINK", color: "#ff4d4d" },
     { key: "poison", fallbackName: "POISON", color: "#4dff7c" },
@@ -1386,6 +1443,7 @@ export function draw(e: Engine) {
     drawBossGuards(ctx, e);
     drawBlackHole(ctx, e);
     drawBalls(ctx, e);
+    drawTrajectoryPreview(ctx, e);
     drawPaddle(ctx, e);
 
     // particles

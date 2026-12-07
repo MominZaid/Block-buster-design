@@ -7,15 +7,21 @@ export class Sfx {
   muted = false;
 
   // External WAV files (preloaded for instant playback)
-  private metalPaddleHit!: HTMLAudioElement;
+  private suicideBonkSounds: HTMLAudioElement[] = []; // suicide brick hit sounds (3 variants)
   private retrySounds: HTMLAudioElement[] = [];
   private currentRetrySound: HTMLAudioElement | null = null;
+  private lifeLossSounds: HTMLAudioElement[] = []; // bruh_mock & fart_mock
 
   // Preload is called via ensure()
   private preload() {
     if (typeof window === "undefined") return;
-    this.metalPaddleHit = new Audio("/audio/metal_pipe_falling.wav");
-    this.metalPaddleHit.volume = 1.0;
+    // Suicide brick bonk sounds (random selection)
+    this.suicideBonkSounds = [
+      new Audio("/audio/bonk1.wav"),
+      new Audio("/audio/bonk2.wav"),
+      new Audio("/audio/bonk3.wav"),
+    ];
+    this.suicideBonkSounds.forEach((a) => (a.volume = 1.0));
     // Preload retry laugh sounds
     this.retrySounds = [
       new Audio("/audio/Player_lose_life_laugh.wav"),
@@ -23,9 +29,14 @@ export class Sfx {
       new Audio("/audio/Player_lose_life_laugh3.wav"),
     ];
     this.retrySounds.forEach((a) => (a.volume = 1.0));
+    // Life loss sounds (bruh_mock & fart_mock) - played every 3 lives lost
+    this.lifeLossSounds = [
+      new Audio("/audio/bruh_mock.wav"),
+      new Audio("/audio/fart_mock.wav"),
+    ];
+    this.lifeLossSounds.forEach((a) => (a.volume = 1.0));
     // Preload by small trick
-    this.retrySounds.forEach((a) => (a.preload = "auto"));
-    this.metalPaddleHit.preload = "auto";
+    [...this.suicideBonkSounds, ...this.retrySounds, ...this.lifeLossSounds].forEach((a) => (a.preload = "auto"));
   }
 
   ensure() {
@@ -97,12 +108,21 @@ export class Sfx {
     }
   }
 
+  // Ball hitting paddle (bouncing)
   paddle(_heat?: number) {
-    // Use external WAV for paddle hit; respects this.muted via volume
-    if (this.metalPaddleHit && !this.muted) {
-      this.metalPaddleHit.currentTime = 0;
-      this.metalPaddleHit.play().catch(() => {});
-    }
+    // Ball bounce sound - keeps original synth behavior
+    this.tone(240 + 80, 200, 0.06, "square", 0.35);
+  }
+  // Projectile hit on paddle (volley, sniper, etc.) - classic arcade feel
+  projectileHitPaddle() {
+    this.tone(240 + 80, 200, 0.06, "square", 0.35);
+  }
+  // Suicide brick hit on paddle — plays one of 3 random bonk sounds
+  suicideHitPaddle() {
+    if (!this.suicideBonkSounds.length || this.muted) return;
+    const clip = this.suicideBonkSounds[Math.floor(Math.random() * this.suicideBonkSounds.length)];
+    clip.currentTime = 0;
+    clip.play().catch(() => {});
   }
   /** Play random retry/laugh sound when game over popup appears. */
   randomRetrySound() {
@@ -119,6 +139,13 @@ export class Sfx {
       this.currentRetrySound.currentTime = 0;
       this.currentRetrySound = null;
     }
+  }
+  /** Play random life loss sound (bruh_mock or fart_mock) when player loses every 3rd life. */
+  lifeLossSound() {
+    if (!this.lifeLossSounds.length || this.muted) return;
+    const clip = this.lifeLossSounds[Math.floor(Math.random() * this.lifeLossSounds.length)];
+    clip.currentTime = 0;
+    clip.play().catch(() => {});
   }
   brick(n: number) {
     const f = 320 + Math.min(24, n) * 38;

@@ -12,10 +12,11 @@ import { draw } from "./draw";
 import { paddleDef } from "./skins";
 import { loadDDAMetrics, saveDDAMetrics, resetDDAMetrics, computeDDATier, getDDAAdjustments, type DDAMetrics, type DDATier, type DDAAdjustments } from "./dda";
 
-const FX_KEYS: (keyof FxState)[] = ["wide","slow","magnet","freeze","ghost","fast","shrink","poison","chaos","chaosTick","gravity","invisible","dilate","thunder","blind","invert","frag","helper","grease","stun","teleport","tiny","twopaddle","stickybad","heavy","ballshrink","tilt"];
+const FX_KEYS: (keyof FxState)[] = ["wide","slow","magnet","freeze","trajectory","fast","shrink","poison","chaos","chaosTick","gravity","invisible","dilate","thunder","blind","invert","frag","helper","grease","stun","teleport","tiny","twopaddle","stickybad","heavy","ballshrink","tilt"];
 
 export class Engine {
-  canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; onScreen: (s: Screen, stats?: Stats) => void; onBP: (amount:number)=>void; onGems: (amount:number)=>void; sfx = new Sfx();
+  canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; onScreen: (s: Screen, stats?: Stats) => void; onBP: (amount:number)=>void; onGems: (amount:number)=>void;
+  onUnlockSkin: (skinId: string) => void = () => {}; sfx = new Sfx();
   screen: Screen = "menu"; mode: Mode = "campaign"; level = 1; t=0; runT=0; timeSurvived=0; paused=false;
   bricks: Brick[]=[]; balls: Ball[]=[]; powerups: PowerUp[]=[]; projectiles: Projectile[]=[]; fragments: Fragment[]=[]; particles: Particle[]=[]; clouds: Cloud[]=[]; waves: Wave[]=[]; lasers: Laser[]=[]; stars: Star[]=[];
   paddle = { x: W/2, w: PADDLE_BASE_W, vx: 0 }; segX: number[] = [W/2-70,W/2,W/2+70];
@@ -28,7 +29,7 @@ export class Engine {
   /** Cosmetic loadout — set from the app so Campaign/Siege match the Loadout screen. */
   paddleSkinId = "classic"; ballSkinId = "classic"; mapId: MapId = "void";
   paddleFlash = 0;
-  score=0; lives=3; chain=0; maxChain=0; bricksDestroyed=0; projectilesBlocked=0;
+  score=0; lives=3; livesLostCount=0; chain=0; maxChain=0; bricksDestroyed=0; projectilesBlocked=0;
   /** Seconds since the last life was lost — at 30s the ball becomes Magma. */
   magmaChargeT=0; heat=0; fireball=false; fireT=0;
   fx: FxState = emptyFx(); shieldCharges=0; pendingSticky=false;
@@ -121,8 +122,8 @@ export class Engine {
   private hTouchMove=(e:TouchEvent)=>{ e.preventDefault(); if(e.touches.length>0) this.onPointer(e.touches[0].clientX); };
   private hTouchStart=(e:TouchEvent)=>{ if(e.touches.length>0) this.onPointer(e.touches[0].clientX); this.tryLaunch(); };
 
-  constructor(canvas:HTMLCanvasElement, onScreen:(s:Screen,stats?:Stats)=>void, onBP:(amount:number)=>void=()=>{}, onGems:(amount:number)=>void=()=>{}, onBuilder:()=>void=()=>{}){
-    this.canvas=canvas; this.onScreen=onScreen; this.onBP=onBP; this.onGems=onGems; this.onBuilder=onBuilder;
+  constructor(canvas:HTMLCanvasElement, onScreen:(s:Screen,stats?:Stats)=>void, onBP:(amount:number)=>void=()=>{}, onGems:(amount:number)=>void=()=>{}, onBuilder:()=>void=()=>{}, onUnlockSkin:(skinId:string)=>void=()=>{}){
+    this.canvas=canvas; this.onScreen=onScreen; this.onBP=onBP; this.onGems=onGems; this.onBuilder=onBuilder; this.onUnlockSkin=onUnlockSkin;
     const ctx=canvas.getContext("2d"); if(!ctx) throw new Error("no 2d"); this.ctx=ctx; this.resize();
     for(let i=0;i<90;i++) this.stars.push({x:Math.random()*W,y:Math.random()*H,s:rand(0.6,2.2),ph:rand(0,7)});
     try{ const fonts=(document as Document & {fonts?:FontFaceSet}).fonts; void fonts?.load('10px "Press Start 2P"'); void fonts?.load('12px "Chakra Petch"'); }catch{}
@@ -194,15 +195,16 @@ export class Engine {
   private tryLaunch(){ if(this.screen!=="playing"||this.paused) return; this.sfx.ensure(); let launched=false; const targetX = this.mouseX ?? undefined; for(const b of this.balls) if(b.stuck){this.launchFromPaddle(b, targetX); launched=true;} if(launched) this.sfx.launch(); }
 
   // modes
-  startCampaign(){ this.sfx.ensure(); this.mode="campaign"; this.level=1; this.lives=10; this.score=0; this.runT=0; this.bricksDestroyed=0; this.projectilesBlocked=0; this.challenge=undefined; this.customCode=undefined; this.extraLifeUsed=false; this.resetField(); this.loadLevel(); this.screen="playing"; this.paused=false; this.onScreen("playing"); }
-  startSurvival(){ this.sfx.ensure(); this.mode="survival"; this.lives=10; this.score=0; this.runT=0; this.timeSurvived=0; this.phase=1; this.phaseT=0; this.spawnT=1.4; this.bricksDestroyed=0; this.projectilesBlocked=0; this.challenge=undefined; this.customCode=undefined; this.extraLifeUsed=false; this.resetField(); this.setBricks([]); this.siegeScale = 0.7; for(let row=0;row<4;row++) this.spawnRow(86+row*28); this.balls=[this.stuckBall()]; this.banner={title:"SIEGE",sub:`PHASE 1 — ${phaseName(1)}`,t:2.4}; this.screen="playing"; this.paused=false; this.onScreen("playing"); }
-  startChallenge(spec:ChallengeSpec){ this.sfx.ensure(); this.mode=spec.id.startsWith("daily")?"daily":"weekly"; this.challenge=spec; this.challengeId=spec.id; this.lives=spec.lives; this.score=0; this.runT=0; this.challengeTimeLeft=spec.timeLimit; this.bricksDestroyed=0; this.projectilesBlocked=0; this.resetField(); const def=buildChallengeLevel(spec); this.setBricks(def.bricks); this.balls=[this.stuckBall()]; this.banner={title: spec.title.split("—")[0].trim(), sub: spec.subtitle, t:2.6}; this.screen="playing"; this.paused=false; this.onScreen("playing"); }
-  startCustom(code:string){ this.sfx.ensure(); this.mode="custom"; this.customCode=code; this.lives=10; this.score=0; this.runT=0; this.bricksDestroyed=0; this.projectilesBlocked=0; this.resetField(); const def=buildFromCode(code); if(!def){ this.setBricks([]); this.banner={title:"INVALID CODE", sub:"COULD NOT DECODE MAP", t:2}; } else { this.setBricks(def.bricks); this.banner={title:"CUSTOM MAP", sub: `${def.bricks.length} BRICKS`, t:2}; } this.balls=[this.stuckBall()]; this.screen="playing"; this.paused=false; this.onScreen("playing"); }
+  startCampaign(){ this.sfx.ensure(); this.mode="campaign"; this.level=1; this.lives=10; this.livesLostCount=0; this.score=0; this.runT=0; this.bricksDestroyed=0; this.projectilesBlocked=0; this.challenge=undefined; this.customCode=undefined; this.extraLifeUsed=false; this.resetField(); this.loadLevel(); this.screen="playing"; this.paused=false; this.onScreen("playing"); }
+  startSurvival(){ this.sfx.ensure(); this.mode="survival"; this.lives=10; this.livesLostCount=0; this.score=0; this.runT=0; this.timeSurvived=0; this.phase=1; this.phaseT=0; this.spawnT=1.4; this.bricksDestroyed=0; this.projectilesBlocked=0; this.challenge=undefined; this.customCode=undefined; this.extraLifeUsed=false; this.resetField(); this.setBricks([]); this.siegeScale = 0.7; for(let row=0;row<4;row++) this.spawnRow(86+row*28); this.balls=[this.stuckBall()]; this.banner={title:"SIEGE",sub:`PHASE 1 — ${phaseName(1)}`,t:2.4}; this.screen="playing"; this.paused=false; this.onScreen("playing"); }
+  startChallenge(spec:ChallengeSpec){ this.sfx.ensure(); this.mode=spec.id.startsWith("daily")?"daily":"weekly"; this.challenge=spec; this.challengeId=spec.id; this.lives=spec.lives; this.livesLostCount=0; this.score=0; this.runT=0; this.challengeTimeLeft=spec.timeLimit; this.bricksDestroyed=0; this.projectilesBlocked=0; this.resetField(); const def=buildChallengeLevel(spec); this.setBricks(def.bricks); this.balls=[this.stuckBall()]; this.banner={title: spec.title.split("—")[0].trim(), sub: spec.subtitle, t:2.6}; this.screen="playing"; this.paused=false; this.onScreen("playing"); }
+  startCustom(code:string){ this.sfx.ensure(); this.mode="custom"; this.customCode=code; this.lives=10; this.livesLostCount=0; this.score=0; this.runT=0; this.bricksDestroyed=0; this.projectilesBlocked=0; this.resetField(); const def=buildFromCode(code); if(!def){ this.setBricks([]); this.banner={title:"INVALID CODE", sub:"COULD NOT DECODE MAP", t:2}; } else { this.setBricks(def.bricks); this.banner={title:"CUSTOM MAP", sub: `${def.bricks.length} BRICKS`, t:2}; } this.balls=[this.stuckBall()]; this.screen="playing"; this.paused=false; this.onScreen("playing"); }
   
   startSiegeSwarm(){
     this.sfx.ensure();
     this.mode="survival";
     this.lives=10;
+    this.livesLostCount=0;
     this.score=0;
     this.runT=0;
     this.timeSurvived=0;
@@ -247,8 +249,14 @@ export class Engine {
     const bossDefeated = this.level % 5 === 0;
 
     this.level++;
-    if(this.level>100){ this.win(); return; } // campaign is 100 levels, bosses every 5 levels
+    if(this.level>100){
+      // Final boss defeated - unlock premium NOVA skin as permanent reward
+      this.onUnlockSkin("supernova");
+      this.win();
+      return;
+    }
     this.balls=[this.stuckBall()]; this.powerups=[]; this.projectiles=[]; this.fragments=[]; this.lasers=[]; this.waves=[];
+    this.fx.trajectory = 0; // Clear trajectory on level transition
 
     if (bossDefeated && (this.mode === "campaign" || this.mode === "survival")) {
       // Reset DDA metrics on boss defeat
@@ -366,12 +374,13 @@ export class Engine {
     if(this.extraLifeUsed) return;
     this.extraLifeUsed=true;
     this.lives=1;
+    this.livesLostCount=0;
     this.magmaChargeT=0; this.invuln=0.8; this.lifeFlash=0.55; this.shake=Math.max(this.shake,12);
     this.sfx.ensure(); this.sfx.lifeLost();
     this.screen="playing"; this.paused=false;
     this.onScreen("playing");
   }
-  stats(): Stats { return { score:Math.floor(this.score), mode:this.mode, level:this.level, phase:this.phase, time:this.mode==="survival"||this.mode==="daily"||this.mode==="weekly"? (this.challengeTimeLeft!=null? (this.challenge?.timeLimit ?? 0) - (this.challengeTimeLeft ?? 0) : this.timeSurvived || this.runT) : this.runT, bricks:this.bricksDestroyed, maxCombo: Math.min(1+this.maxChain*0.1,5), challengeId: this.challengeId, questsDone: [...this.questsDone] }; }
+  stats(): Stats { return { score:Math.floor(this.score), mode:this.mode, level:this.level, phase:this.phase, time:this.mode==="survival"||this.mode==="daily"||this.mode==="weekly"? (this.challengeTimeLeft!=null? (this.challenge?.timeLimit ?? 0) - (this.challengeTimeLeft ?? 0) : this.timeSurvived || this.runT) : this.runT, bricks:this.bricksDestroyed, maxCombo: Math.min(1+this.maxChain*0.1,5), challengeId: this.challengeId, questsDone: [...this.questsDone], completedAllLevels: this.level >= 100 && this.mode === "campaign" }; }
 
   /** Get builder preview data to restore the builder after a win. */
   getBuilderPreviewData(): { cells: import("./core").BuilderCell[]; w: number; h: number } | null {
@@ -436,7 +445,7 @@ export class Engine {
   comboMult():number{ return Math.min(1+this.chain*0.1,5); }
   private launchFromPaddle(ball:Ball, targetX?: number){ ball.stuck=false; const launchX = targetX ?? ball.x; const rel=clamp((launchX-this.paddle.x)/(this.paddle.w/2),-1,1); const ang=-Math.PI/2 + rel*1.05 + rand(-0.08,0.08); const sp=this.ballSpeed(); ball.vx=Math.cos(ang)*sp; ball.vy=Math.sin(ang)*sp; }
   private ignite(){ this.fireball=true; this.fireT+=MAGMA_DURATION; this.magmaChargeT=0; this.heat=MAX_HEAT; this.shake=Math.max(this.shake,10); this.toast={text:"MAGMA BALL!",color:"#ff6a1f",t:1.6}; for(const b of this.balls) this.burst(b.x,b.y,"#ff6a1f",28,true); this.sfx.ignite(); }
-  private loseLife(src:"ball"|"projectile"|"brick"){ if(this.screen!=="playing") return; if(src!=="ball"&&this.invuln>0) return; this.lives--; this.magmaChargeT=0; this.invuln=0.8; this.lifeFlash=0.55; this.shake=Math.max(this.shake,12); this.sfx.lifeLost();
+  private loseLife(src:"ball"|"projectile"|"brick"){ if(this.screen!=="playing") return; if(src!=="ball"&&this.invuln>0) return; this.lives--; this.livesLostCount = (this.livesLostCount ?? 0) + 1; if(this.livesLostCount % 3 === 0){ this.sfx.lifeLossSound(); } this.magmaChargeT=0; this.invuln=0.8; this.lifeFlash=0.55; this.shake=Math.max(this.shake,12); this.sfx.lifeLost();
 
     // Track DDA metrics for campaign/survival
     if (this.mode === "campaign" || this.mode === "survival") {
@@ -513,7 +522,7 @@ export class Engine {
       case "slow": fx.slow = Math.max(fx.slow, dur); break;
       case "magnet": fx.magnet = Math.max(fx.magnet, dur); break;
       case "freeze": fx.freeze = Math.max(fx.freeze, dur); break;
-      case "ghost": fx.ghost = Math.max(fx.ghost, dur); break;
+      case "trajectory": fx.trajectory = Math.max(fx.trajectory, dur); break;
       case "life": this.lives = Math.min(10, this.lives + 1); break;
       case "bomb":{ this.score+=500; for(const b of [...this.bricks]) if(!b.dead&&!b.armor) this.destroyBrick(b,false); this.flash=Math.max(this.flash,0.5); this.shake=Math.max(this.shake,10); this.sfx.explosion(); break; }
       case "split": this.spawnExtra(2); break;
@@ -1531,12 +1540,6 @@ export class Engine {
         this.toast = { text: `BERSERKER: SUMMONS ${bossNames[summonedBossId]}!`, color: "#ff4d6d", t: 1.5 };
         break;
       }
-      case "healWave":{
-        const heals=phase;
-        for(const o of this.bricks) if(!o.dead&&!o.armor&&o.kind!=="boss"&&o.hp<o.maxHp) o.hp=Math.min(o.maxHp,o.hp+heals);
-        this.ring(boss.x+boss.w/2,boss.y+boss.h/2,"#58ff9b"); this.sfx.powerGood(); boss.cool=2.5*cooldownScale; this.toast={text:"BOSS: HEAL WAVE",color:"#58ff9b",t:0.9};
-        break;
-      }
     }
     if(ratio<0.3) this.shake=Math.max(this.shake,6);
   }
@@ -1878,6 +1881,7 @@ export class Engine {
     this.hexShieldFlash=Math.max(0,this.hexShieldFlash-dt*5);
     this.hexShieldBreak=Math.max(0,this.hexShieldBreak-dt*5);
     this.hexShieldTimer=Math.max(0,this.hexShieldTimer-dt);
+    if(this.fx.trajectory>0) this.fx.trajectory = Math.max(0, this.fx.trajectory - dt);
     // Berserker red rage timer
     this.berserkT=Math.max(0,this.berserkT-dt);
     // Berserker bullet rain firing during red state
@@ -2430,11 +2434,6 @@ for(const g of this.bossGuards){
           }
           // DRILL BIT — bores straight through reinforced blocks
           if(this.drillCharges>0 && !b.armor && b.kind!=="boss"){ this.drillCharges--; this.damageOrKill(b,3); this.sparks(ball.x,ball.y,"#b0bcd8",8); continue; }
-          // GHOST MODE — phase through bricks without breaking them
-          if(fx.ghost>0){
-            this.bounceOff(ball,b,dx,dy);
-            continue;
-          }
           // SHOOTER BRICKS — spitter/sniper/healer take normal ball damage on contact
           if(b.kind==="spitter"||b.kind==="sniper"||b.kind==="healer"){
             this.bounceOff(ball,b,dx,dy); this.heat=0;
@@ -2730,6 +2729,7 @@ for(const g of this.bossGuards){
             this.toast={text:"FAKE BALL — PADDLE GREASED!",color:"#ffd23e",t:1.2};
           } else {
             this.burst(p.x,PADDLE_Y,"#ff4d4d",18,false);
+            this.sfx.projectileHitPaddle();
             this.loseLife("projectile");
           }
           continue;
@@ -2767,7 +2767,7 @@ for(const g of this.bossGuards){
           this.hexShieldFlash = 0.5;
           this.hexShieldBreak = this.hexShieldCharges === 0 ? 0.8 : 0.35;
           this.sparks(f.x, PADDLE_Y, "#58e0ff", 16);
-          this.sfx.block();
+          this.sfx.suicideHitPaddle();
           if (this.hexShieldCharges === 0) {
             this.toast = { text:"HEX SHIELD DEPLETED", color:"#58e0ff", t:1.4 };
           }
@@ -2776,8 +2776,9 @@ for(const g of this.bossGuards){
         if(f.y>PADDLE_Y-8 && f.y<PADDLE_Y+PADDLE_H+8 && Math.abs(f.x-seg.x)<seg.w/2+8){
           // SUICIDE BRICK DESTROYS THE PADDLE — costs a life
           f.dead=true; this.burst(f.x,PADDLE_Y,"#ff9d2e",26,true);
-          this.shake=Math.max(this.shake,14); this.sfx.explosion();
-          this.loseLife("projectile");
+          this.shake=Math.max(this.shake,14); this.sfx.suicideHitPaddle();
+          this.lives--; this.livesLostCount = (this.livesLostCount ?? 0) + 1; if(this.livesLostCount % 3 === 0){ this.sfx.lifeLossSound(); } this.magmaChargeT=0; this.invuln=0.8; this.lifeFlash=0.55; this.shake=Math.max(this.shake,12);
+          if(this.lives<=0){ this.lives=0; this.gameOver(); }
           break;
         }
       }

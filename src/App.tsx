@@ -965,6 +965,7 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,onWatchG
     "Golden hits double your score for the next 10 bricks.",
     "Acid clouds melt bricks over time — great for tight clusters!",
     "Meteor strikes: watch the red warning circles and MOVE.",
+    "Complete all 100 levels to unlock the SUPERNOVA premium skin!",
   ];
   const [tipIdx,setTipIdx] = useState(0);
   useEffect(()=>{ const id=setInterval(()=>setTipIdx(i=>(i+1)%TIPS.length), 8000); return()=>clearInterval(id); },[]);
@@ -976,7 +977,7 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,onWatchG
         <div className="flex items-center gap-2 mb-1">
           {["#ff4d6d","#ff9d2e","#ffd23e","#58ff9b","#3ef2ff"].map((c,i)=>(<div key={i} className="w-8 h-2.5 anim-float" style={{background:c, animationDelay:`${i*0.15}s`, boxShadow:`0 0 10px ${c}`}}/>))}
         </div>
-        <h1 className="font-pixel text-[36px] leading-none tracking-tight"><span className="text-neon text-glow-neon">BLOCK</span> <span className="text-fire text-glow-fire">BUSTER</span></h1>
+        <h1 className="font-pixel text-[36px] leading-none tracking-tight"><span className="text-neon text-glow-neon">BLOCK</span> <span className="text-fire text-glow-fire">BUSTER - NOVA</span></h1>
         <div className="font-pixel text-[8px] text-dim tracking-[0.35em] mb-1">ARCADE BRICK SIEGE</div>
 
         {/* Tip Section above Campaign/Survival with Settings/Guide & Account/Sync buttons */}
@@ -1217,6 +1218,7 @@ function GameOver({stats,isHigh,onRetry,onMenu,onExtraLife,extraLifeState,extraL
 }
 function Victory({stats,onRetry,onMenu}:{stats:Stats,onRetry:()=>void,onMenu:()=>void}){
   const challenge = stats.mode==="daily"||stats.mode==="weekly";
+  const isLevel100Complete = stats.completedAllLevels === true;
   const gems = challenge ? (stats.mode==="daily" ? 5 : 10) : 0;
   const allDone = stats.questsDone?.length === 5;
   return (
@@ -1235,14 +1237,34 @@ function Victory({stats,onRetry,onMenu}:{stats:Stats,onRetry:()=>void,onMenu:()=
               CHALLENGE SUCCESS!
             </h2>
           )
+        ) : isLevel100Complete ? (
+          <>
+            <h2 className="font-pixel text-[22px] text-neon text-glow-neon text-center leading-relaxed">NOVA AWAKENED</h2>
+            <div className="flex flex-col items-center gap-1 mt-1">
+              <div className="font-pixel text-[20px] text-flame text-glow-fire text-center leading-relaxed">THE GLITCH KING FALLS</div>
+              <div className="font-pixel text-[14px] text-neon text-glow-neon text-center leading-relaxed mt-1">SUPERNOVA SKIN UNLOCKED</div>
+            </div>
+          </>
         ) : (
           <h2 className="font-pixel text-[20px] text-flame text-glow-fire text-center leading-relaxed">
             GLITCH KING ERASED
           </h2>
         )}
         <p className="font-pixel text-[8px] text-dim text-center leading-relaxed">
-          {challenge ? "DAILY/WEEKLY COMPLETED" : "100 LEVELS CLEARED · ALL 20 BOSSES DOWN"}
+          {challenge ? "DAILY/WEEKLY COMPLETED" : isLevel100Complete ? "ALL 100 LEVELS CONQUERED · NEW GAME+ UNLOCKED" : "100 LEVELS CLEARED · ALL 20 BOSSES DOWN"}
         </p>
+        {isLevel100Complete && (
+          <div className="panel-arcade p-4 w-full bg-gradient-to-r from-[#0a002a] to-[#1a000a] border border-neon/40">
+            <div className="flex items-center gap-3 justify-center mb-2">
+              <span className="font-pixel text-[16px] text-neon text-glow-neon">★ NOVA REWARD ★</span>
+            </div>
+            <div className="text-center">
+              <div className="font-pixel text-[12px] text-flame text-glow-fire">SUPERNOVA PADDLE SKIN UNLOCKED</div>
+              <div className="font-pixel text-[8px] text-dim mt-1">A permanent premium skin — now available in Loadout</div>
+              <div className="font-pixel text-[6px] text-neon mt-2">NEW GAME+ AVAILABLE</div>
+            </div>
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-2.5 w-full">
           <Stat label="SCORE" value={stats.score.toLocaleString()} accent="text-flame"/>
           <Stat label="BEST COMBO" value={`x${stats.maxCombo.toFixed(1)}`}/>
@@ -1261,8 +1283,8 @@ function Victory({stats,onRetry,onMenu}:{stats:Stats,onRetry:()=>void,onMenu:()=
           </div>
         )}
         <div className="flex gap-3 w-full mt-1">
-          <ABtn color="fire" onClick={onRetry} className="flex-1 justify-center">
-            <IconRetry/> {challenge?"NEW CHALLENGE":"PLAY AGAIN"}
+          <ABtn color={isLevel100Complete ? "cyan" : "fire"} onClick={onRetry} className="flex-1 justify-center">
+            <IconRetry/> {isLevel100Complete ? "NEW GAME +" : challenge?"NEW CHALLENGE":"PLAY AGAIN"}
           </ABtn>
           <ABtn color="ghost" onClick={onMenu} className="flex-1 justify-center">
             <IconHome/> MENU
@@ -1367,6 +1389,24 @@ export default function App(){
         setBuilderDimensions(null);
       }
       setBuilderOpen(true);
+    }, (skinId:string) => {
+      // Permanent skin unlock — add to loadout if not already owned
+      // skinId can be a paddle or ball skin; we add to appropriate array
+      setLoadoutState(l => {
+        const isPaddleSkin = PADDLE_SKIN_DEFS.some(d => d.id === skinId);
+        const isBallSkin = BALL_SKIN_DEFS.some(d => d.id === skinId);
+        const newUnlockedPaddles = isPaddleSkin && !l.unlockedPaddles.includes(skinId)
+          ? [...l.unlockedPaddles, skinId] : l.unlockedPaddles;
+        const newUnlockedBalls = isBallSkin && !l.unlockedBalls.includes(skinId)
+          ? [...l.unlockedBalls, skinId] : l.unlockedBalls;
+        return {
+          ...l,
+          unlockedPaddles: newUnlockedPaddles,
+          unlockedBalls: newUnlockedBalls,
+          paddle: isPaddleSkin ? skinId : l.paddle,
+          ball: isBallSkin ? skinId : l.ball,
+        };
+      });
     }); engineRef.current=eng;
     initAds().catch(console.error);
     // Show banner on menu (will show when menu is active)

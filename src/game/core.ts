@@ -127,7 +127,7 @@ export type PowerKind =
   | "slow"
   | "magnet"
   | "freeze"
-  | "ghost"
+  | "trajectory"
   | "life"
   | "bomb"
   | "split"
@@ -292,7 +292,7 @@ export const POWERS: Record<PowerKind, PowerMeta> = {
   slow: { name: "SLOW-MO", tag: "SL", color: "#58ff9b", good: true, duration: 7 },
   magnet: { name: "MAGNET", tag: "MG", color: "#ffd23e", good: true, duration: 7 },
   freeze: { name: "FREEZE", tag: "FZ", color: "#b96bff", good: true, duration: 7 },
-  ghost: { name: "GHOST MODE", tag: "GH", color: "#58ff9b", good: true, duration: 7 },
+  trajectory: { name: "TRAJECTORY", tag: "TR", color: "#ff2ea6", good: true, duration: 999999 },
   life: { name: "EXTRA LIFE", tag: "+1", color: "#7cff4d", good: true, duration: 7 },
   bomb: { name: "SCORE BOMB", tag: "SB", color: "#4d9dff", good: true, duration: 7 },
   split: { name: "SPLIT BALL", tag: "SP", color: "#ff5ad1", good: true, duration: 7 },
@@ -347,7 +347,7 @@ export const GOOD_POOL: PowerKind[] = [
   "wide","multi","slow","magnet","bomb","split","sticky","shield","dilate","thunder","toxic","burst","helper",
   "hammer","cannon","drill","tag","golden",
   "beam","chain","acid","bbomb","igniter","shrinkray",
-  "meteor","freeze","nova", "ghost",
+  "meteor","freeze","nova", "trajectory",
 ];
 // weighted draw by rarity
 export function rollGoodPower(): PowerKind {
@@ -367,7 +367,7 @@ export const DUEL_CURSES: PowerKind[] = [
 ];
 
 export interface FxState {
-  wide: number; slow: number; magnet: number; freeze: number; ghost: number; fast: number; shrink: number; poison: number; chaos: number; chaosTick: number; gravity: number; invisible: number; dilate: number; thunder: number; blind: number; invert: number; frag: number;
+  wide: number; slow: number; magnet: number; freeze: number; trajectory: number; fast: number; shrink: number; poison: number; chaos: number; chaosTick: number; gravity: number; invisible: number; dilate: number; thunder: number; blind: number; invert: number; frag: number;
   /** tilt: world tilt effect when prism laser hits paddle (radians) */
   tilt: number;
   /** helper: extra rescue paddle for a limited window. */
@@ -390,7 +390,7 @@ export interface FxState {
   ballshrink: number;
 }
 export const emptyFx = (): FxState => ({
-  wide:0,slow:0,magnet:0,freeze:0,ghost:0,fast:0,shrink:0,poison:0,chaos:0,chaosTick:0,gravity:0,invisible:0,dilate:0,thunder:0,blind:0,invert:0,frag:0,
+  wide:0,slow:0,magnet:0,freeze:0,trajectory:0,fast:0,shrink:0,poison:0,chaos:0,chaosTick:0,gravity:0,invisible:0,dilate:0,thunder:0,blind:0,invert:0,frag:0,
   helper:0,grease:0,stun:0,teleport:0,tiny:0,twopaddle:0,stickybad:0,heavy:0,ballshrink:0,tilt:0,
 });
 
@@ -398,6 +398,7 @@ export interface Stats {
   score: number; mode: Mode; level: number; phase: number; time: number; bricks: number; maxCombo: number;
   challengeId?: string;
   questsDone?: string[];
+  completedAllLevels?: boolean; // true when campaign level 100 is completed
 }
 
 // Challenge spec

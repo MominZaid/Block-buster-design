@@ -50,7 +50,7 @@ export const POWER_HELP: Record<PowerKind, string> = {
   stickybad: "AVOID: purple Prank Ball Curse (SB). Balls stick on paddle contact, then launch in a random direction for 10 seconds.",
   heavy: "AVOID: adds strong downward acceleration to the ball for 10 seconds.",
   ballshrink: "AVOID: shrinks the ball for 10 seconds, making it harder to track and catch.",
-  ghost: "PASSIVE: lets you phase through bricks for 8 seconds without breaking them.",
+  trajectory: "TRAJECTORY: Shows the ball's predicted path with a red dashed line after its next bounce. Active for one level only. Great for planning tricky angles in advance.",
   hex: "PROJECTS a hexagonal cyan barrier around your paddle that blocks 3 enemy shots and suicide fragments. Your ball passes through it freely. Clears on level end. Tap HX in Loadout to buy charges.",
 };
 
