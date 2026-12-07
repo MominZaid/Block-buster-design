@@ -115,12 +115,63 @@ export class Engine {
 
   private keys={left:false,right:false}; private mouseX:number|null=null; private lastInput:"keys"|"mouse"="keys"; private onBuilder:()=>void=()=>{};
   private raf=0; private last=0; private destroyed=false;
+  private paddleTouchId: number | null = null;
   private hKeyDown=(e:KeyboardEvent)=>this.onKeyDown(e); private hKeyUp=(e:KeyboardEvent)=>this.onKeyUp(e);
   private hMouseMove=(e:MouseEvent)=>this.onPointer(e.clientX);
   private hMouseDown=(e:MouseEvent)=>{ this.onPointer(e.clientX); this.tryLaunch(); };
   private hMouseClick=()=>this.tryLaunch();
-  private hTouchMove=(e:TouchEvent)=>{ e.preventDefault(); if(e.touches.length>0) this.onPointer(e.touches[0].clientX); };
-  private hTouchStart=(e:TouchEvent)=>{ if(e.touches.length>0) this.onPointer(e.touches[0].clientX); this.tryLaunch(); };
+  private hTouchMove=(e:TouchEvent)=>{
+    // Handle multi-touch: only move paddle with the tracked paddle finger
+    if (this.paddleTouchId === null) return;
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const touch = e.changedTouches[i];
+      if (touch.identifier === this.paddleTouchId) {
+        e.preventDefault();
+        this.onPointer(touch.clientX);
+        break;
+      }
+    }
+  };
+  private hTouchStart=(e:TouchEvent)=>{
+    // Find the first touch that starts on the canvas (not over skill buttons)
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const touch = e.changedTouches[i];
+      if (!this.isOverSkillButton(touch.clientX, touch.clientY)) {
+        if (this.paddleTouchId === null) {
+          // First valid touch becomes the paddle finger
+          this.paddleTouchId = touch.identifier;
+          this.onPointer(touch.clientX);
+          this.tryLaunch();
+        }
+        break; // Only handle the first valid touch
+      }
+    }
+  };
+  private hTouchEnd=(e:TouchEvent)=>{
+    // Release paddle finger if it ends
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === this.paddleTouchId) {
+        this.paddleTouchId = null;
+        break;
+      }
+    }
+  };
+  private hTouchCancel=(e:TouchEvent)=>{
+    // Handle touch cancellation (e.g., system gesture)
+    this.hTouchEnd(e);
+  };
+  private isOverSkillButton(x: number, y: number): boolean {
+    // Check if touch is over skill button area (bottom-left area where skill buttons are rendered)
+    const canvas = this.canvas;
+    if (!canvas) return false;
+    const rect = canvas.getBoundingClientRect();
+    // Skill buttons are at bottom-left, roughly 50px from edges, 44px size each
+    const skillAreaLeft = rect.left + 12; // 12px from left (left-3 = 12px)
+    const skillAreaWidth = 120; // enough for multiple skill buttons
+    const skillAreaHeight = 120; // enough for vertical stack
+    return x >= skillAreaLeft && x <= skillAreaLeft + skillAreaWidth &&
+           y >= rect.bottom - skillAreaHeight && y <= rect.bottom;
+  }
 
   constructor(canvas:HTMLCanvasElement, onScreen:(s:Screen,stats?:Stats)=>void, onBP:(amount:number)=>void=()=>{}, onGems:(amount:number)=>void=()=>{}, onBuilder:()=>void=()=>{}, onUnlockSkin:(skinId:string)=>void=()=>{}){
     this.canvas=canvas; this.onScreen=onScreen; this.onBP=onBP; this.onGems=onGems; this.onBuilder=onBuilder; this.onUnlockSkin=onUnlockSkin;
@@ -129,7 +180,7 @@ export class Engine {
     try{ const fonts=(document as Document & {fonts?:FontFaceSet}).fonts; void fonts?.load('10px "Press Start 2P"'); void fonts?.load('12px "Chakra Petch"'); }catch{}
     window.addEventListener("keydown",this.hKeyDown); window.addEventListener("keyup",this.hKeyUp);
     window.addEventListener("mousemove",this.hMouseMove); canvas.addEventListener("mousedown",this.hMouseDown); canvas.addEventListener("click",this.hMouseClick);
-    canvas.addEventListener("touchmove",this.hTouchMove,{passive:false}); canvas.addEventListener("touchstart",this.hTouchStart,{passive:true});
+    canvas.addEventListener("touchmove",this.hTouchMove,{passive:false}); canvas.addEventListener("touchstart",this.hTouchStart,{passive:true}); canvas.addEventListener("touchend",this.hTouchEnd,{passive:true}); canvas.addEventListener("touchcancel",this.hTouchCancel,{passive:true});
     this.last=performance.now();
     const tick=(now:number)=>{
       if(this.destroyed) return;
@@ -140,7 +191,7 @@ export class Engine {
     };
     this.raf=requestAnimationFrame(tick);
   }
-  destroy(){ this.destroyed=true; cancelAnimationFrame(this.raf); window.removeEventListener("keydown",this.hKeyDown); window.removeEventListener("keyup",this.hKeyUp); window.removeEventListener("mousemove",this.hMouseMove); this.canvas.removeEventListener("mousedown",this.hMouseDown); this.canvas.removeEventListener("click",this.hMouseClick); this.canvas.removeEventListener("touchmove",this.hTouchMove); this.canvas.removeEventListener("touchstart",this.hTouchStart); }
+  destroy(){ this.destroyed=true; cancelAnimationFrame(this.raf); window.removeEventListener("keydown",this.hKeyDown); window.removeEventListener("keyup",this.hKeyUp); window.removeEventListener("mousemove",this.hMouseMove); this.canvas.removeEventListener("mousedown",this.hMouseDown); this.canvas.removeEventListener("click",this.hMouseClick); this.canvas.removeEventListener("touchmove",this.hTouchMove); this.canvas.removeEventListener("touchstart",this.hTouchStart); this.canvas.removeEventListener("touchend",this.hTouchEnd); this.canvas.removeEventListener("touchcancel",this.hTouchCancel); }
   resize(){ const dpr=Math.min(window.devicePixelRatio||1,2); this.canvas.width=W*dpr; this.canvas.height=H*dpr; this.ctx.setTransform(dpr,0,0,dpr,0,0); }
 
   private onKeyDown(e:KeyboardEvent){ const c=e.code; if(c==="ArrowLeft"||c==="KeyA"){this.keys.left=true; this.lastInput="keys";} if(c==="ArrowRight"||c==="KeyD"){this.keys.right=true; this.lastInput="keys";} if(c==="ArrowLeft"||c==="ArrowRight"||c==="Space") e.preventDefault(); if(c==="Space") this.tryLaunch(); if(c==="KeyP"||c==="Escape") this.togglePause(); if(c==="KeyM"){this.sfx.ensure(); this.sfx.setMuted(!this.sfx.muted);} }
