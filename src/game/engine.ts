@@ -1,7 +1,6 @@
 import {
   W, H, PADDLE_Y, SHIELD_Y, HELPER_Y, PADDLE_H, PADDLE_BASE_W, PADDLE_SPEED, BALL_R, MAX_HEAT, MAGMA_CHARGE_TIME, MAGMA_DURATION, MAX_BALLS, MAX_PARTICLES, BOSS_MOCK_DURATION,
   POWERUP_FALL, clamp, rand, pick, chance, emptyFx, BAD_POOL, POWERS, BOSSES,
-  getActiveDimensions, setActiveDimensions,
 } from "./core";
 import { getCurrentUser } from "../firebaseClient";
 import type { Mode, Screen, Brick, Ball, PowerUp, Projectile, Fragment, Particle, Cloud, Wave, Laser, Beam, Arc, Meteor, Mark, Star, PowerKind, FxState, Stats, BrickKind, ChallengeSpec, BossId, MapId } from "./core";
@@ -116,63 +115,12 @@ export class Engine {
 
   private keys={left:false,right:false}; private mouseX:number|null=null; private lastInput:"keys"|"mouse"="keys"; private onBuilder:()=>void=()=>{};
   private raf=0; private last=0; private destroyed=false;
-  private paddleTouchId: number | null = null;
   private hKeyDown=(e:KeyboardEvent)=>this.onKeyDown(e); private hKeyUp=(e:KeyboardEvent)=>this.onKeyUp(e);
   private hMouseMove=(e:MouseEvent)=>this.onPointer(e.clientX);
   private hMouseDown=(e:MouseEvent)=>{ this.onPointer(e.clientX); this.tryLaunch(); };
   private hMouseClick=()=>this.tryLaunch();
-  private hTouchMove=(e:TouchEvent)=>{
-    // Handle multi-touch: only move paddle with the tracked paddle finger
-    if (this.paddleTouchId === null) return;
-    for (let i = 0; i < e.changedTouches.length; i++) {
-      const touch = e.changedTouches[i];
-      if (touch.identifier === this.paddleTouchId) {
-        e.preventDefault();
-        this.onPointer(touch.clientX);
-        break;
-      }
-    }
-  };
-  private hTouchStart=(e:TouchEvent)=>{
-    // Find the first touch that starts on the canvas (not over skill buttons)
-    for (let i = 0; i < e.changedTouches.length; i++) {
-      const touch = e.changedTouches[i];
-      if (!this.isOverSkillButton(touch.clientX, touch.clientY)) {
-        if (this.paddleTouchId === null) {
-          // First valid touch becomes the paddle finger
-          this.paddleTouchId = touch.identifier;
-          this.onPointer(touch.clientX);
-          this.tryLaunch();
-        }
-        break; // Only handle the first valid touch
-      }
-    }
-  };
-  private hTouchEnd=(e:TouchEvent)=>{
-    // Release paddle finger if it ends
-    for (let i = 0; i < e.changedTouches.length; i++) {
-      if (e.changedTouches[i].identifier === this.paddleTouchId) {
-        this.paddleTouchId = null;
-        break;
-      }
-    }
-  };
-  private hTouchCancel=(e:TouchEvent)=>{
-    // Handle touch cancellation (e.g., system gesture)
-    this.hTouchEnd(e);
-  };
-  private isOverSkillButton(x: number, y: number): boolean {
-    // Check if touch is over skill button area (bottom-left area where skill buttons are rendered)
-    const canvas = this.canvas;
-    if (!canvas) return false;
-    const rect = canvas.getBoundingClientRect();
-    // Skill buttons are at bottom-left, roughly 50px from edges, 44px size each
-    const skillAreaLeft = rect.left + 12; // 12px from left (left-3 = 12px)
-    const skillAreaWidth = 120; // enough for multiple skill buttons
-    const skillAreaHeight = 120; // enough for vertical stack
-    return x >= skillAreaLeft && x <= skillAreaLeft + skillAreaWidth &&
-           y >= rect.bottom - skillAreaHeight && y <= rect.bottom;
-  }
+  private hTouchMove=(e:TouchEvent)=>{ e.preventDefault(); if(e.touches.length>0) this.onPointer(e.touches[0].clientX); };
+  private hTouchStart=(e:TouchEvent)=>{ if(e.touches.length>0) this.onPointer(e.touches[0].clientX); this.tryLaunch(); };
 
   constructor(canvas:HTMLCanvasElement, onScreen:(s:Screen,stats?:Stats)=>void, onBP:(amount:number)=>void=()=>{}, onGems:(amount:number)=>void=()=>{}, onBuilder:()=>void=()=>{}, onUnlockSkin:(skinId:string)=>void=()=>{}){
     this.canvas=canvas; this.onScreen=onScreen; this.onBP=onBP; this.onGems=onGems; this.onBuilder=onBuilder; this.onUnlockSkin=onUnlockSkin;
@@ -181,7 +129,7 @@ export class Engine {
     try{ const fonts=(document as Document & {fonts?:FontFaceSet}).fonts; void fonts?.load('10px "Press Start 2P"'); void fonts?.load('12px "Chakra Petch"'); }catch{}
     window.addEventListener("keydown",this.hKeyDown); window.addEventListener("keyup",this.hKeyUp);
     window.addEventListener("mousemove",this.hMouseMove); canvas.addEventListener("mousedown",this.hMouseDown); canvas.addEventListener("click",this.hMouseClick);
-    canvas.addEventListener("touchmove",this.hTouchMove,{passive:false}); canvas.addEventListener("touchstart",this.hTouchStart,{passive:true}); canvas.addEventListener("touchend",this.hTouchEnd,{passive:true}); canvas.addEventListener("touchcancel",this.hTouchCancel,{passive:true});
+    canvas.addEventListener("touchmove",this.hTouchMove,{passive:false}); canvas.addEventListener("touchstart",this.hTouchStart,{passive:true});
     this.last=performance.now();
     const tick=(now:number)=>{
       if(this.destroyed) return;
@@ -192,25 +140,10 @@ export class Engine {
     };
     this.raf=requestAnimationFrame(tick);
   }
-  destroy(){ this.destroyed=true; cancelAnimationFrame(this.raf); window.removeEventListener("keydown",this.hKeyDown); window.removeEventListener("keyup",this.hKeyUp); window.removeEventListener("mousemove",this.hMouseMove); this.canvas.removeEventListener("mousedown",this.hMouseDown); this.canvas.removeEventListener("click",this.hMouseClick); this.canvas.removeEventListener("touchmove",this.hTouchMove); this.canvas.removeEventListener("touchstart",this.hTouchStart); this.canvas.removeEventListener("touchend",this.hTouchEnd); this.canvas.removeEventListener("touchcancel",this.hTouchCancel); }
-  resize(){
-    const dims = getActiveDimensions();
-    const dpr=Math.min(window.devicePixelRatio||1,2);
-    this.canvas.width=dims.w*dpr;
-    this.canvas.height=dims.h*dpr;
-    this.ctx.setTransform(dpr,0,0,dpr,0,0);
-  }
+  destroy(){ this.destroyed=true; cancelAnimationFrame(this.raf); window.removeEventListener("keydown",this.hKeyDown); window.removeEventListener("keyup",this.hKeyUp); window.removeEventListener("mousemove",this.hMouseMove); this.canvas.removeEventListener("mousedown",this.hMouseDown); this.canvas.removeEventListener("click",this.hMouseClick); this.canvas.removeEventListener("touchmove",this.hTouchMove); this.canvas.removeEventListener("touchstart",this.hTouchStart); }
+  resize(){ const dpr=Math.min(window.devicePixelRatio||1,2); this.canvas.width=W*dpr; this.canvas.height=H*dpr; this.ctx.setTransform(dpr,0,0,dpr,0,0); }
 
-  /** Update the game dimensions (e.g., for desktop wide mode) */
-  updateDimensions(w: number, h: number) {
-    setActiveDimensions(w, h);
-    this.resize();
-    this.paddle.x = w/2; // Re-center paddle
-    this.paddle.w = Math.round(88 * (w / 960)); // Scale paddle width proportionally
-    this.paddle.x = Math.max(this.paddle.w / 2, Math.min(w - this.paddle.w / 2, this.paddle.x)); // Clamp to bounds
-  }
-
-  private onKeyDown(e:KeyboardEvent){ const c=e.code; if(c==="ArrowLeft"||c==="KeyA"){this.keys.left=true; this.lastInput="keys";} if(c==="ArrowRight"||c==="KeyD"){this.keys.right=true; this.lastInput="keys";} if(c==="ArrowLeft"||c==="ArrowRight"||c==="Space") e.preventDefault(); if(c==="Space") this.tryLaunch(); if(c==="KeyP"||c==="Escape") this.togglePause(); if(c==="KeyM"){this.sfx.ensure(); this.sfx.setMuted(!this.sfx.muted);} }
+  private onKeyDown(e:KeyboardEvent){ const c=e.code; if(c==="ArrowLeft"||c==="KeyA"){this.keys.left=true; this.lastInput="keys";} if(c==="ArrowRight"||c==="KeyD"){this.keys.right=true; this.lastInput="keys";} if(c==="ArrowLeft"||c==="ArrowRight"||c==="Space") e.preventDefault(); if(c==="Space") this.tryLaunch(); if(c==="KeyM"){this.sfx.ensure(); this.sfx.setMuted(!this.sfx.muted);} }
   private onKeyUp(e:KeyboardEvent){ const c=e.code; if(c==="ArrowLeft"||c==="KeyA") this.keys.left=false; if(c==="ArrowRight"||c==="KeyD") this.keys.right=false; }
   private onPointer(clientX:number){ const rect=this.canvas.getBoundingClientRect(); if(rect.width<=0) return; this.mouseX=((clientX-rect.left)/rect.width)*W; this.lastInput="mouse"; }
   /** Apply the Loadout selection so skins show up in Campaign and Siege too. */
@@ -612,7 +545,7 @@ export class Engine {
       case "ballshrink": fx.ballshrink = Math.max(fx.ballshrink, dur); break;
       case "shield": this.shieldCharges += 3; break;
       case "hex": this.activateHexShield(); break;
-      case "nova":{ for(const b of [...this.bricks]) if(!b.dead&&!b.armor&&b.hp<5) this.destroyBrick(b,false); this.flash=Math.max(this.flash,0.8); this.shake=Math.max(this.shake,16); this.sfx.explosion(); break; }
+      case "nova":{ for(const b of [...this.bricks]) if(!b.dead&&!b.armor&&b.hp<2) this.destroyBrick(b,false); this.flash=Math.max(this.flash,0.8); this.shake=Math.max(this.shake,34); this.sfx.explosion(); break; }
       case "dilate": fx.dilate += 15; break;
       case "thunder": fx.thunder += 12; break;
       case "blackhole": this.activateBlackHole(); break;
@@ -2189,7 +2122,7 @@ export class Engine {
 
       // Enemy brick attacks run in ALL modes including survival/siege
       if(b.kind==="spitter"){ b.cool-=dt*enemyScale*attackBoost; const invisibleSlow = fx.invisible>0 ? 0.25 : 1; if(b.cool<=0){ b.cool=5/(attackBoost*invisibleSlow); this.projectiles.push({x:b.x+b.w/2,y:b.y+b.h+2,vx:0,vy:160+this.phase*22,r:5,kind:"spit",dead:false,maxAge:8}); this.sfx.shoot(); } }
-      else if(b.kind==="sniper"){ b.cool-=dt*enemyScale*attackBoost; const invisibleSlow = fx.invisible>0 ? 0.2 : 1; if(b.cool<0.8&&b.cool>0) this.sniperAim={x:b.x+b.w/2,y:b.y+b.h/2,tx:this.paddle.x,ty:PADDLE_Y,t:0.8}; if(b.cool<=0){ b.cool=(6+Math.random()*2)/invisibleSlow; const cx=b.x+b.w/2, cy=b.y+b.h/2; const dx=this.paddle.x-cx, dy=PADDLE_Y-cy; const len=Math.hypot(dx,dy)||1; const sp=380+this.phase*25; this.projectiles.push({x:cx,y:cy,vx:(dx/len)*sp,vy:(dy/len)*sp,r:4.5,kind:"snipe",dead:false,maxAge:6}); this.sfx.lock(); } }
+      else if(b.kind==="sniper"){ b.cool-=dt*enemyScale*attackBoost; const invisibleSlow = fx.invisible>0 ? 0.2 : 1; if(b.cool<0.8&&b.cool>0) this.sniperAim={x:b.x+b.w/2,y:b.y+b.h/2,tx:this.paddle.x,ty:PADDLE_Y,t:0.8}; if(b.cool<=0){ b.cool=(6+Math.random()*2)/invisibleSlow; const cx=b.x+b.w/2, cy=b.y+b.h/2; const sp=380+this.phase*25; const nBolts=Math.random()<0.5?2:1; for(let i=0;i<nBolts;i++){ let aimX=this.paddle.x+rand(-10,10); if(nBolts===2){ const pcx=this.paddle.x+this.paddle.w/2; aimX=(i===0?pcx-this.paddle.w*0.5:pcx+this.paddle.w*0.5)+rand(-8,8); } const dx=aimX-cx, dy=PADDLE_Y-cy; const len=Math.hypot(dx,dy)||1; this.projectiles.push({x:cx,y:cy,vx:(dx/len)*sp,vy:(dy/len)*sp,r:4.5,kind:"snipe",dead:false,maxAge:6,fall:rand(0,220)}); } this.sfx.lock(); } }
       else if(b.kind==="healer"){ b.cool-=dt*enemyScale; if(b.cool<=0){ b.cool=10; for(const o of this.bricks) if(!o.dead&&!o.armor&&o.hp<o.maxHp) o.hp++; this.ring(b.x+b.w/2,b.y+b.h/2,"#58ff9b"); } }
       else if(b.kind==="boss"){
         // CONTINUOUS HORIZONTAL SLIDE — in boss battles only (campaign every 5
@@ -2669,6 +2602,8 @@ for(const g of this.bossGuards){
         continue;
       }
       const prevY=p.y;
+      // Sniper "falls straight" — random downward acceleration (like Heavy ball)
+      if(p.fall) p.vy+=p.fall*dt*dilate;
       p.x+=p.vx*dt*dilate; p.y+=p.vy*dt*dilate;
       // vexriftShard homing: slight curvature toward paddle
       if(p.curve && p.curve > 0 && p.vy < 0){

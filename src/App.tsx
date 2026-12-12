@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Engine } from "./game/engine";
 import { Settings } from "./Settings";
-import { fmtTime, W, H, MOBILE, DESKTOP_WIDE_W, DESKTOP_WIDE_H } from "./game/core";
+import { fmtTime, W, H, MOBILE } from "./game/core";
 import type { Mode, Screen, Stats, BuilderCell, BossId, BrickKind, PowerKind } from "./game/core";
 import type { LayoutPreference } from "./game/versus";
 import { getChallenge } from "./game/levels";
@@ -17,6 +17,9 @@ import { initAds, showInterstitial, setBannerVisible } from "./ads/index";
 import { showExtraLifeAd, showBPAd, showSkillChargeAd, showGemsRewardAd } from "./ads/rewarded";
 import { trackEvent } from "./firebaseClient";
 import type { CloudSnapshot } from "./firebaseClient";
+
+// Import extracted UI components (leaf files — no circular deps)
+import { ABtn, Stat, Backdrop, CannotAffordDialog, BuyConfirmDialog } from "./components";
 
 // Extend Window interface for global ad handler references
 declare global {
@@ -50,18 +53,6 @@ const IconWrench = () => (<svg viewBox="0 0 16 16" className="w-4 h-4 fill-curre
 const IconCoin = () => (<svg viewBox="0 0 16 16" className="w-3.5 h-3.5 fill-current"><circle cx="8" cy="8" r="6" fill="#ffcf4d"/><circle cx="8" cy="8" r="5" fill="none" stroke="#7a5e0a" strokeWidth="1"/><text x="8" y="11" textAnchor="middle" fontFamily='"Press Start 2P"' fontSize="6" fill="#7a5e0a">$</text></svg>);
 const IconRewardedAd = () => (<svg viewBox="0 0 16 16" className="w-4 h-4 fill-current"><rect x="2" y="2" width="12" height="12" rx="2" fill="none" stroke="currentColor" strokeWidth="1.2"/><circle cx="8" cy="6" r="1.8" fill="currentColor"/><path d="M5 10l3 2 3-2" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/></svg>);
 
-// ------------------------------------------------------------------ buttons
-function ABtn({children,onClick,color="fire",className="",disabled=false}:{children:React.ReactNode,onClick:()=>void,color?:"fire"|"cyan"|"ghost",className?:string,disabled?:boolean}){
-  const c=color==="fire"?"border-fire text-flame hover:shadow-[0_0_28px_rgba(255,122,31,0.45)] shadow-[0_4px_0_#7a2d00]":color==="cyan"?"border-neon text-neon hover:shadow-[0_0_28px_rgba(62,242,255,0.4)] shadow-[0_4px_0_#0b3a45]":"border-line text-dim hover:text-ink hover:border-dim";
-  return <button onClick={onClick} disabled={disabled} className={`font-pixel text-[10px] uppercase tracking-wider px-5 py-3 border-2 bg-[#0b1022] flex items-center gap-2.5 transition-all duration-100 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer ${c} ${className} ${disabled?"opacity-40 cursor-not-allowed":""}`}>{children}</button>;
-}
-function Stat({label,value,accent}:{label:string,value:string,accent?:string}){
-  return <div className="bg-[#0a0f26] border border-line px-4 py-3"><div className="font-pixel text-[7px] text-dim mb-1.5">{label}</div><div className={`font-pixel text-[15px] ${accent??"text-ink"}`}>{value}</div></div>;
-}
-function Backdrop({children}:{children:React.ReactNode}){
-  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/72 backdrop-blur-[2px]">{children}</div>;
-}
-
 // ------------------------------------------------------------------ builder
 const BUILDER_COLS=10; const BUILDER_ROWS=7;
 const PALETTE: {label:string, kind:BrickKind|"empty", color:string, hp:number, icon:string, bossId?:BossId, cursed?:boolean, armor?:boolean}[] = [
@@ -73,7 +64,7 @@ const PALETTE: {label:string, kind:BrickKind|"empty", color:string, hp:number, i
   {label:"CURSED",      kind:"normal",   color:"#7a2fd0", hp:2,    icon:"✦", cursed:true},
   {label:"SPITTER",     kind:"spitter",  color:"#ff5a3d", hp:2,    icon:"▼"},
   {label:"SNIPER",      kind:"sniper",   color:"#c44dff", hp:1,    icon:"◎"},
-  {label:"SHIELDER",    kind:"shielder", color:"#8a93a8", hp:5,    icon:"◯"},
+  {label:"SHIELDER",    kind:"shielder", color:"#8a93a8", hp:4,    icon:"◯"},
   {label:"SUICIDE",     kind:"suicide",  color:"#ff9d2e", hp:1,    icon:"⚡"},
   {label:"HEALER",      kind:"healer",   color:"#58ff9b", hp:3,    icon:"+"},
   {label:"ARMOR",       kind:"armor",    color:"#6a7488", hp:9999, icon:"▩", armor:true},
@@ -164,7 +155,7 @@ function Builder({onClose, engineRef, initialCells, initialDimensions, onBackToM
             </div>
             <div className="font-pixel text-[6px] text-dim mt-2">
               {cells.filter(c=>c.kind!=="empty").length} BRICKS
-              <span className="block sm:inline sm:ml-2 text-neon/70"> · CLICK OR DRAG TO PLACE · RIGHT-CLICK ERASE</span>
+              <span className="hidden sm:inline sm:ml-2 text-neon/70"> · CLICK OR DRAG TO PLACE · RIGHT-CLICK ERASE</span>
             </div>
             <div className="font-pixel text-[6px] text-neon/70 mt-1">PLACEMENT MAP · TOP ROW = TOP OF THE ARENA</div>
           </div>
@@ -601,75 +592,36 @@ function Loadout({loadout,onChange,onClose,handleWatchGemsAd,handleWatchBPAd,lay
           </div>
         </div>
         {buyError && (
-  <Backdrop>
-    <div className="panel-arcade anim-pop p-4 sm:p-7 w-full max-w-[360px] flex flex-col items-center gap-4">
-      <h2 className="font-pixel text-[16px] text-blood text-glow-blood">CANNOT AFFORD</h2>
-      <p className="font-pixel text-[10px] text-ink text-center leading-relaxed">{buyError}</p>
-      <div className="flex items-center gap-2 panel-arcade px-4 py-2">
-        <span className="font-pixel text-[10px] text-flame">{loadout.bp.toLocaleString()}</span>
-        <span className="font-pixel text-[6px] text-dim">BP</span>
-        <span className="font-pixel text-[10px] text-mag ml-2">✦ {loadout.gems}</span>
-        <span className="font-pixel text-[6px] text-dim">GEMS</span>
-      </div>
-      {/* Watch Rewarded Ad for bonus currency when unable to afford */}
-      <div className="flex flex-col gap-2 w-full">
-        {/* Watch Ad for +3 Gems */}
-        <button
-          onClick={() => {
-            setBuyError(null);
-            showGemsRewardAd((result) => {
-              if (result.status === "earned" && result.gemsAwarded) {
-                onChange({ ...loadout, gems: loadout.gems + result.gemsAwarded });
-              }
-            });
-          }}
-          className="w-full py-2 border rounded text-[9px] font-pixel transition-all border-mag text-mag hover:bg-mag/10"
-        >
-          <IconRewardedAd/> WATCH AD · +3 GEMS
-        </button>
-        {/* Watch Ad for +400 BP */}
-        <button
-          onClick={() => {
-            setBuyError(null);
-            showBPAd((result) => {
-              if (result.status === "earned") {
-                // Use window handler which applies BP_MULT (1.8x)
-                const handler = (window as any).handleWatchBPAd;
-                if (handler) handler();
-              }
-            });
-          }}
-          className="w-full py-2 border rounded text-[9px] font-pixel transition-all border-flame text-flame hover:bg-flame/10"
-        >
-          <IconRewardedAd/> WATCH AD · +400 BP
-        </button>
-      </div>
-      <ABtn color="fire" onClick={()=>setBuyError(null)} className="w-full justify-center">OK</ABtn>
-    </div>
-  </Backdrop>
-)}
-{confirmBuy && (
-  <Backdrop>
-    <div className="panel-arcade anim-pop p-4 sm:p-7 w-full max-w-[360px] flex flex-col items-center gap-4">
-      <h2 className="font-pixel text-[16px] text-flame text-glow-fire">BUY THIS ITEM?</h2>
-      <div className="flex flex-col items-center gap-2">
-        {confirmBuy.kind==="paddle"
-          ? <PaddleThumb id={confirmBuy.id} />
-          : <BallThumb id={confirmBuy.id} />}
-        <div className="font-pixel text-[8px] text-ink text-center">
-          {confirmBuy.kind==="paddle" ? paddleDef(confirmBuy.id).name : ballDef(confirmBuy.id).name}
-        </div>
-      </div>
-      <p className="font-ui text-[12px] text-dim text-center font-medium">
-        This will spend <span className="text-flame">{(confirmBuy.costGems ?? confirmBuy.cost).toLocaleString()}</span> {(confirmBuy.costGems ?? 0) > 0 ? "GEMS" : "BP"} from your wallet.
-      </p>
-      <div className="flex flex-col sm:flex-row gap-3 w-full">
-        <ABtn color="ghost" onClick={()=>setConfirmBuy(null)} className="flex-1 justify-center">CANCEL</ABtn>
-        <ABtn color="fire" onClick={doConfirmBuy} className="flex-1 justify-center">CONFIRM BUY</ABtn>
-      </div>
-    </div>
-  </Backdrop>
-)}
+          <CannotAffordDialog
+            open
+            buyError={buyError}
+            bp={loadout.bp}
+            gems={loadout.gems}
+            onClose={() => setBuyError(null)}
+            showGemsRewardAd={showGemsRewardAd}
+            showBPAd={showBPAd}
+            onGemsRewarded={(g) => onChange({ ...loadout, gems: loadout.gems + g })}
+            onBPAdEarned={() => {
+              // Use window handler which applies BP_MULT (1.8x)
+              const handler = (window as any).handleWatchBPAd;
+              if (handler) handler();
+            }}
+          />
+        )}
+        {confirmBuy && (
+          <BuyConfirmDialog
+            open
+            title="BUY THIS ITEM?"
+            boxClass="p-4 sm:p-7 w-full max-w-[360px]"
+            buttonsLayout="stack"
+            preview={confirmBuy.kind === "paddle" ? <PaddleThumb id={confirmBuy.id} /> : <BallThumb id={confirmBuy.id} />}
+            name={confirmBuy.kind === "paddle" ? paddleDef(confirmBuy.id).name : ballDef(confirmBuy.id).name}
+            costLabel={(confirmBuy.costGems ?? confirmBuy.cost).toLocaleString()}
+            currency={(confirmBuy.costGems ?? 0) > 0 ? "GEMS" : "BP"}
+            onCancel={() => setConfirmBuy(null)}
+            onConfirm={doConfirmBuy}
+          />
+        )}
         <GemShop loadout={loadout} onChange={onChange} />
         <SkillShop loadout={loadout} onChange={onChange} />
       </div>
@@ -796,74 +748,40 @@ function SkillShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutS
         })}
       </div>
       {buyError && (
-        <Backdrop>
-          <div className="panel-arcade anim-pop p-7 w-[420px] flex flex-col items-center gap-4">
-            <h2 className="font-pixel text-[16px] text-blood text-glow-blood">CANNOT AFFORD</h2>
-            <p className="font-pixel text-[10px] text-ink text-center leading-relaxed">{buyError}</p>
-            <div className="flex items-center gap-2 panel-arcade px-4 py-2">
-              <span className="font-pixel text-[10px] text-flame">{loadout.bp.toLocaleString()}</span>
-              <span className="font-pixel text-[6px] text-dim">BP</span>
-              <span className="font-pixel text-[10px] text-mag ml-2">✦ {loadout.gems}</span>
-              <span className="font-pixel text-[6px] text-dim">GEMS</span>
-            </div>
-            {/* Watch Rewarded Ad for bonus currency when unable to afford */}
-            <div className="flex flex-col gap-2 w-full">
-              {/* Watch Ad for +3 Gems */}
-              <button
-                onClick={() => {
-                  setBuyError(null);
-                  showGemsRewardAd((result) => {
-                    if (result.status === "earned" && result.gemsAwarded) {
-                      onChange({ ...loadout, gems: loadout.gems + result.gemsAwarded });
-                    }
-                  });
-                }}
-                className="w-full py-2 border rounded text-[9px] font-pixel transition-all border-mag text-mag hover:bg-mag/10"
-              >
-                <IconRewardedAd/> WATCH AD · +3 GEMS
-              </button>
-              {/* Watch Ad for +400 BP */}
-              <button
-                onClick={() => {
-                  setBuyError(null);
-                  showBPAd((result) => {
-                    if (result.status === "earned") {
-                      // Use window handler which applies BP_MULT (1.8x)
-                      const handler = (window as any).handleWatchBPAd;
-                      if (handler) handler();
-                    }
-                  });
-                }}
-                className="w-full py-2 border rounded text-[9px] font-pixel transition-all border-flame text-flame hover:bg-flame/10"
-              >
-                <IconRewardedAd/> WATCH AD · +400 BP
-              </button>
-            </div>
-            <ABtn color="fire" onClick={()=>setBuyError(null)} className="w-full justify-center">OK</ABtn>
-          </div>
-        </Backdrop>
+        <CannotAffordDialog
+          open
+          buyError={buyError}
+          bp={loadout.bp}
+          gems={loadout.gems}
+          boxClass="p-7 w-[420px]"
+          onClose={() => setBuyError(null)}
+          showGemsRewardAd={showGemsRewardAd}
+          showBPAd={showBPAd}
+          onGemsRewarded={(g) => onChange({ ...loadout, gems: loadout.gems + g })}
+          onBPAdEarned={() => {
+            // Use window handler which applies BP_MULT (1.8x)
+            const handler = (window as any).handleWatchBPAd;
+            if (handler) handler();
+          }}
+        />
       )}
       {confirmBuy && (
-        <Backdrop>
-          <div className="panel-arcade anim-pop p-7 w-[440px] flex flex-col items-center gap-4">
-            <h2 className="font-pixel text-[16px] text-flame text-glow-fire">BUY THIS SKILL?</h2>
-            <div className="flex flex-col items-center gap-2">
-              <div className="font-pixel text-[18px] text-center" style={{color:SKILL_DEFS.find(s=>s.id===confirmBuy?.id)?.color}}>
-                {SKILL_DEFS.find(s=>s.id===confirmBuy?.id)?.tag}
-              </div>
-              <div className="font-pixel text-[8px] text-ink text-center">
-                {SKILL_DEFS.find(s=>s.id===confirmBuy?.id)?.name}
-              </div>
+        <BuyConfirmDialog
+          open
+          title="BUY THIS SKILL?"
+          boxClass="p-7 w-[440px]"
+          buttonsLayout="row"
+          preview={
+            <div className="font-pixel text-[18px] text-center" style={{ color: SKILL_DEFS.find(s => s.id === confirmBuy.id)?.color }}>
+              {SKILL_DEFS.find(s => s.id === confirmBuy.id)?.tag}
             </div>
-            <p className="font-ui text-[12px] text-dim text-center font-medium">
-              This will spend <span className="text-flame">{(confirmBuy.costGems ?? confirmBuy.cost).toLocaleString()}</span> {(confirmBuy.costGems ?? 0) > 0 ? "GEMS" : "BP"} from your wallet.
-            </p>
-            <div className="flex gap-3 w-full">
-              <ABtn color="ghost" onClick={()=>setConfirmBuy(null)} className="flex-1 justify-center">CANCEL</ABtn>
-              <ABtn color="fire" onClick={doConfirmBuy} className="flex-1 justify-center">CONFIRM BUY</ABtn>
-            </div>
-          </div>
-        </Backdrop>
+          }
+          name={SKILL_DEFS.find(s => s.id === confirmBuy.id)?.name ?? ""}
+          costLabel={(confirmBuy.costGems ?? confirmBuy.cost).toLocaleString()}
+          currency={(confirmBuy.costGems ?? 0) > 0 ? "GEMS" : "BP"}
+          onCancel={() => setConfirmBuy(null)}
+          onConfirm={doConfirmBuy}
+        />
       )}
     </div>
   );
@@ -1090,7 +1008,7 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,onWatchG
         </div>
 
         {isAndroid ? null : <div className="flex items-center gap-2 text-[10px] text-dim font-semibold">
-          <span className="keycap">A</span><span className="keycap">D</span><span className="mr-1">or</span><span className="keycap">MOUSE</span><span className="mr-2">MOVE</span><span className="keycap">SPACE</span><span className="mr-2">LAUNCH</span><span className="keycap">P</span><span className="mr-1">PAUSE</span><span className="keycap">M</span><span className="mr-1">MUTE</span>
+          <span className="keycap">A</span><span className="keycap">D</span><span className="mr-1">or</span><span className="keycap">MOUSE</span><span className="mr-2">MOVE</span><span className="keycap">SPACE</span><span className="mr-2">LAUNCH</span><span className="keycap">M</span><span className="mr-1">MUTE</span>
         </div>}
       </div>
     </div>
@@ -1670,14 +1588,10 @@ export default function App(){
                 </div>
             </div>
         ) : (
-            // Desktop: wide mode (16:9, ~70% viewport width) centered, with side space for HUD
+            // Desktop: canvas fills viewport (unchanged)
             <>
-                <div className="absolute inset-0 flex items-center justify-center">
-                    <div className="relative" style={{width: `min(100vw, 70vw)`, aspectRatio: `${DESKTOP_WIDE_W}/${DESKTOP_WIDE_H}`, maxHeight: "100dvh"}}>
-                        <canvas ref={canvasRef} className="w-full h-full block" style={{display: versusRef.current ? "none" : "block"}}/>
-                        <canvas ref={versusCanvasRef} className="w-full h-full block" style={{display: versusRef.current ? "block" : "none"}}/>
-                    </div>
-                </div>
+                <canvas ref={canvasRef} className="absolute inset-0 w-full h-full block" style={{display: versusRef.current ? "none" : "block"}}/>
+                <canvas ref={versusCanvasRef} className="absolute inset-0 w-full h-full block" style={{display: versusRef.current ? "block" : "none"}}/>
             </>
         )}
         <div className="absolute inset-0 scanlines pointer-events-none opacity-50"/>
@@ -1700,8 +1614,7 @@ export default function App(){
                 {eng()?.mode==="campaign"? `LV ${eng()?.level??1}/100` : eng()?.mode==="survival"? `SIEGE PH ${eng()?.phase??1}` : eng()?.mode==="daily"? `DAILY` : eng()?.mode==="weekly"? `WEEKLY` : `CUSTOM`}
                 <span className="opacity-40">|</span><span className="text-ink capitalize">{eng()?.mode}</span>
                 {(eng()?.mode==="daily"||eng()?.mode==="weekly") && eng()?.challengeTimeLeft!=null && eng()?.challenge?.timeLimit ? <span className="text-flame">⏱ {Math.ceil(eng()!.challengeTimeLeft!)}s</span> : null}
-                <span className="opacity-60 ml-1">P:PAUSE</span>
-              </div>
+                              </div>
             </div>
             {(eng()?.mode==="daily"||eng()?.mode==="weekly") && eng()?.challengeTimeLeft!=null && (
               <div className="absolute top-10 left-1/2 -translate-x-1/2 z-10 pointer-events-none">

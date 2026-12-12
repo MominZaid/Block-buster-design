@@ -1,8 +1,7 @@
 // Duel: ONE shared ball, two paddles, one arena. Both sides fight over the ball.
 import {
-  PADDLE_H, PADDLE_BASE_W, PADDLE_SPEED, BALL_R, MAGMA_CHARGE_TIME, MAGMA_DURATION,
+  W, H, PADDLE_H, PADDLE_BASE_W, PADDLE_SPEED, BALL_R, MAGMA_CHARGE_TIME, MAGMA_DURATION,
   clamp, rand, chance, pick, POWERS, DUEL_CURSES,
-  getActiveDimensions,
 } from "./core";
 import type { Brick, Ball, Particle, PowerKind, FxState } from "./core";
 import { Sfx } from "./audio";
@@ -10,22 +9,16 @@ import { B } from "./levels";
 import { paddleDef, drawPaddleSkin, drawBallSkin, PADDLE_SKIN_DEFS, BALL_SKIN_DEFS } from "./skins";
 import type { PaddleSkinDef, BallSkinDef } from "./skins";
 
-// Versus mode uses active dimensions
-const { w: VERSUS_W, h: VERSUS_H } = getActiveDimensions();
-
-// For backwards compatibility, create local W/H constants that point to versus dimensions
-const W = VERSUS_W;
-const H = VERSUS_H;
-
 /** Top strip (0..40) is reserved for the DOM Back/Sound buttons. */
 export const CPU_PADDLE_Y = 44;
-export const PLAYER_PADDLE_Y = VERSUS_H - 56;
+// Player paddle centerline at 85% of logical game height (15% from bottom)
+export const PLAYER_PADDLE_Y = Math.round(0.85 * H);
 /** Bottom dock for both health bars — kept clear of the player paddle. */
 export const HUD_H = 34;
-export const HUD_Y = VERSUS_H - HUD_H;
+export const HUD_Y = H - HUD_H;
 export const COLS = 10;
 export const COL_GAP = 6;
-export const COL_W = (VERSUS_W - 64 - COL_GAP * (COLS - 1)) / COLS;
+export const COL_W = (W - 64 - COL_GAP * (COLS - 1)) / COLS;
 const COL_X = (c: number) => 32 + c * (COL_W + COL_GAP);
 
 export type DuelSide = "P" | "O";
