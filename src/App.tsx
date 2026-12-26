@@ -1573,22 +1573,15 @@ export default function App(){
     return () => window.removeEventListener("bb-gem-reward", onGemReward as EventListener);
   }, [handleGems]);
 
-  // Listen for extra-life rewards from rewarded ads (Campaign & Survival only)
+  // Reward grantor is showRewardedAd() in ads/index.ts — it handles single-settlement,
+  // transactionId deduping, and verified-only granting. Do NOT grant here in a
+  // separate event listener; that would allow double-revive when both paths fire.
+  // The old bb-rewarded-ad-earned listener here was redundant with the settle
+  // logic in showRewardedAd and caused extra-life double-revives.
+
+  // UI state for extra-life ad button
   const [extraLifeAdState, setExtraLifeAdState] = useState<"idle"|"loading"|"earned"|"unavailable">("idle");
   const [extraLifeError, setExtraLifeError] = useState<string|null>(null);
-  useEffect(() => {
-    const onRewardEarned = (e: CustomEvent) => {
-      const result = e.detail as {status?:string; extraLivesAwarded?:number; placement?:string; gemsAwarded?:number};
-      if (result.placement === "extraLife" && result.status === "earned" && result.extraLivesAwarded) {
-        const e = eng();
-        if (e) e.reviveLife();
-        setExtraLifeAdState("earned");
-        setExtraLifeError(null);
-      }
-    };
-    window.addEventListener("bb-rewarded-ad-earned", onRewardEarned as EventListener);
-    return () => window.removeEventListener("bb-rewarded-ad-earned", onRewardEarned as EventListener);
-  }, []);
 
   // Request skill charge ad for LevelClear screen
   const requestSkillChargeAd = useCallback((skillId: string) => {

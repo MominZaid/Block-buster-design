@@ -149,11 +149,12 @@ export async function requestRewardedAd(
     return { status: "unavailable", placement };
   }
 
-  // Check if ready, otherwise trigger load
+  // Check if ready, otherwise use load-only API (never show an ad here).
   const { ready } = await plugin.isRewardedReady({ placement });
   if (!ready) {
-    // Trigger load by attempting to show (will fail with unavailable but loads in background)
-    await plugin.showRewardedAd({ placement }).catch(() => {});
+    if (plugin.loadRewardedPlacement) {
+      await plugin.loadRewardedPlacement({ placement }).catch(() => {});
+    }
     return { status: "loading", placement };
   }
 
@@ -208,10 +209,19 @@ export function showRewardedAd(
     if (settled) return;
     settled = true;
     cleanup();
-    // Trusted, verified reward only: dedupe by transactionId so the same
-    // event delivered twice (event + resolving call, or a reload race)
-    // can never grant the reward twice.
-    if (result.status === "earned" && result.verified && result.transactionId) {
+    // Single "earned AND verified" rule, applied to BOTH the native promise and
+    // the rewardedAdEarned event, so no path can grant a reward from an
+    // unverified / non-earned result. The event path is already filtered to
+    // verified, but the promise path was not — enforce it here too.
+    if (result.status === "earned" && !result.verified) {
+      console.warn(`[Ads] earned result for ${placement} was not verified; not granting`);
+      onComplete({ ...result, status: "unavailable" });
+      return;
+    }
+    // Dedupe by transactionId so the same transaction delivered twice (event +
+    // resolving call, or a redelivery race) can't grant the reward twice.
+    // In-memory by design: a new ad in a new session is a new transaction.
+    if (result.status === "earned" && result.transactionId) {
       if (grantedRewards.has(result.transactionId)) {
         console.warn(`[Ads] duplicate reward transaction ${result.transactionId} dropped`);
         onComplete({ ...result, status: "unavailable" });

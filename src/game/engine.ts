@@ -2021,6 +2021,10 @@ export class Engine {
       if(this.challengeTimeLeft<=0){
         this.challengeTimeLeft=0;
         this.challengeElapsed=limit;
+        // Final timer-boundary quest check (e.g. "survive 4:00") before the
+        // run ends — without this, a survive-to-limit quest would never
+        // register if the run ends on the boundary.
+        this.checkChallengeQuests();
         // The headline clear quest allots 4:00; running out ends the run.
         if(this.bricks.some(b=>!b.dead&&!b.armor)) this.gameOver();
       }
