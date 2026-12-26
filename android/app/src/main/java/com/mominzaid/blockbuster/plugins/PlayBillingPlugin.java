@@ -12,7 +12,10 @@ import com.android.billingclient.api.QueryProductDetailsParams;
 import com.android.billingclient.api.ProductDetails;
 import com.android.billingclient.api.AcknowledgePurchaseParams;
 import com.android.billingclient.api.AcknowledgePurchaseResponseListener;
+import com.android.billingclient.api.ConsumeParams;
+import com.android.billingclient.api.ConsumeResponseListener;
 import com.android.billingclient.api.QueryPurchasesParams;
+import com.android.billingclient.api.PendingPurchasesParams;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -37,9 +40,16 @@ public class PlayBillingPlugin extends Plugin implements PurchasesUpdatedListene
 
     @PluginMethod
     public void initialize(PluginCall call) {
+        // Play Billing 8: one-time (INAPP) products REQUIRE declaring pending-purchase
+        // support, otherwise build() throws IllegalArgumentException("Pending purchases
+        // for one-time products must be supported.") and the fatal exception on the
+        // CapacitorPlugins thread kills the app process. Top-level PendingPurchasesParams.
         billingClient = BillingClient.newBuilder(getContext())
             .setListener(this)
-
+            .enablePendingPurchases(
+                PendingPurchasesParams.newBuilder()
+                    .enableOneTimeProducts()
+                    .build())
             .build();
 
         billingClient.startConnection(new BillingClientStateListener() {
@@ -222,6 +232,70 @@ public class PlayBillingPlugin extends Plugin implements PurchasesUpdatedListene
                 }
             }
         });
+    }
+
+    /** Consume a one-time (consumable) purchase so it can be bought again.
+     *  Only valid for consumable products; non-consumables must be acked instead. */
+    @PluginMethod
+    public void consumePurchase(PluginCall call) {
+        String purchaseToken = call.getString("purchaseToken");
+        if (purchaseToken == null) {
+            call.reject("Missing purchase token");
+            return;
+        }
+        ConsumeParams consumeParams = ConsumeParams.newBuilder()
+            .setPurchaseToken(purchaseToken)
+            .build();
+        billingClient.consumeAsync(consumeParams, new ConsumeResponseListener() {
+            @Override
+            public void onConsumeResponse(BillingResult billingResult, String purchaseToken) {
+                if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK) {
+                    call.resolve(new JSObject().put("consumed", true));
+                } else {
+                    call.reject("Failed to consume purchase: " + billingResult.getDebugMessage());
+                }
+            }
+        });
+    }
+
+    @PluginMethod
+    public void restorePurchases(PluginCall call) {
+        if (!isConnected) {
+            call.reject("Billing client not connected");
+            return;
+        }
+
+        billingClient.queryPurchasesAsync(QueryPurchasesParams.newBuilder()
+            .setProductType(BillingClient.ProductType.INAPP)
+            .build(), (billingResult, purchases) -> {
+                if (billingResult.getResponseCode() != BillingClient.BillingResponseCode.OK) {
+                    call.reject("Query purchases failed: " + billingResult.getDebugMessage());
+                    return;
+                }
+
+                JSObject response = new JSObject();
+                for (Purchase purchase : purchases) {
+                    if (purchase.getPurchaseState() == Purchase.PurchaseState.PURCHASED) {
+                        String productId = purchase.getProducts().get(0);
+                        String packId = getPackIdFromProductId(productId);
+                        int gems = getGemsForPack(packId);
+                        int bp = getBPForPack(packId);
+
+                        JSObject p = new JSObject();
+                        p.put("orderId", purchase.getOrderId());
+                        p.put("packageName", purchase.getPackageName());
+                        p.put("productId", productId);
+                        p.put("purchaseTime", purchase.getPurchaseTime());
+                        p.put("purchaseState", purchase.getPurchaseState());
+                        p.put("purchaseToken", purchase.getPurchaseToken());
+                        p.put("acknowledged", purchase.isAcknowledged());
+                        p.put("gems", gems);
+                        p.put("bp", bp);
+                        response.put(productId, p);
+                    }
+                }
+                call.resolve(response);
+            });
     }
 
     @Override

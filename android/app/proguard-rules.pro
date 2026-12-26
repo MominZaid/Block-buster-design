@@ -35,14 +35,6 @@
 -keep class com.google.firebase.** { *; }
 -keep class com.google.android.gms.tasks.** { *; }
 
-# Stripe
--keep class com.stripe.** { *; }
--keep class com.stripe.android.** { *; }
--keep class com.stripe.android.paymentsheet.** { *; }
-
-# WorkManager
--keep class androidx.work.** { *; }
-
 # MultiDex
 -keep class androidx.multidex.** { *; }
 

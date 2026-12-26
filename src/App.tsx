@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Engine } from "./game/engine";
 import { Settings } from "./Settings";
-import { fmtTime, W, H, MOBILE } from "./game/core";
+import { fmtTime, W, H, MOBILE, MAX_SKILL_CHARGES } from "./game/core";
 import type { Mode, Screen, Stats, BuilderCell, BossId, BrickKind, PowerKind } from "./game/core";
 import type { LayoutPreference } from "./game/versus";
 import { getChallenge } from "./game/levels";
@@ -301,51 +301,74 @@ function GemShop({loadout,onChange}:{loadout:LoadoutState,onChange:(l:LoadoutSta
         await billing.initialize();
         await billing.queryGemPacks();
         // Re-credit purchases already made on this device/Play account
-        // (e.g. after a reinstall or switching devices).
+        // (e.g. after a reinstall or switching devices). Consumables are
+        // credited once per purchase token so repeated restores can't farm
+        // the gem packs. Non-consumable no_ads ownership is re-established
+        // from any past purchase of that product.
         try {
           const restored = await billing.restorePurchases();
+          let creditedTokens: string[] = [];
+          try { creditedTokens = JSON.parse(localStorage.getItem("bb_credited_tokens") ?? "[]"); } catch { creditedTokens = []; }
+          let pendingGems = 0, pendingBp = 0;
+          let noAdsOwned = loadout.noAds;
           for (const key of Object.keys(restored)) {
             const entry = restored[key];
-            if (entry && (entry.gems > 0 || entry.bp > 0)) {
-              onChange({
-                ...loadout,
-                gems: loadout.gems + (entry.gems || 0),
-                bp: loadout.bp + (entry.bp || 0)
-              });
+            if (!entry) continue;
+            const token: string = entry.purchaseToken ?? "";
+            const isConsumable = key === "gem_pack_50" || key === "gem_pack_120" || key === "gem_pack_300" || key === "gem_pack_800" || key === "watch_rewards_bonus";
+            if (isConsumable && (entry.gems > 0 || entry.bp > 0) && token && !creditedTokens.includes(token)) {
+              pendingGems += entry.gems || 0;
+              pendingBp += entry.bp || 0;
+              creditedTokens.push(token);
+              // Consume so this credit does not resurface on a future restore.
+              try { await billing.consumePurchase?.(token); } catch { /* best-effort */ }
             }
-            if (entry && entry.noAds) {
-              onChange({...loadout, noAds: true});
+            if (key === "no_ads" && entry.purchaseState === 1) {
+              noAdsOwned = true;
+              try { await billing.acknowledgePurchase(entry.purchaseToken); } catch { /* ack is best-effort */ }
             }
+          }
+          const next = { ...loadout, gems: loadout.gems + pendingGems, bp: loadout.bp + pendingBp, ...(noAdsOwned && !loadout.noAds ? { noAds: true } : null) };
+          if (pendingGems > 0 || pendingBp > 0 || (noAdsOwned && !loadout.noAds)) onChange(next);
+          if (creditedTokens.length) {
+            try { localStorage.setItem("bb_credited_tokens", JSON.stringify(creditedTokens)); } catch {}
           }
         } catch { /* restore is best-effort; do not block the purchase */ }
         const result = await billing.purchaseGemPack({ packId });
         if (result.status === "completed") {
           if (isNoAds) {
+            // Non-consumable: acknowledge immediately or the billing account
+            // shows "purchased, not delivered".
+            try { await billing.acknowledgePurchase(result.purchaseToken); } catch { /* best-effort */ }
             onChange({...loadout, noAds: true});
           } else {
+            // Consumable: grant, record the token, then consume so it can be
+            // purchased again and won't resurface on restore.
             onChange({
               ...loadout,
               gems: loadout.gems + (result.gems || gems),
               bp: loadout.bp + (result.bp || 0)
             });
+            if (result.purchaseToken) {
+              try {
+                const tokens = JSON.parse(localStorage.getItem("bb_credited_tokens") ?? "[]");
+                if (!tokens.includes(result.purchaseToken)) tokens.push(result.purchaseToken);
+                localStorage.setItem("bb_credited_tokens", JSON.stringify(tokens));
+              } catch { /* storage optional */ }
+              try { await billing.consumePurchase?.(result.purchaseToken); } catch { /* consume is best-effort */ }
+            }
           }
           return;
         }
         if (result.status === "canceled") return;
         throw new Error("Purchase failed");
       } catch (e) {
-        // Fallback for web preview
-        if (isNoAds) {
-          onChange({...loadout, noAds: true});
-        } else if (packId === "watch_rewards_bonus") {
-          onChange({...loadout, gems: loadout.gems + 3, bp: loadout.bp + 400});
-        } else {
-          onChange({...loadout, gems: loadout.gems + gems});
-        }
-        return;
+        // Native billing path: fail closed. Never grant paid entitlements on
+        // an error. Only the web preview (non-native) simulates below.
+        throw e;
       }
     }
-    // Web preview: simulate the purchase
+    // Web preview only (never the native/Play build): simulate the purchase.
     if (isNoAds) {
       onChange({...loadout, noAds: true});
     } else if (packId === "watch_rewards_bonus") {
@@ -1090,7 +1113,7 @@ function LevelClear({stats,onNext,onSkillCharge,onExtraLife,skillChargeState,ext
 }
 function GameOver({stats,isHigh,onRetry,onMenu,onExtraLife,extraLifeState,extraLifeError}:{stats:Stats,isHigh:boolean,onRetry:()=>void,onMenu:()=>void,onExtraLife:()=>void,extraLifeState:"idle"|"loading"|"earned"|"unavailable",extraLifeError:string|null}){
   const survival=stats.mode==="survival"; const challenge= stats.mode==="daily"||stats.mode==="weekly";
-  const canExtraLife = (stats.mode==="campaign"||stats.mode==="survival"||stats.mode==="daily"||stats.mode==="weekly") && extraLifeState !== "earned";
+  const canExtraLife = (stats.mode==="campaign"||stats.mode==="survival") && extraLifeState !== "earned";
   return (
     <Backdrop>
       <div className="panel-arcade anim-pop p-8 w-[460px] flex flex-col items-center gap-4">
@@ -1177,7 +1200,7 @@ function Victory({stats,onRetry,onMenu}:{stats:Stats,onRetry:()=>void,onMenu:()=
               <span className="font-pixel text-[16px] text-neon text-glow-neon">★ NOVA REWARD ★</span>
             </div>
             <div className="text-center">
-              <div className="font-pixel text-[12px] text-flame text-glow-fire">SUPERNOVA PADDLE SKIN UNLOCKED</div>
+              <div className="font-pixel text-[12px] text-flame text-glow-fire">SUPERNOVA BALL SKIN UNLOCKED</div>
               <div className="font-pixel text-[8px] text-dim mt-1">A permanent premium skin — now available in Loadout</div>
               <div className="font-pixel text-[6px] text-neon mt-2">NEW GAME+ AVAILABLE</div>
             </div>
@@ -1242,6 +1265,7 @@ export default function App(){
   const versusFrame=useRef<number>(0);
   const versusLast=useRef<number>(0);
   const versusCleanupRef=useRef<(()=>void)|null>(null);
+  const versusHoldRef=useRef(false);
 
   const handleScreen=useCallback((s:Screen,st?:Stats)=>{
     setScreen(s);
@@ -1249,19 +1273,9 @@ export default function App(){
     trackEvent("screen_view", { screen_name: s, ...(st ? { mode: st.mode, score: st.score } : {}) });
     if(st){
       setStats(st);
-      // Grant gems for daily/weekly victory or level clear
-      if(s==="levelclear" && (st.mode==="daily" || st.mode==="weekly")){
-        const gems = st.mode==="daily" ? 5 : 10;
-        handleGems(gems);
-      }
-      // Grant gems when all quests completed in daily/weekly challenge
-      if(s==="victory" && (st.mode==="daily" || st.mode==="weekly")){
-        const allDone = st.questsDone?.length === 5;
-        if(allDone){
-          const gems = st.mode==="daily" ? 5 : 10;
-          handleGems(gems);
-        }
-      }
+      // Quest gem rewards are awarded authoritatively by the engine
+      // (checkChallengeQuests -> onGems) via the questGemsAwarded flag, so
+      // they are NOT granted again here — that would double-pay on victory.
       setHs(prev=>{
         const next={...prev};
         if(st.mode==="campaign"||st.mode==="custom"){ if(st.score>next.c) next.c=st.score; }
@@ -1286,7 +1300,8 @@ export default function App(){
     });
   },[]);
   // Gems are awarded for boss defeats (Campaign levels 5,10,15,...,100) and
-  // rewarded ads. No real-money path in the client — purchases go through Stripe.
+  // rewarded ads. No real-money path in the client — purchases go through
+  // Google Play Billing on native (PlayBillingPlugin).
   const handleGems=useCallback((amount:number)=>{
     if(amount<=0) return;
     setLoadoutState((prev)=>{
@@ -1336,6 +1351,10 @@ export default function App(){
   },[handleScreen,handleBP]);
 
   const eng=()=>engineRef.current; const ui=()=>eng()?.sfx.ui();
+  // Back button: soft-freeze the active sim while the EXIT dialog is open.
+  const openBack=()=>{ if(versusRef.current){ versusHoldRef.current=true; } else { eng()?.setSoftHold(true); } setConfirmExit(true); };
+  const closeBack=()=>{ setConfirmExit(false); eng()?.releaseSoftHold(); versusHoldRef.current=false; };
+  const exitFromBack=()=>{ closeBack(); if(versusRef.current){ versusCleanupRef.current?.(); versusRef.current=null; setScreen("menu"); } else { ui(); eng()?.toMenu(); } };
   useEffect(()=>{ engineRef.current?.setSkins(loadout.paddle, loadout.ball); },[loadout.paddle, loadout.ball]);
   useEffect(()=>{ engineRef.current?.setShields(loadout.shields ?? 0); },[loadout.shields]);
   useEffect(()=>{ engineRef.current?.applySkillCharges(loadout.skillCharges ?? {}); },[loadout.skillCharges]);
@@ -1349,18 +1368,45 @@ export default function App(){
     }
   }, [loadout.noAds]);
 
+  // Daily cap for rewarded-ad earnings (prevents unbounded farming).
+  // Counts every rewarded watch (gems, BP, skill charges, extra life).
+  const REWARDED_DAILY_CAP = 20;
+  const rewardedToday = () => {
+    try {
+      const raw = localStorage.getItem("bb_rewarded_daily");
+      const rec = raw ? JSON.parse(raw) : { day: "", n: 0 };
+      const today = new Date().toISOString().slice(0, 10);
+      return rec.day === today ? rec.n : 0;
+    } catch { return 0; }
+  };
+  const countRewardedWatch = () => {
+    try {
+      const raw = localStorage.getItem("bb_rewarded_daily");
+      const rec = raw ? JSON.parse(raw) : { day: "", n: 0 };
+      const today = new Date().toISOString().slice(0, 10);
+      localStorage.setItem("bb_rewarded_daily", JSON.stringify({ day: today, n: (rec.day === today ? rec.n : 0) + 1 }));
+    } catch { /* storage optional */ }
+  };
+
   // Watch ad handlers - exposed globally for inline onclick handlers
   const handleWatchGemsAd=useCallback(()=>{
+    if (rewardedToday() >= REWARDED_DAILY_CAP) {
+      console.warn("[Ads] daily rewarded cap reached");
+      return;
+    }
     showGemsRewardAd((result) => {
       if (result.status === "earned" && result.verified && result.gemsAwarded) {
+        countRewardedWatch();
         handleGems(result.gemsAwarded);
       }
     });
   },[handleGems]);
 
   const handleWatchBPAd=useCallback(()=>{
+    if (rewardedToday() >= REWARDED_DAILY_CAP) return;
     showBPAd((result) => {
       if (result.status === "earned") {
+        countRewardedWatch();
         handleBP(400);
       }
     });
@@ -1384,7 +1430,7 @@ export default function App(){
     // Apply layout preference before starting gameplay
     eng()?.applyLayout(loadout.layout);
     // Show interstitial before starting a new run (except versus)
-    if(m!=="versus") showInterstitial().catch(console.error);
+    if(m!=="versus" && !loadout.noAds) showInterstitial().catch(console.error);
     if(m==="campaign") eng()?.startCampaign();
     else if(m==="survival") eng()?.startSiegeSwarm();
     else if(m==="daily") eng()?.startChallenge(getChallenge("daily"));
@@ -1402,6 +1448,7 @@ export default function App(){
     e.setSkins(l.paddle, l.ball);
     versusCleanupRef.current?.();
     versusRef.current = startVersus(l, e.sfx);
+    versusHoldRef.current = false;
     versusEndRef.current = false;
     setScreen("playing");
     setupVersusLoop();
@@ -1471,11 +1518,16 @@ export default function App(){
       const vs = versusRef.current; if(!vs) return;
       const dt = Math.min(0.033, (now - versusLast.current)/1000);
       versusLast.current = now;
-      try {
-        updateVersus(vs, dt, input);
-      } catch (err) { console.error(err); }
+      if (versusHoldRef.current) {
+        // Soft freeze: skip simulation while the BACK dialog is open
+        input.click = false;
+      } else {
+        try {
+          updateVersus(vs, dt, input);
+        } catch (err) { console.error(err); }
+        input.click = false;
+      }
       drawVersus(ctx, vs);
-      input.click = false;
       if (vs.ended && !versusEndRef.current) {
         versusEndRef.current = true;
         // Duel records are score-only: no BP and no Duel match counter in Loadout.
@@ -1543,8 +1595,10 @@ export default function App(){
     const engine = eng();
     if (!engine || engine.screen !== "levelclear") return;
     if (engine.mode !== "campaign" && engine.mode !== "survival") return;
+    if (rewardedToday() >= REWARDED_DAILY_CAP) return;
     showSkillChargeAd((result) => {
       if (result.status === "earned") {
+        countRewardedWatch();
         const nextCharges = {...loadout.skillCharges, [skillId]: (loadout.skillCharges?.[skillId] ?? 0) + 1};
         setLoadoutState({...loadout, skillCharges: nextCharges});
         saveLoadout({...loadout, skillCharges: nextCharges});
@@ -1559,9 +1613,11 @@ export default function App(){
     // Allow extra life on both gameover and levelclear screens
     if (e.screen !== "gameover" && e.screen !== "levelclear") return;
     if (e.mode !== "campaign" && e.mode !== "survival") return;
+    if (rewardedToday() >= REWARDED_DAILY_CAP) return;
     setExtraLifeAdState("loading");
     showExtraLifeAd((result) => {
       if (result.status === "earned") {
+        countRewardedWatch();
         const e = eng();
         if (e) e.reviveLife();
         setExtraLifeAdState("earned");
@@ -1608,7 +1664,7 @@ export default function App(){
 
         {screen==="playing" && !versusRef.current && (
           <>
-            <button onClick={()=>setConfirmExit(true)} className="absolute top-2 left-2 z-10 flex items-center gap-1.5 font-pixel text-[7px] bg-[#0b1022]/90 border border-line text-dim hover:text-ink hover:border-dim px-2.5 py-1.5 backdrop-blur cursor-pointer transition-colors"><IconBack/> BACK</button>
+            <button onClick={openBack} className="absolute top-2 left-2 z-10 flex items-center gap-1.5 font-pixel text-[7px] bg-[#0b1022]/90 border border-line text-dim hover:text-ink hover:border-dim px-2.5 py-1.5 backdrop-blur cursor-pointer transition-colors"><IconBack/> BACK</button>
             <div className="absolute top-2 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
               <div className="font-pixel text-[6px] bg-black/60 border border-line/60 text-dim px-3 py-1.5 backdrop-blur flex items-center gap-2">
                 {eng()?.mode==="campaign"? `LV ${eng()?.level??1}/100` : eng()?.mode==="survival"? `SIEGE PH ${eng()?.phase??1}` : eng()?.mode==="daily"? `DAILY` : eng()?.mode==="weekly"? `WEEKLY` : `CUSTOM`}
@@ -1661,7 +1717,7 @@ export default function App(){
 
         {screen==="playing" && versusRef.current && (
           <>
-            <button onClick={()=>setConfirmExit(true)} className="absolute top-2 left-2 z-10 flex items-center gap-1.5 font-pixel text-[7px] bg-[#0b1022]/90 border border-line text-dim hover:text-ink hover:border-dim px-2.5 py-1.5 backdrop-blur cursor-pointer transition-colors"><IconBack/> BACK</button>
+            <button onClick={openBack} className="absolute top-2 left-2 z-10 flex items-center gap-1.5 font-pixel text-[7px] bg-[#0b1022]/90 border border-line text-dim hover:text-ink hover:border-dim px-2.5 py-1.5 backdrop-blur cursor-pointer transition-colors"><IconBack/> BACK</button>
             <button onClick={toggleMute} title={muted ? "Unmute Duel audio" : "Mute Duel audio"} className="absolute top-2 right-2 z-10 flex items-center gap-1.5 font-pixel text-[7px] bg-[#0b1022]/90 border border-line text-dim hover:text-ink hover:border-neon px-2.5 py-1.5 backdrop-blur cursor-pointer transition-colors"><IconSound off={muted}/>{muted ? "SOUND OFF" : "SOUND ON"}</button>
           </>
         )}
@@ -1689,7 +1745,7 @@ export default function App(){
             onNext={()=>{ui(); eng()?.nextLevel();}}
             onSkillCharge={()=>{
               const firstSkill = SKILL_DEFS[0];
-              if (loadout.skillCharges?.[firstSkill.id] < 7) {
+              if (loadout.skillCharges?.[firstSkill.id] < MAX_SKILL_CHARGES) {
                 requestSkillChargeAd(firstSkill.id);
               }
             }}
@@ -1727,15 +1783,8 @@ export default function App(){
               <h2 className="font-pixel text-[16px] text-blood">EXIT TO MENU?</h2>
               <p className="font-ui text-[12px] text-dim text-center">Your current run will be lost. Progress in Campaign and Siege is not saved mid-run.</p>
               <div className="flex gap-3 w-full">
-                <ABtn color="ghost" onClick={()=>setConfirmExit(false)} className="flex-1 justify-center">KEEP PLAYING</ABtn>
-                <ABtn color="fire" onClick={()=>{
-                  setConfirmExit(false);
-                  if(versusRef.current){
-                    versusCleanupRef.current?.(); versusRef.current=null; setScreen("menu");
-                  } else {
-                    ui(); eng()?.toMenu();
-                  }
-                }} className="flex-1 justify-center"><IconHome/> EXIT</ABtn>
+                <ABtn color="ghost" onClick={closeBack} className="flex-1 justify-center">KEEP PLAYING</ABtn>
+                <ABtn color="fire" onClick={exitFromBack} className="flex-1 justify-center"><IconHome/> EXIT</ABtn>
               </div>
             </div>
           </Backdrop>

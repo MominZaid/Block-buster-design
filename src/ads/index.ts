@@ -5,6 +5,7 @@ import { GEM_PACKS, GEMS_PER_REWARDED_AD } from "../game/gems";
 /** Keep these IDs in .env.local; VITE_ values are public in the built app. */
 export const AD_UNITS = {
   banner: import.meta.env.VITE_ADMOB_BANNER_ID ?? "",
+  interstitial: import.meta.env.VITE_ADMOB_INTERSTITIAL_ID ?? "",
   rewarded: {
     gems: import.meta.env.VITE_ADMOB_GEMS_REWARDED_ID ?? "",
     extraLife: import.meta.env.VITE_ADMOB_EXTRA_LIFE_REWARDED_ID ?? "",
@@ -46,6 +47,9 @@ interface AdMobPlugin {
   hideBanner(): Promise<BannerResult>;
   isRewardedReady(options: { placement: RewardedPlacement }): Promise<{ ready: boolean; placement: RewardedPlacement }>;
   isInterstitialReady(): Promise<{ ready: boolean }>;
+  /** Load-only preloads: fetch an ad in the background, never show it. */
+  loadInterstitial?(): Promise<{ status: string }>;
+  loadRewardedPlacement?(options: { placement: RewardedPlacement }): Promise<{ status: string; placement: RewardedPlacement }>;
   addListener(eventName: "rewardedAdEarned", listener: (data: RewardedAdResult) => void): Promise<{ remove: () => void }>;
 }
 
@@ -100,21 +104,24 @@ export async function initAds(): Promise<void> {
   // Push ad unit IDs from .env.local
   await plugin.setAdUnitIds({
     banner: AD_UNITS.banner || undefined,
+    interstitial: AD_UNITS.interstitial || undefined,
     rewarded: AD_UNITS.rewarded.gems || undefined,
     extraLife: AD_UNITS.rewarded.extraLife || undefined,
     bp: AD_UNITS.rewarded.bp || undefined,
     skillCharge: AD_UNITS.rewarded.skillCharge || undefined,
   });
 
-  // Preload all rewarded placements
-  await plugin.showRewardedAd({ placement: "gems" }).catch(() => {}); // triggers load
-  await plugin.showRewardedAd({ placement: "extraLife" }).catch(() => {}); // triggers load
-  await plugin.showRewardedAd({ placement: "bp" }).catch(() => {}); // triggers load
-  await plugin.showRewardedAd({ placement: "skillCharge" }).catch(() => {}); // triggers load
+  // Preload with load-only native calls — these fetch ads in the background
+  // and NEVER display one. (showRewardedAd/showInterstitial would show.)
+  await plugin.loadInterstitial?.().catch(() => {});
+  for (const p of ["gems", "extraLife", "bp", "skillCharge"] as const) {
+    await plugin.loadRewardedPlacement?.({ placement: p }).catch(() => {});
+  }
 
   // Listen for rewarded ad events from native (emitted ONLY via OnUserEarnedRewardListener)
   if (!rewardedListenerRemover) {
     const { remove } = await plugin.addListener("rewardedAdEarned", (data: RewardedAdResult) => {
+      console.log("[Ads] Received rewardedAdEarned from native:", data);
       // Dispatch to game layer
       window.dispatchEvent(new CustomEvent("bb-rewarded-ad-earned", { detail: data }));
     });
@@ -154,6 +161,12 @@ export async function requestRewardedAd(
 }
 
 /** Show the selected rewarded placement using the Capacitor plugin. */
+/** Transaction IDs of rewarded ads already granted this session.
+ *  The native plugin can report the same earned event more than once
+ *  (event + resolving call), so a second delivery of the same
+ *  transactionId is dropped instead of granting the reward twice. */
+const grantedRewards = new Set<string>();
+
 export function showRewardedAd(
   placement: RewardedPlacement,
   onComplete: (result: RewardedAdResult) => void,
@@ -161,52 +174,93 @@ export function showRewardedAd(
 ): void {
   const adUnitId = getRewardedAdUnitId(placement);
   if (!adUnitId) {
+    console.warn(`[Ads] Missing AdMob unit ID for ${placement}`);
     onComplete({ status: "unavailable", placement });
     return;
   }
 
   const plugin = getPlugin();
   if (!plugin) {
-    // Development fallback
+    // Development fallback (stripped from production builds: DEV is false
+    // there). Never used to grant paid entitlements.
     if (import.meta.env.DEV || import.meta.env.MODE === "development") {
+      console.log(`[Ads] DEV fallback: simulating rewarded ad for ${placement}`);
       setTimeout(() => {
         onComplete({ ...makeRewardResult(placement, true, `test_${Date.now()}`, skillId) });
       }, 500);
       return;
     }
+    console.warn(`[Ads] No AdMob plugin available`);
     onComplete({ status: "unavailable", placement });
     return;
   }
 
-  // One-shot listener for this specific show call
+  // Exactly one settlement per ad transaction. Native result + the
+  // rewardedAdEarned event can arrive in either order; the first terminal
+  // result wins, and the second is dropped.
+  let settled = false;
+  const timers: number[] = [];
+  const cleanup = () => {
+    window.removeEventListener("bb-rewarded-ad-earned", handleEarned);
+    timers.forEach(t => clearTimeout(t));
+  };
+  const finish = (result: RewardedAdResult) => {
+    if (settled) return;
+    settled = true;
+    cleanup();
+    // Trusted, verified reward only: dedupe by transactionId so the same
+    // event delivered twice (event + resolving call, or a reload race)
+    // can never grant the reward twice.
+    if (result.status === "earned" && result.verified && result.transactionId) {
+      if (grantedRewards.has(result.transactionId)) {
+        console.warn(`[Ads] duplicate reward transaction ${result.transactionId} dropped`);
+        onComplete({ ...result, status: "unavailable" });
+        return;
+      }
+      grantedRewards.add(result.transactionId);
+    }
+    onComplete(result);
+  };
+
   const handleEarned = (e: Event) => {
     const data = (e as CustomEvent).detail as RewardedAdResult;
-    if (data.placement === placement) {
-      window.removeEventListener("bb-rewarded-ad-earned", handleEarned);
-      onComplete(data);
+    if (data.placement === placement && data.status === "earned" && data.verified) {
+      finish(data);
     }
   };
   window.addEventListener("bb-rewarded-ad-earned", handleEarned);
 
-  // Show the ad; native plugin will emit rewardedAdEarned via OnUserEarnedRewardListener
+  // Timeout fallback (ads shouldn't take forever)
+  timers.push(window.setTimeout(() => {
+    finish({ status: "unavailable", placement });
+  }, 120000));
+
+  // Show the ad; settle on whichever terminal result arrives first.
   plugin.showRewardedAd({ placement, skillId }).then((result: RewardedAdResult) => {
-    // If the native call resolves immediately (unavailable/error), handle it
-    if (result.status !== "earned" && result.status !== "loading") {
-      window.removeEventListener("bb-rewarded-ad-earned", handleEarned);
-      onComplete(result);
+    // "loading" means the ad started; the event/timeout settles it.
+    if (result.status === "loading") return;
+    if (result.status === "earned") {
+      // Native resolved immediately with the reward — settle it.
+      finish(result);
+    } else {
+      finish(result); // unavailable / error
     }
-    // If status is "loading" or "earned", the event listener will handle the final result
-  }).catch(() => {
-    window.removeEventListener("bb-rewarded-ad-earned", handleEarned);
-    onComplete({ status: "unavailable", placement });
+  }).catch((err) => {
+    console.error(`[Ads] showRewardedAd native error for ${placement}:`, err);
+    finish({ status: "unavailable", placement });
   });
 }
 
-/** Preload interstitial ad. */
+/** Preload the interstitial. Load-only: never displays an ad. */
 export async function preloadInterstitial(): Promise<void> {
   const plugin = getPlugin();
   if (!plugin) return;
-  await plugin.showInterstitial().catch(() => {});
+  if (plugin.loadInterstitial) {
+    await plugin.loadInterstitial().catch(() => {});
+    return;
+  }
+  // Older native build without loadInterstitial: loading is implicit in the
+  // init flow; still never *show* here.
 }
 
 /** Show an interstitial ad. */

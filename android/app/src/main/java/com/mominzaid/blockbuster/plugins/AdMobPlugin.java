@@ -22,34 +22,37 @@ public class AdMobPlugin extends Plugin {
 
     private static final String TAG = "AdMobPlugin";
 
+    // No test-ID fallbacks: a placement without a configured production unit
+    // is simply disabled (load/show report "unavailable"). Test ads for real
+    // users violate AdMob policy.
     // Interstitial
     private InterstitialAd interstitialAd;
-    private String interstitialAdUnitId = "ca-app-pub-3940256099942544/1033173712"; // Test ID
+    private String interstitialAdUnitId;
     private PluginCall interstitialCall;
 
     // Rewarded (gems)
     private RewardedAd rewardedAd;
-    private String rewardedAdUnitId = "ca-app-pub-3940256099942544/5224354917"; // Test ID
+    private String rewardedAdUnitId;
     private PluginCall rewardedCall;
 
     // Rewarded (extra life)
     private RewardedAd extraLifeRewardedAd;
-    private String extraLifeAdUnitId = "ca-app-pub-3940256099942544/5224354917"; // Test ID
+    private String extraLifeAdUnitId;
     private PluginCall extraLifeCall;
 
     // Rewarded (BP)
     private RewardedAd bpRewardedAd;
-    private String bpAdUnitId = "ca-app-pub-3940256099942544/5224354917"; // Test ID
+    private String bpAdUnitId;
     private PluginCall bpCall;
 
     // Rewarded (skill charge)
     private RewardedAd skillRewardedAd;
-    private String skillAdUnitId = "ca-app-pub-3940256099942544/5224354917"; // Test ID
+    private String skillAdUnitId;
     private PluginCall skillCall;
 
     // Banner
     private AdView bannerAd;
-    private String bannerAdUnitId = "ca-app-pub-3940256099942544/6300978111"; // Test ID
+    private String bannerAdUnitId;
 
     @PluginMethod
     public void initialize(PluginCall call) {
@@ -89,6 +92,7 @@ public class AdMobPlugin extends Plugin {
     // --- Interstitial ---
 
     private void loadInterstitialAd() {
+        if (interstitialAdUnitId == null || interstitialAdUnitId.isEmpty()) return; // placement disabled
         getActivity().runOnUiThread(() -> {
             InterstitialAd.load(getContext(), interstitialAdUnitId, new AdRequest.Builder().build(), new InterstitialAdLoadCallback() {
                 @Override
@@ -157,6 +161,7 @@ public class AdMobPlugin extends Plugin {
         } else {
             adUnitId = rewardedAdUnitId; // gems
         }
+        if (adUnitId == null || adUnitId.isEmpty()) return; // placement disabled
         getActivity().runOnUiThread(() -> {
             RewardedAd.load(getContext(), adUnitId, new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
                 @Override
@@ -326,10 +331,24 @@ public class AdMobPlugin extends Plugin {
         }
 
         activity.runOnUiThread(() -> {
+            if (bannerAdUnitId == null || bannerAdUnitId.isEmpty()) {
+                call.resolve(new JSObject().put("status", "unavailable"));
+                return;
+            }
             if (bannerAd == null) {
                 bannerAd = new AdView(activity);
                 bannerAd.setAdUnitId(bannerAdUnitId);
                 bannerAd.setAdSize(com.google.android.gms.ads.AdSize.BANNER);
+                // Attach to the window so the banner is actually visible.
+                // Positioned at the bottom edge, above the navigation bar.
+                android.view.ViewGroup root =
+                    (android.view.ViewGroup) activity.findViewById(android.R.id.content);
+                android.widget.FrameLayout.LayoutParams lp =
+                    new android.widget.FrameLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                        android.view.Gravity.BOTTOM);
+                root.addView(bannerAd, lp);
             }
 
             bannerAd.loadAd(new AdRequest.Builder().build());
@@ -348,5 +367,33 @@ public class AdMobPlugin extends Plugin {
     @PluginMethod
     public void isInterstitialReady(PluginCall call) {
         call.resolve(new JSObject().put("ready", interstitialAd != null));
+    }
+
+    // --- Load-only preloads: never show an ad, just fetch one in the
+    // background so a later show() is immediate. Safe to call on init. ---
+
+    @PluginMethod
+    public void loadInterstitial(PluginCall call) {
+        if (interstitialAdUnitId == null || interstitialAdUnitId.isEmpty()) {
+            call.resolve(new JSObject().put("status", "disabled"));
+            return;
+        }
+        loadInterstitialAd();
+        call.resolve(new JSObject().put("status", "loading"));
+    }
+
+    @PluginMethod
+    public void loadRewardedPlacement(PluginCall call) {
+        String placement = call.getString("placement", "gems");
+        String unitId = placement.equals("extraLife") ? extraLifeAdUnitId
+            : placement.equals("bp") ? bpAdUnitId
+            : placement.equals("skillCharge") ? skillAdUnitId
+            : rewardedAdUnitId;
+        if (unitId == null || unitId.isEmpty()) {
+            call.resolve(new JSObject().put("status", "disabled").put("placement", placement));
+            return;
+        }
+        loadRewardedAd(placement);
+        call.resolve(new JSObject().put("status", "loading").put("placement", placement));
     }
 }
