@@ -1,10 +1,33 @@
 // Tiny synthesized arcade sound engine (no assets).
 // Also supports external WAV files from /public/audio/ via HTMLAudioElement.
 
+// Musical brick mapping: one key (C), pentatonic scale so any note blend stays pleasant.
+type BrickTimbre = { kind: string; degree: number; octave: number; type: OscillatorType; vol: number };
+const PENTATONIC = [0, 2, 4, 7, 9]; // scale degrees (C D E G A)
+const C4 = 261.63;
+const BRICK_TIMBRES: BrickTimbre[] = [
+  { kind: "normal",    degree: 0, octave: 1, type: "triangle",  vol: 0.34 },
+  { kind: "poison",    degree: 1, octave: 1, type: "sawtooth",  vol: 0.26 },
+  { kind: "armor",     degree: 2, octave: 0, type: "square",    vol: 0.22 },
+  { kind: "shielder",  degree: 3, octave: 1, type: "sine",      vol: 0.30 },
+  { kind: "spitter",   degree: 4, octave: 1, type: "square",    vol: 0.26 },
+  { kind: "sniper",    degree: 1, octave: 2, type: "sine",      vol: 0.24 },
+  { kind: "healer",    degree: 3, octave: 2, type: "sine",      vol: 0.26 },
+  { kind: "suicide",   degree: 4, octave: 0, type: "sawtooth",  vol: 0.30 },
+  { kind: "boss",      degree: 2, octave: -1, type: "sawtooth", vol: 0.36 },
+  { kind: "cursed",    degree: 2, octave: 1, type: "square",    vol: 0.24 },
+];
+function noteFreq(degree: number, octave: number): number {
+  const semis = PENTATONIC[((degree % 5) + 5) % 5] + 12 * Math.floor(degree / 5);
+  return C4 * Math.pow(2, octave + semis / 12);
+}
+
 export class Sfx {
   private ac: AudioContext | null = null;
   private master: GainNode | null = null;
   muted = false;
+  musicalBricks = true;
+  private noteTimes: number[] = []; // recent brick-note timestamps for rate limiting
 
   // External WAV files (preloaded for instant playback)
   private suicideBonkSounds: HTMLAudioElement[] = []; // suicide brick hit sounds (3 variants)
@@ -151,6 +174,26 @@ export class Sfx {
     const f = 320 + Math.min(24, n) * 38;
     this.tone(f, f * 1.5, 0.08, "triangle", 0.5);
     this.noise(0.05, 0.1, 2600);
+  }
+  /** Musical brick note: maps brick kind to a pentatonic tone; rate-limited so
+   *  multiball blends into a phrase instead of chaos. One call per real brick hit. */
+  brickNote(kind: string, row = 0, chainN = 0) {
+    if (!this.musicalBricks || this.muted) return;
+    if (!this.ac || !this.master) return;
+    const now = this.ac.currentTime;
+    // Rate limit: max 4 notes per 90ms window; drop oldest, keep newest
+    this.noteTimes = this.noteTimes.filter((t) => now - t < 0.09);
+    if (this.noteTimes.length >= 4) return;
+    this.noteTimes.push(now);
+    const timbre = BRICK_TIMBRES.find((b) => b.kind === kind) ?? BRICK_TIMBRES[0];
+    // Row nudges the scale degree (deterministic, not random); chain adds sparkle octave
+    const degree = timbre.degree + (Math.abs(Math.floor(row)) % 3);
+    const octave = timbre.octave + (chainN > 4 ? 1 : 0);
+    const f = noteFreq(degree, octave);
+    const dur = kind === "boss" ? 0.22 : 0.16;
+    this.tone(f, f, dur, timbre.type, timbre.vol);
+    // Soft attack transient, quieter than the old impact beep
+    this.noise(0.03, 0.05, 3000);
   }
   armor() {
     this.tone(120, 85, 0.09, "square", 0.32);

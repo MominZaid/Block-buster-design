@@ -109,6 +109,10 @@ export interface Brick {
   move: { baseY: number; amp: number; speed: number; ph: number } | null;
   color: string;
   edge: string;
+  /** Armor vulnerability window: when > 0, HP is temporarily reduced to 1 for visual/glow effect */
+  armorGlowT?: number;
+  /** Original HP of armor brick, stored when vulnerability window triggers */
+  armorOriginalHp?: number;
 }
 
 export interface Ball {
@@ -120,6 +124,9 @@ export interface Ball {
   stickyT: number;
   dead: boolean;
   trail: { x: number; y: number }[];
+  ghost?: boolean; // ghost ball from Echo Hex - cannot damage bricks, paddle, or projectiles
+  /** Track which brick was last hit to prevent multi-damage from enlarged collision on shielders */
+  lastHitBrick?: Brick;
 }
 
 export type PowerKind =
@@ -136,7 +143,6 @@ export type PowerKind =
   | "fast"
   | "shrink"
   | "poison"
-  | "chaos"
   | "gravity"
   | "invisible"
   | "teleport"
@@ -144,8 +150,6 @@ export type PowerKind =
   | "invert"
   | "frag"
   | "shield"
-  | "nova"
-  | "dilate"
   | "thunder"
   | "blackhole"
   | "toxic"
@@ -167,9 +171,14 @@ export type PowerKind =
   | "grease"
   | "tiny"
   | "twopaddle"
-  | "stickybad"
   | "heavy"
-  | "ballshrink";
+  | "ballshrink"
+  // New curse effects
+  | "jinx"
+  | "doomspreader"
+  | "echo"
+  | "echohex"
+  | "shifter";
 
 export type Rarity = "common" | "rare" | "epic";
 
@@ -303,7 +312,6 @@ export const POWERS: Record<PowerKind, PowerMeta> = {
   fast: { name: "FAST BALL", tag: "F!", color: "#ff7a2e", good: false, duration: 7 },
   shrink: { name: "SHRINK", tag: "SH", color: "#ff4d4d", good: false, duration: 7 },
   poison: { name: "POISON", tag: "PO", color: "#4dff7c", good: false, duration: 7 },
-  chaos: { name: "CHAOS", tag: "CH", color: "#ff2ea6", good: false, duration: 7 },
   gravity: { name: "GRAVITY", tag: "GV", color: "#ffa02e", good: false, duration: 7 },
   invisible: { name: "INVISIBLE", tag: "IV", color: "#9aa7ff", good: false, duration: 7 },
   teleport: { name: "TELEPORT", tag: "TP", color: "#ff2ea6", good: false, duration: 7 },
@@ -311,8 +319,6 @@ export const POWERS: Record<PowerKind, PowerMeta> = {
   invert: { name: "INVERTED", tag: "IN", color: "#ff8833", good: false, duration: 7 },
   frag: { name: "FRAGMENTED", tag: "FR", color: "#c46bff", good: false, duration: 7 },
   shield: { name: "SHIELD", tag: "SD", color: "#58c9ff", good: true, duration: 7 },
-  nova: { name: "NOVA BLAST", tag: "NB", color: "#ffd23e", good: true, duration: 7 },
-  dilate: { name: "TIME DILATE", tag: "TD", color: "#7ef0ff", good: true, duration: 7 },
   thunder: { name: "THUNDER BALL", tag: "TD", color: "#ffe95c", good: true, duration: 7 },
   blackhole: { name: "BLACK HOLE", tag: "BH", color: "#9b4dff", good: true, duration: 2.5 },
   toxic: { name: "TOXIC CLOUD", tag: "TX", color: "#8dff4d", good: true, duration: 7 },
@@ -334,23 +340,28 @@ export const POWERS: Record<PowerKind, PowerMeta> = {
   grease: { name: "GREASED PADDLE", tag: "GR", color: "#ffd23e", good: false, duration: 7 },
   tiny: { name: "TINY PADDLE", tag: "TY", color: "#ff9d2e", good: false, duration: 7 },
   twopaddle: { name: "SPLIT PADDLE", tag: "2P", color: "#ff4d6d", good: false, duration: 7 },
-  stickybad: { name: "PRANK BALL CURSE", tag: "SB", color: "#c44dff", good: false, duration: 7 },
   heavy: { name: "HEAVY BALL", tag: "HV", color: "#8a93a8", good: false, duration: 7 },
   ballshrink: { name: "SHRINKING BALL", tag: "SB2", color: "#7ef0ff", good: false, duration: 7 },
+  // New curse effects
+  jinx: { name: "JINX BRICK", tag: "JX", color: "#ff2ea6", good: false, duration: 5 },
+  doomspreader: { name: "DOOM SPREADER", tag: "DS", color: "#8a2035", good: false, duration: 10 },
+  echo: { name: "ECHO CURSE", tag: "EC", color: "#c44dff", good: false, duration: 5 },
+  echohex: { name: "ECHO HEX", tag: "EH", color: "#c44dff", good: false, duration: 5 },
+  shifter: { name: "SHIFTER", tag: "SF", color: "#ff2ea6", good: false, duration: 7 },
 };
 
 export const RARITY: Partial<Record<PowerKind, Rarity>> = {
   hammer: "common", cannon: "common", drill: "common", tag: "common", golden: "common", helper: "common",
   beam: "rare", chain: "rare", acid: "rare", bbomb: "rare", igniter: "rare", shrinkray: "rare",
-  meteor: "epic", freeze: "epic", nova: "epic",
+  meteor: "epic", freeze: "epic", thunder: "epic",
 };
 export const RARITY_COLOR: Record<Rarity, string> = { common: "#8fa3cc", rare: "#3ef2ff", epic: "#ffd23e" };
 
 export const GOOD_POOL: PowerKind[] = [
-  "wide","multi","slow","magnet","bomb","split","sticky","shield","dilate","thunder","toxic","burst","helper",
+  "wide","multi","slow","magnet","bomb","split","sticky","shield","thunder","toxic","burst","helper",
   "hammer","cannon","drill","tag","golden",
   "beam","chain","acid","bbomb","igniter","shrinkray",
-  "meteor","freeze","nova", "trajectory",
+  "meteor","freeze","thunder",
 ];
 // weighted draw by rarity
 export function rollGoodPower(): PowerKind {
@@ -362,15 +373,19 @@ export function rollGoodPower(): PowerKind {
 }
 /** Every negative power-up is available in every challenge. */
 export const BAD_POOL: PowerKind[] = [
-  "fast","shrink","poison","chaos","gravity","teleport","blind","invert","frag",
-  "grease","tiny","twopaddle","stickybad","heavy","ballshrink",
+  "fast","shrink","poison","gravity","teleport","blind","invert","frag",
+  "grease","tiny","twopaddle","heavy","ballshrink",
+  // New curse effects
+  "jinx","doomspreader","echo","echohex","shifter"
 ];
 export const DUEL_CURSES: PowerKind[] = [
-  "grease","tiny","twopaddle","stickybad","heavy","ballshrink","invert","poison","chaos","frag","fast","shrink","gravity","teleport","blind",
+  "grease","tiny","twopaddle","heavy","ballshrink","invert","poison","gravity","teleport","blind",
+  // New curse effects
+  "jinx","doomspreader","echo","echohex","shifter"
 ];
 
 export interface FxState {
-  wide: number; slow: number; magnet: number; freeze: number; trajectory: number; fast: number; shrink: number; poison: number; chaos: number; chaosTick: number; gravity: number; invisible: number; dilate: number; thunder: number; blind: number; invert: number; frag: number;
+  wide: number; slow: number; magnet: number; freeze: number; trajectory: number; fast: number; shrink: number; poison: number; gravity: number; invisible: number; thunder: number; blind: number; invert: number; frag: number;
   /** tilt: world tilt effect when prism laser hits paddle (radians) */
   tilt: number;
   /** helper: extra rescue paddle for a limited window. */
@@ -385,17 +400,38 @@ export interface FxState {
   tiny: number;
   /** twopaddle: paddle splits into two mini paddles that cannot overlap. */
   twopaddle: number;
-  /** stickybad: ball sticks to the paddle and launches in a random direction. */
-  stickybad: number;
   /** heavy: ball falls faster and ignores shallow bounce angles. */
   heavy: number;
   /** ballshrink: the ball itself shrinks and is harder to track. */
   ballshrink: number;
+  /** jinx: curse orb that applies random short curse on catch. */
+  jinx: number;
+  /** doomspreader: replaces bricks with sniper/shooter for limited time. */
+  doomspreader: number;
+  /** echo: repeats last negative effect when brick destroyed. */
+  echo: number;
+  /** echohex: creates ghost ball that distracts but can't damage. */
+  echohex: number;
+  /** shifter: on catch, 5 random normal bricks mutate into sniper/spitter shooters. */
+  shifter: number;
 }
 export const emptyFx = (): FxState => ({
-  wide:0,slow:0,magnet:0,freeze:0,trajectory:0,fast:0,shrink:0,poison:0,chaos:0,chaosTick:0,gravity:0,invisible:0,dilate:0,thunder:0,blind:0,invert:0,frag:0,
-  helper:0,grease:0,stun:0,teleport:0,tiny:0,twopaddle:0,stickybad:0,heavy:0,ballshrink:0,tilt:0,
+  wide:0,slow:0,magnet:0,freeze:0,trajectory:0,fast:0,shrink:0,poison:0,gravity:0,invisible:0,thunder:0,blind:0,invert:0,frag:0,
+  helper:0,grease:0,stun:0,teleport:0,tiny:0,twopaddle:0,heavy:0,ballshrink:0,tilt:0,
+  jinx:0,doomspreader:0,echo:0,echohex:0,shifter:0,
 });
+
+/** Rounded rectangle helper for canvas drawing. Clamps radius to half width/height. */
+export function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
+}
 
 export interface Stats {
   score: number; mode: Mode; level: number; phase: number; time: number; bricks: number; maxCombo: number;
@@ -458,6 +494,9 @@ export const BOSSES: Record<BossId, BossDef> = {
   berserker:   { id:"berserker",   name:"THE BERSERKER",     color:"#ff4d6d", edge:"#8a2035", baseHp:960, attacks:["berserkerRain","berserkerLaser","summon"], subtitle:"ENRAGED ASSAULT" },
 };
 export const BOSS_ORDER: BossId[] = ["prism","glitch","gridbreaker"];
+
+// Phase 3 bosses that can be summoned by Colossus and Berserker
+export const PHASE_3_BOSSES: BossId[] = ["prism","glitch","gridbreaker","berserker"];
 
 // Campaign is 100 levels — bosses every 5 levels (5,10,15...100).
 export function bossForLevel(lvl: number): BossDef {

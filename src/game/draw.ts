@@ -1,21 +1,10 @@
 import type { Engine } from "./engine";
 import type { FxState, PowerKind } from "./core";
-import { W, H, SC, PADDLE_Y, SHIELD_Y, HELPER_Y, PADDLE_H, BALL_R, MAX_HEAT, MAGMA_CHARGE_TIME, MAGMA_DURATION, POWERS, RARITY, RARITY_COLOR, fmtTime, BOSS_MOCK_DURATION, MAPS, rand } from "./core";
+import { W, H, SC, PADDLE_Y, SHIELD_Y, HELPER_Y, PADDLE_H, BALL_R, MAX_HEAT, MAGMA_CHARGE_TIME, MAGMA_DURATION, POWERS, RARITY, RARITY_COLOR, fmtTime, BOSS_MOCK_DURATION, MAPS, rand, rr } from "./core";
 import { LEVEL_NAMES, CAMPAIGN_LEVELS } from "./levels";
 import { drawPaddleSkin, drawBallSkin, drawPremiumAuraPaddle, drawPremiumAuraBall, isPremiumPaddle, isPremiumBall } from "./skins";
 
 const PX = '"Press Start 2P", monospace';
-
-function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  const rad = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + rad, y);
-  ctx.arcTo(x + w, y, x + w, y + h, rad);
-  ctx.arcTo(x + w, y + h, x, y + h, rad);
-  ctx.arcTo(x, y + h, x, y, rad);
-  ctx.arcTo(x, y, x + w, y, rad);
-  ctx.closePath();
-}
 
 function heart(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string) {
   ctx.fillStyle = color;
@@ -190,6 +179,28 @@ function drawBricks(ctx: CanvasRenderingContext2D, e: Engine) {
       ctx.lineWidth = 1;
       rr(ctx, b.x + 1.5, b.y + 1.5, b.w - 3, b.h - 3, 4);
       ctx.stroke();
+
+      // Armor vulnerability glow: pulsing white-blue when armorGlowT > 0
+      if ((b.armorGlowT ?? 0) > 0) {
+        const pulse = 0.5 + 0.5 * Math.sin(e.t * 12);
+        const alpha = 0.4 + 0.3 * pulse;
+        ctx.strokeStyle = `rgba(150,220,255,${alpha})`;
+        ctx.lineWidth = 3;
+        rr(ctx, b.x - 2, b.y - 2, b.w + 4, b.h + 4, 6);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(255,255,255,${0.3 + 0.2 * pulse})`;
+        ctx.lineWidth = 1.5;
+        rr(ctx, b.x - 4, b.y - 4, b.w + 8, b.h + 8, 8);
+        ctx.stroke();
+      }
+
+      // Shielder-style pulsing cyan ring (moved from shielder to armor)
+      const shieldPulse = 0.45 + 0.25 * Math.sin(e.t * 4 + b.seed);
+      ctx.strokeStyle = `rgba(150,220,255,${shieldPulse})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(b.x + b.w / 2, b.y + b.h / 2, b.w * 0.36, 0, Math.PI * 2);
+      ctx.stroke();
     }
 
     if (b.kind === "poison" || b.cursed) {
@@ -200,13 +211,6 @@ function drawBricks(ctx: CanvasRenderingContext2D, e: Engine) {
       ctx.stroke();
     }
 
-    if (b.kind === "shielder") {
-      ctx.strokeStyle = `rgba(150,220,255,${0.45 + 0.25 * Math.sin(e.t * 4 + b.seed)})`;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(b.x + b.w / 2, b.y + b.h / 2, b.w * 0.36, 0, Math.PI * 2);
-      ctx.stroke();
-    }
 
     if (b.kind === "spitter") {
       ctx.fillStyle = "#3a1408";
@@ -284,13 +288,16 @@ function drawBricks(ctx: CanvasRenderingContext2D, e: Engine) {
         ctx.fillStyle = eyePulse ? "#ffd23e" : "#ff3d3d";
       }
       // hp bar
-      const bw = b.w - 40;
+      const bw = Math.max(0, b.w - 40);
       const ratio = Math.max(0, b.hp / b.maxHp);
-      ctx.fillStyle = "rgba(10,4,10,0.9)";
-      rr(ctx, b.x + 20, b.y - 16, bw, 9, 4);
-      ctx.fill();
-      ctx.fillStyle = bid==="eclipse"? "#3ef2ff" : ratio > 0.5 ? bossColor : ratio > 0.25 ? "#ff7a1f" : "#ff2ea6";
-      rr(ctx, b.x + 20, b.y - 16, Math.max(4, bw * ratio), 9, 4);
+      if (bw > 0) {
+        ctx.fillStyle = "rgba(10,4,10,0.9)";
+        rr(ctx, b.x + 20, b.y - 16, bw, 9, 4);
+        ctx.fill();
+        ctx.fillStyle = bid==="eclipse"? "#3ef2ff" : ratio > 0.5 ? bossColor : ratio > 0.25 ? "#ff7a1f" : "#ff2ea6";
+        rr(ctx, b.x + 20, b.y - 16, Math.max(4, bw * ratio), 9, 4);
+        ctx.fill();
+      }
       ctx.fill();
       // segments
       ctx.strokeStyle = "rgba(0,0,0,0.5)";
@@ -449,6 +456,19 @@ function drawBalls(ctx: CanvasRenderingContext2D, e: Engine) {
         : 0,
       thunder: e.fx.thunder > 0,
     });
+  }
+
+  // Draw ghost balls from Echo Hex (semi-transparent, no trail)
+  if(e.ghostBalls.length > 0){
+    const ghostAlpha = 0.35;
+    const ghostR = r * 0.85;
+    ctx.globalAlpha = ghostAlpha;
+    ctx.fillStyle = "#c44dff";
+    for(const ghost of e.ghostBalls){
+      if(ghost.dead) continue;
+      ctx.beginPath(); ctx.arc(ghost.x, ghost.y, ghostR, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
   }
 }
 
@@ -804,10 +824,8 @@ function drawChips(ctx: CanvasRenderingContext2D, e: Engine) {
     { key: "fast", fallbackName: "FAST", color: "#ff7a2e" },
     { key: "shrink", fallbackName: "SHRINK", color: "#ff4d4d" },
     { key: "poison", fallbackName: "POISON", color: "#4dff7c" },
-    { key: "chaos", fallbackName: "CHAOS", color: "#ff2ea6" },
     { key: "gravity", fallbackName: "GRAVITY", color: "#ffa02e" },
     { key: "invisible", fallbackName: "INVISIBLE", color: "#9aa7ff" },
-    { key: "dilate", fallbackName: "DILATE", color: "#7ef0ff" },
     { key: "thunder", fallbackName: "THUNDER", color: "#ffe95c" },
     { key: "blind", fallbackName: "BLIND", color: "#8a93a8" },
     { key: "invert", fallbackName: "INVERT", color: "#ff8833" },
@@ -817,9 +835,13 @@ function drawChips(ctx: CanvasRenderingContext2D, e: Engine) {
     { key: "teleport", fallbackName: "TELEPORT", color: "#ff2ea6" },
     { key: "tiny", fallbackName: "TINY", color: "#ff9d2e" },
     { key: "twopaddle", fallbackName: "SPLIT", color: "#ff4d6d" },
-    { key: "stickybad", fallbackName: "PRANK", color: "#c44dff" },
     { key: "heavy", fallbackName: "HEAVY", color: "#8a93a8" },
-    { key: "ballshrink", fallbackName: "MINI", color: "#7ef0ff" },
+    { key: "ballshrink", fallbackName: "SB2", color: "#7ef0ff" },
+    { key: "jinx", fallbackName: "JX", color: "#ff2ea6" },
+    { key: "doomspreader", fallbackName: "DS", color: "#8a2035" },
+    { key: "echo", fallbackName: "EC", color: "#c44dff" },
+    { key: "echohex", fallbackName: "EH", color: "#c44dff" },
+    { key: "shifter", fallbackName: "SF", color: "#ff2ea6" },
     { key: "helper", fallbackName: "HELPER", color: "#7cff4d" },
     { key: "tilt", fallbackName: "TILT", color: "#7ef0ff" },
   ];
@@ -890,40 +912,23 @@ function drawChips(ctx: CanvasRenderingContext2D, e: Engine) {
   const maxChipWidth = (chips: { label: string; color: string }[]) =>
     chips.length > 0 ? Math.max(...chips.map(c => c.label.length * 7 + 14)) : 0;
 
-  // Position: Helpful effects at bottom-center for both layouts
-  // Curse effects at vertical center-right for desktop, bottom-center for mobile
-  if (e.layout === "desktop") {
-    // Desktop: helpful at bottom-center
-    if (helpfulChips.length > 0) {
-      const yBase = H - 20;
-      const xPos = W / 2 - (helpfulChips[0].label.length * 7 + 14) / 2;
-      drawChipStack(helpfulChips, xPos, yBase);
-    }
-    // Curse chips at vertical center-right (stacked within canvas bounds)
-    if (curseChips.length > 0) {
-      const chipH = 16;
-      const gap = 6;
-      const totalHeight = curseChips.length * (chipH + gap) - gap;
-      const maxW = maxChipWidth(curseChips);
-      // Position so the widest chip fits with 14px right padding
-      const xPos = W - 14 - maxW;
-      // Center vertically: start from middle, going up
-      // Clamp to stay within canvas bounds
-      const startY = Math.max(chipH, Math.min(H - chipH - totalHeight, H / 2 - totalHeight / 2));
-      drawChipStack(curseChips, xPos, startY);
-    }
-  } else {
-    // Mobile: stack all chips at bottom-center, helpful above curses
-    const yBase = H - 20;
-    if (helpfulChips.length > 0) {
-      drawChipStack(helpfulChips, W / 2 - 140, yBase);
-    }
-    if (curseChips.length > 0 && helpfulChips.length > 0) {
-      const maxW = maxChipWidth(curseChips);
-      drawChipStack(curseChips, W - 14 - maxW, yBase - helpfulChips.length * 22);
-    } else if (curseChips.length > 0) {
-      drawChipStack(curseChips, W / 2 - 140, yBase);
-    }
+  // Position: Both helpful and curse chips at right side, vertically centered for both layouts
+  const maxW = Math.max(
+    helpfulChips.length > 0 ? maxChipWidth(helpfulChips) : 0,
+    curseChips.length > 0 ? maxChipWidth(curseChips) : 0
+  );
+  const xPos = W - 14 - maxW;
+
+  // Stack all chips: helpful on top, curses below
+  const allChips = [...helpfulChips, ...curseChips];
+  const chipH = 16;
+  const gap = 6;
+  const totalHeight = allChips.length * (chipH + gap) - gap;
+  // Center vertically within canvas bounds
+  const startY = Math.max(chipH, Math.min(H - chipH - totalHeight, H / 2 - totalHeight / 2));
+
+  if (allChips.length > 0) {
+    drawChipStack(allChips, xPos, startY);
   }
 
   // Skill charge display removed - handled by DOM buttons in App.tsx (authoritative interactive controls)

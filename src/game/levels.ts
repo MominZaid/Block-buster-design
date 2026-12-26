@@ -364,7 +364,7 @@ export function buildChallengeLevel(spec: ChallengeSpec): LevelDef {
       let hp=1;
       if(t<0.12){ kind="spitter"; p=[...C.spitter] as any; }
       else if(t<0.20){ kind="sniper"; p=[...C.sniper] as any; }
-      else if(t<0.27){ kind="shielder"; p=[...C.shielder] as any; hp=3; }
+      else if(t<0.27){ kind="shielder"; p=[...C.shielder] as any; hp=4; }
       else if(t<0.31){ kind="suicide"; p=[...C.suicide] as any; }
       else if(t<0.35){ kind="healer"; p=[...C.healer] as any; hp=3; }
       else if(rng()<0.18){ p=[...C.cursed] as any; }
@@ -406,7 +406,7 @@ export function buildChallengeLevel(spec: ChallengeSpec): LevelDef {
       if(t < 0.25) { kind = "spitter"; p = [...C.spitter] as any; hp = 2; }
       else if(t < 0.45) { kind = "sniper"; p = [...C.sniper] as any; hp = 2; }
       else if(t < 0.60) { kind = "suicide"; p = [...C.suicide] as any; hp = 1; }
-      else if(t < 0.72) { kind = "shielder"; p = [...C.shielder] as any; hp = 3; }
+      else if(t < 0.72) { kind = "shielder"; p = [...C.shielder] as any; hp = 4; }
       else if(t < 0.80) { kind = "healer"; p = [...C.healer] as any; hp = 3; }
       else if(rng() < 0.25) { p = [...C.cursed] as any; }
 
@@ -458,7 +458,9 @@ export function makeSurvivalBrick(c:number,kind:BrickKind,hp:number,y:number): B
     (b as any).bossId="titan"; b.w = w*0.8; b.cool=4;
     return b;
   }
-  const b=B(M + c*(w+GAP), y, w, 22, kind, hp, color, edge); b.col=c; return b;
+  // Shielders always have 4 HP regardless of hp param
+  const actualHp = kind==="shielder" ? 4 : hp;
+  const b=B(M + c*(w+GAP), y, w, 22, kind, actualHp, color, edge); b.col=c; return b;
 }
 
 // Builder helpers

@@ -2,8 +2,9 @@
 import {
   W, H, PADDLE_H, PADDLE_BASE_W, PADDLE_SPEED, BALL_R, MAGMA_CHARGE_TIME, MAGMA_DURATION,
   clamp, rand, chance, pick, POWERS, DUEL_CURSES,
+  PADDLE_Y, emptyFx, rr,
 } from "./core";
-import type { Brick, Ball, Particle, PowerKind, FxState } from "./core";
+import type { Brick, Ball, Particle, PowerKind, FxState, BrickKind } from "./core";
 import { Sfx } from "./audio";
 import { B } from "./levels";
 import { paddleDef, drawPaddleSkin, drawBallSkin, PADDLE_SKIN_DEFS, BALL_SKIN_DEFS } from "./skins";
@@ -11,8 +12,6 @@ import type { PaddleSkinDef, BallSkinDef } from "./skins";
 
 /** Top strip (0..40) is reserved for the DOM Back/Sound buttons. */
 export const CPU_PADDLE_Y = 44;
-// Player paddle centerline at 85% of logical game height (15% from bottom)
-export const PLAYER_PADDLE_Y = Math.round(0.85 * H);
 /** Bottom dock for both health bars — kept clear of the player paddle. */
 export const HUD_H = 34;
 export const HUD_Y = H - HUD_H;
@@ -124,6 +123,10 @@ export interface DuelArena {
   shield: number;
   /** A shield absorption flash. */
   shieldFlash: number;
+  /** Last negative effect applied to THIS side — used by Echo Curse. */
+  lastNegativeEffect: PowerKind | null;
+  /** Echo armed state for THIS side — replays lastNegativeEffect once on next brick destroy. */
+  echoArmed: boolean;
 }
 
 export interface DuelBall extends Ball {
@@ -156,26 +159,25 @@ export interface DuelState {
   magmaT: number;
   /** Player-selected layout preference for UI positioning */
   layout?: LayoutPreference;
+  /** Ghost balls from Echo Hex - cannot damage bricks, paddle, or projectiles. */
+  ghostBalls: Ball[];
+  /** Doom Spreader - track converted bricks for restoration on expiry. */
+  doomConvertedBricks: { brick: Brick; originalKind: BrickKind; originalHp: number }[];
 }
 export type VersusState = DuelState;
 
 const CURSE_COLORS: [string, string][] = [["#a83bff", "#4d0f8f"], ["#7a2fd0", "#2a0f4d"], ["#ff3d5a", "#7a1220"]];
-const EMPTY_FX = (): FxState => ({
-  wide: 0, slow: 0, magnet: 0, freeze: 0, trajectory: 0, fast: 0, shrink: 0, poison: 0,
-  chaos: 0, chaosTick: 0, gravity: 0, invisible: 0, dilate: 0, thunder: 0,
-  blind: 0, invert: 0, frag: 0, tilt: 0,
-  helper: 0, grease: 0, stun: 0, teleport: 0, tiny: 0, twopaddle: 0, stickybad: 0, heavy: 0, ballshrink: 0,
-});
 
 function makeArena(side: DuelSide, paddle: PaddleSkin, ball: BallSkin, difficulty: DifficultyInfo): DuelArena {
   const isPlayer = side === "P";
   return {
-    side, paddleY: isPlayer ? PLAYER_PADDLE_Y : CPU_PADDLE_Y,
+    side, paddleY: isPlayer ? PADDLE_Y : CPU_PADDLE_Y,
     paddle: { x: W / 2, w: PADDLE_BASE_W, vx: 0 }, segX: [W / 2 - 70, W / 2, W / 2 + 70],
-    fx: EMPTY_FX(), lives: 3, score: 0, combo: 0, maxCombo: 0, bricksCleared: 0,
+    fx: emptyFx(), lives: 3, score: 0, combo: 0, maxCombo: 0, bricksCleared: 0,
     paddleSkin: paddle, ballSkin: ball,
     aiTarget: W / 2, aiTimer: difficulty.reaction, aiError: difficulty.error,
     dead: false, respawnT: 0, invuln: 0, hitFlash: 0, shield: 0, shieldFlash: 0,
+    lastNegativeEffect: null, echoArmed: false,
   };
 }
 
@@ -228,6 +230,7 @@ export function startVersus(loadout: LoadoutState, sfx: Sfx): DuelState {
     results: { playerRows: 0, cpuRows: 0, bricksP: 0, bricksO: 0, winner: "P" },
     newHigh: false, rally: 0, ramp: 1, noLossT: 0, magmaChargeT: 0, magmaT: 0,
     layout: loadout.layout,
+    ghostBalls: [], doomConvertedBricks: [],
   };
 }
 
@@ -300,15 +303,6 @@ function launchBall(state: DuelState, holder: DuelArena, target: DuelSide) {
   for (const s of segments) if (Math.abs(ball.x - s.x) < Math.abs(ball.x - seg.x)) seg = s;
   const rel = clamp((ball.x - seg.x) / (seg.w / 2), -1, 1);
   let angle = rel * Math.PI * 0.36 + rand(-0.05, 0.05);
-  if (holder.fx.stickybad > 0) {
-    // Sticks on contact, then launches in a random direction.
-    ball.stuck = true;
-    ball.stickT = 0.9;
-    ball.holder = target;
-    state.toast = { text: "PRANK BALL CURSE!", color: "#c44dff", t: 0.8, side: holder.side };
-    state.sfx.powerBad();
-    return;
-  }
   const speed = ballSpeed(state) * (holder.fx.heavy > 0 ? 1.22 : 1);
   ball.vx = Math.sin(angle) * speed;
   ball.vy = (holder.side === "P" ? -1 : 1) * Math.cos(angle) * speed;
@@ -329,6 +323,27 @@ function destroyCurseBrick(state: DuelState, brick: Brick, owner: DuelSide) {
   const palette = pick(CURSE_COLORS);
   addParticles(state, brick.x + brick.w / 2, brick.y + brick.h / 2, palette[0], 17);
   state.sfx.brick(arena.combo);
+  state.sfx.brickNote(brick.cursed ? "cursed" : brick.kind, brick.row ?? 0, arena.combo);
+
+  // ---- ECHO CURSE: the side that armed Echo replays ITS last curse once ----
+  if(arena.echoArmed && arena.lastNegativeEffect){
+    const curseKind = arena.lastNegativeEffect;
+    const c = POWERS[curseKind];
+    if(curseKind === "doomspreader"){
+      // Doom Spreader's effect is the brick conversion itself, not just a timer
+      spreadDoom(state, arena);
+    } else if(curseKind === "shifter"){
+      // Shifter's effect is the one-shot brick mutation, not a timer
+      spreadShifter(state, arena);
+    } else {
+      (arena.fx as any)[curseKind] = Math.max((arena.fx as any)[curseKind], c.duration ?? 7);
+    }
+    state.toast = { text: `ECHO: REPEATING ${c.name}`, color: c.color, t: 1.1, side: arena.side };
+    state.sfx.powerBad();
+    // Consume Echo after using it - cannot recursively trigger
+    arena.echoArmed = false;
+  }
+
   // Breaking a cursed brick sends a curse to the opposing side.
   const target = opposite(owner);
   const kind = pick(DUEL_CURSES);
@@ -339,31 +354,156 @@ function destroyCurseBrick(state: DuelState, brick: Brick, owner: DuelSide) {
   state.toast = { text: target === "P" ? "CURSE INBOUND: YOU" : "CURSE SENT TO CPU", color: "#ff2ea6", t: 0.85, side: target };
 }
 
-function applyCurse(arena: DuelArena, kind: PowerKind, state: DuelState) {
-  switch (kind) {
-    case "invert":
-      arena.fx.invert += 7;
-      state.shake = Math.max(state.shake, 10);
-      break;
-    case "grease": arena.fx.grease += 9; break;
-    case "tiny": arena.fx.tiny += 10; break;
-    case "twopaddle": arena.fx.twopaddle += 10; break;
-    case "stickybad": arena.fx.stickybad += 10; break;
-    case "heavy": arena.fx.heavy += 10; break;
-    case "ballshrink": arena.fx.ballshrink += 10; break;
-    case "poison": arena.fx.poison += 7; break;
-    case "chaos": arena.fx.chaos += 9; arena.fx.chaosTick = 0.1; break;
-    case "gravity": arena.fx.gravity += 8; break;
-    case "invisible": arena.fx.invisible += 7; break;
-    case "teleport": arena.fx.teleport += 7; break;
-    case "blind": arena.fx.blind += 2.5; break;
-    case "frag": arena.fx.frag += 8; break;
-    case "fast": arena.fx.fast += 7; break;
-    case "shrink": arena.fx.shrink += 8; break;
-    default: arena.fx.shrink += 7; break;
+/** Shared Doom Spreader conversion — used by both the DS pickup and the Echo replay. */
+function spreadDoom(state: DuelState, arena: DuelArena) {
+  // Restore the previous batch first so there is always exactly one
+  // consistent conversion set (matches Engine behavior).
+  for(const entry of state.doomConvertedBricks){
+    const b = state.bricks.find(br => br === entry.brick);
+    if(b && !b.dead && !b.armor && b.kind!=="boss"){
+      b.kind = entry.originalKind;
+      b.hp = entry.originalHp;
+      b.maxHp = b.hp;
+    }
   }
-  state.toast = { text: `CURSED: ${POWERS[kind].name}`, color: "#ff2ea6", t: 1.1, side: arena.side };
-  state.sfx.powerBad();
+  state.doomConvertedBricks = [];
+  const converted: { brick: Brick; originalKind: BrickKind; originalHp: number }[] = [];
+  for(const b of state.bricks){
+    if(b.dead || b.armor || b.kind==="boss") continue;
+    // Duel's brick field is all "poison"-kind cursed bricks — they are the
+    // ordinary bricks here, so they are eligible for conversion.
+    const eligible = b.kind === "normal" || b.kind === "shielder" || (b.kind === "poison" && b.cursed);
+    if(!eligible) continue;
+    converted.push({ brick: b, originalKind: b.kind, originalHp: b.hp });
+    b.kind = Math.random() < 0.5 ? "sniper" : "spitter";
+    b.hp = 2;
+    b.maxHp = 2;
+    b.flash = 0.3;
+  }
+  arena.fx.doomspreader = 10;
+  state.doomConvertedBricks = converted;
+}
+
+/** Shared Shifter conversion — mutates up to 5 random ordinary bricks into
+ *  sniper/spitter shooters (permanent; unlike Doom Spreader, not reverted). */
+function spreadShifter(state: DuelState, arena: DuelArena) {
+  const eligible = state.bricks.filter(b =>
+    !b.dead && !b.armor && b.kind !== "boss" &&
+    (b.kind === "normal" || b.kind === "shielder" || (b.kind === "poison" && b.cursed))
+  );
+  const targets = eligible.sort(() => Math.random() - 0.5).slice(0, 5);
+  for (const b of targets) {
+    b.kind = Math.random() < 0.5 ? "sniper" : "spitter";
+    b.hp = 2; b.maxHp = 2;
+    b.cool = rand(2, 4);
+    b.flash = 0.3;
+  }
+  arena.fx.shifter = POWERS.shifter.duration ?? 7;
+  state.toast = {
+    text: targets.length ? `SHIFTER: ${targets.length} BRICKS MUTATED!` : "SHIFTER: NO TARGETS",
+    color: "#ff2ea6", t: 1.2, side: arena.side,
+  };
+}
+
+function applyCurse(arena: DuelArena, kind: PowerKind, state: DuelState) {
+  const meta = POWERS[kind];
+  // Special curse implementations
+  switch (kind) {
+    case "jinx": {
+      // JINX: apply one random short curse
+      const curses = ["shrink", "poison", "gravity", "teleport", "blind", "invisible", "frag", "grease", "tiny", "twopaddle", "heavy", "ballshrink", "invert", "fast"];
+      const curse = pick(curses);
+      const c = POWERS[curse as PowerKind];
+      (arena.fx as any)[curse] = Math.max((arena.fx as any)[curse], 7);
+      // The rolled curse becomes the remembered one for Echo, not jinx itself
+      arena.lastNegativeEffect = curse as PowerKind;
+      state.toast = { text: `JINX: ${c.name}`, color: c.color, t: 1.1, side: arena.side };
+      state.sfx.powerBad();
+      break;
+    }
+    case "doomspreader": {
+      // DOOM SPREADER: convert eligible bricks to sniper/spitter (shared helper)
+      spreadDoom(state, arena);
+      state.toast = { text: `DOOM SPREADER: BRICKS UPGRADED!`, color: "#8a2035", t: 1.2, side: arena.side };
+      state.sfx.powerBad();
+      break;
+    }
+    case "shifter": {
+      // SHIFTER: 5 random ordinary bricks mutate into shooters (permanent)
+      spreadShifter(state, arena);
+      state.sfx.powerBad();
+      break;
+    }
+    case "echo": {
+      // ECHO CURSE: arm for next brick destruction; if no prior curse or un-replayable, feedback only
+      if(!arena.lastNegativeEffect){
+        state.toast = { text: `ECHO: NO PRIOR EFFECT`, color: "#888888", t: 0.8, side: arena.side };
+        state.sfx.powerBad();
+        break;
+      }
+      // Prevent recursion on Jinx or Echo
+      if(arena.lastNegativeEffect === "jinx" || arena.lastNegativeEffect === "echo"){
+        state.toast = { text: `ECHO: CANNOT REPEAT THAT`, color: "#888888", t: 1.0, side: arena.side };
+        state.sfx.powerBad();
+        break;
+      }
+      arena.fx.echo = 5;
+      arena.echoArmed = true;
+      const c = POWERS[arena.lastNegativeEffect];
+      state.toast = { text: `ECHO ARMED: will repeat ${c.name}`, color: "#c44dff", t: 1.2, side: arena.side };
+      state.sfx.powerGood();
+      break;
+    }
+    case "echohex": {
+      // ECHO HEX: create ghost ball decoy — drifts INTO the arena, away from the paddle
+      // Player (bottom, y grows downward): ghost drifts up. CPU (top): ghost drifts down.
+      const dirY = arena.side === "P" ? -1 : 1;
+      const ghostBall: Ball = {
+        x: arena.paddle.x + rand(-40, 40),
+        y: arena.paddleY + dirY * rand(30, 80),
+        vx: rand(-80, 80),
+        vy: dirY * rand(20, 60),
+        stuck: false,
+        stickyT: 5, // stickyT holds the ghost's remaining life (5s)
+        dead: false,
+        trail: [],
+      };
+      state.ghostBalls.push(ghostBall);
+      arena.fx.echohex = 5;
+      state.toast = { text: `ECHO HEX: GHOST BALL ACTIVE`, color: "#c44dff", t: 1.0, side: arena.side };
+      state.sfx.powerGood();
+      break;
+    }
+    default: {
+      // Standard curses
+      switch (kind) {
+        case "invert": arena.fx.invert += 7; state.shake = Math.max(state.shake, 10); break;
+        case "grease": arena.fx.grease += 9; break;
+        case "tiny": arena.fx.tiny += 10; break;
+        case "twopaddle": arena.fx.twopaddle += 10; break;
+        case "heavy": arena.fx.heavy += 10; break;
+        case "ballshrink": arena.fx.ballshrink += 10; break;
+        case "poison": arena.fx.poison += 7; break;
+        case "gravity": arena.fx.gravity += 8; break;
+        case "invisible": arena.fx.invisible += 7; break;
+        case "teleport": arena.fx.teleport += 7; break;
+        case "blind": arena.fx.blind += 2.5; break;
+        case "frag": arena.fx.frag += 8; break;
+        case "fast": arena.fx.fast += 7; break;
+        case "shrink": arena.fx.shrink += 8; break;
+        default: arena.fx.shrink += 7; break;
+      }
+      state.toast = { text: `CURSED: ${meta.name}`, color: "#ff2ea6", t: 1.1, side: arena.side };
+      state.sfx.powerBad();
+      break;
+    }
+  }
+  // Track last negative effect for Echo.
+  // jinx already recorded its ROLLED curse; echo/echohex must not overwrite
+  // the remembered effect (they aren't re-playable themselves).
+  if(!meta.good && kind !== "jinx" && kind !== "echo" && kind !== "echohex"){
+    arena.lastNegativeEffect = kind;
+  }
 }
 
 function updateDrops(state: DuelState, dt: number) {
@@ -619,11 +759,11 @@ function updateBall(state: DuelState, dt: number) {
       }
     }
     // Player paddle (bottom) — returns the ball upward.
-    if (ball.vy > 0 && ball.y + radius >= PLAYER_PADDLE_Y) {
+    if (ball.vy > 0 && ball.y + radius >= PADDLE_Y) {
       const segments = paddleSegments(state, "P");
       const hit = segments.find((seg) => Math.abs(ball.x - seg.x) <= seg.w / 2 + radius);
       if (hit) {
-        ball.y = PLAYER_PADDLE_Y - radius - 1;
+        ball.y = PADDLE_Y - radius - 1;
         launchBall(state, arenaFor(state, "P"), "O");
         state.player.combo++;
         state.player.maxCombo = Math.max(state.player.maxCombo, state.player.combo);
@@ -645,7 +785,8 @@ function updateBall(state: DuelState, dt: number) {
       const dy = ball.y - cy;
       if (dx * dx + dy * dy > (radius + 1) ** 2) continue;
       const striker = ball.lastHit;
-      brick.hp -= state.magmaT > 0 ? 99 : 1;
+      // Magma-enhanced damage (99) applies only to non-boss bricks
+      brick.hp -= state.magmaT > 0 && brick.kind !== "boss" ? 99 : 1;
       brick.flash = 0.14;
       if (brick.hp <= 0) destroyCurseBrick(state, brick, striker);
       else state.sfx.armor();
@@ -676,11 +817,52 @@ export function updateVersus(state: DuelState, dt: number, input: { x: number | 
     arena.hitFlash = Math.max(0, arena.hitFlash - dt * 3.2);
     arena.shieldFlash = Math.max(0, arena.shieldFlash - dt * 2.5);
     for (const key of Object.keys(arena.fx) as (keyof FxState)[]) arena.fx[key] = Math.max(0, arena.fx[key] - dt);
-    if (arena.fx.chaos > 0 && arena.fx.chaosTick <= 0) {
-      const curse = pick(["fast", "shrink", "invert", "gravity"] as const);
-      arena.fx[curse] = 2.8;
-      arena.fx.chaosTick = 2.8;
+  }
+  // Doom Spreader expiry: restore converted bricks
+  // Track doomspreader timer on arena.fx.doomspreader (decremented in the fx loop above)
+  if(state.doomConvertedBricks.length > 0){
+    const anyDoom = [state.player, state.cpu].some(a => a.fx.doomspreader > 0);
+    if(!anyDoom){
+      for(const entry of state.doomConvertedBricks){
+        const b = state.bricks.find(br => br === entry.brick);
+        if(b && !b.dead && !b.armor && b.kind!=="boss"){
+          b.kind = entry.originalKind;
+          b.hp = entry.originalHp;
+          b.maxHp = b.hp;
+        }
+      }
+      state.toast = { text: "DOOM SPREADER EXPIRED", color: "#8a2035", t: 0.8, side: "P" };
+      state.doomConvertedBricks = [];
     }
+  }
+  // Echo Curse: disarm when the 5s fx timer expires
+  for(const arena of [state.player, state.cpu]){
+    if(arena.echoArmed && arena.fx.echo <= 0){
+      arena.echoArmed = false;
+    }
+  }
+  // Ghost balls from Echo Hex
+  for(let i = state.ghostBalls.length - 1; i >= 0; i--){
+    const ghost = state.ghostBalls[i];
+    if(ghost.dead || ghost.y < -50 || ghost.y > H + 50){
+      ghost.dead = true;
+      state.ghostBalls.splice(i, 1);
+      continue;
+    }
+    if(ghost.stickyT > 0){
+      // stickyT holds the ghost's remaining life; count it down
+      ghost.stickyT -= dt;
+      if(ghost.stickyT <= 0){
+        ghost.dead = true;
+        state.ghostBalls.splice(i, 1);
+        continue;
+      }
+    }
+    ghost.y += ghost.vy * dt;
+    ghost.x += ghost.vx * dt;
+    // Ghost ball drifts randomly, slightly affected by gravity
+    if(Math.random() < 0.3) ghost.vx += rand(-30, 30) * dt;
+    ghost.vy += 80 * dt; // gentle downward drift
   }
   // MAGMA BALL: 30s without the player losing a life -> 10s of Magma Ball
   if (state.magmaT > 0) {
@@ -733,11 +915,6 @@ export function checkGarbageRow(_state: DuelState) {
   // Curse bricks replace the old garbage-row mechanic in Duel.
 }
 
-function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, radius: number) {
-  ctx.beginPath(); ctx.moveTo(x + radius, y); ctx.arcTo(x + w, y, x + w, y + h, radius);
-  ctx.arcTo(x + w, y + h, x, y + h, radius); ctx.arcTo(x, y + h, x, y, radius);
-  ctx.arcTo(x, y, x + w, y, radius); ctx.closePath();
-}
 
 function drawBrick(ctx: CanvasRenderingContext2D, brick: Brick, t: number) {
   const alpha = 0.72 + Math.sin(t * 5 + brick.seed) * 0.1;
@@ -883,7 +1060,7 @@ function activeCurses(state: DuelState): string {
     if (fx.grease > 0) labels.push("GREASE");
     if (fx.tiny > 0) labels.push("TINY");
     if (fx.twopaddle > 0) labels.push("SPLIT");
-    if (fx.stickybad > 0) labels.push("PRANK");
+    if (fx.echohex > 0) labels.push("ECHO HEX");
     if (fx.heavy > 0) labels.push("HEAVY");
     if (fx.ballshrink > 0) labels.push("SMALL BALL");
     if (fx.blind > 0) labels.push("BLIND");
@@ -934,6 +1111,16 @@ export function drawVersus(ctx: CanvasRenderingContext2D, state: DuelState) {
     ctx.strokeStyle = `rgba(255,210,62,${0.5 + 0.4 * Math.sin(state.t * 8)})`;
     ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(ball.x, ball.y, radius + 6, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  // Draw ghost balls from Echo Hex (semi-transparent, no trail)
+  const ghostRadius = ballRadius(state) * 0.85;
+  for(const ghost of state.ghostBalls){
+    if(ghost.dead) continue;
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = "#c44dff";
+    ctx.beginPath(); ctx.arc(ghost.x, ghost.y, ghostRadius, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
   }
 
   drawPaddle(ctx, state, "O");

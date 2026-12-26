@@ -3,6 +3,28 @@
 
 import { rand } from "./core";
 
+/** Draw hit particles in a circular burst around (x, y). Used by Ember and Meteorite ball skins. */
+function drawHitParticles(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  hit: number,
+  count: number = 10,
+  color: string = "rgba(255,150,0",
+  alphaMultiplier: number = 0.6
+) {
+  if (hit <= 0) return;
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2;
+    const d = r + hit * 15;
+    ctx.fillStyle = `${color},${hit * alphaMultiplier})`;
+    ctx.beginPath();
+    ctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 export type PaddleCategory = "ARCADE" | "ELEMENTAL" | "CHARACTER" | "ABSTRACT";
 export type BallCategory = "ARCADE" | "COSMIC" | "ELEMENTAL";
 export type TrailKind = "lava" | "spark" | "ghost" | undefined;
@@ -1695,14 +1717,7 @@ export function drawBallSkin(
         ctx.fill();
       }
       if (hit > 0) {
-        for (let i = 0; i < 10; i++) {
-          const a = (i / 10) * Math.PI * 2;
-          const d = r + hit * 15;
-          ctx.fillStyle = `rgba(255,150,0,${hit * 0.6})`;
-          ctx.beginPath();
-          ctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, 3, 0, Math.PI * 2);
-          ctx.fill();
-        }
+        drawHitParticles(ctx, x, y, r, hit);
       }
       break;
     }
@@ -2209,14 +2224,7 @@ export function drawBallSkin(
           ctx.fill();
         }
         if (hit > 0) {
-          for (let i = 0; i < 10; i++) {
-            const a = (i / 10) * Math.PI * 2;
-            const d = r + hit * 15;
-            ctx.fillStyle = `rgba(255,150,0,${hit * 0.6})`;
-            ctx.beginPath();
-            ctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, 3, 0, Math.PI * 2);
-            ctx.fill();
-          }
+          drawHitParticles(ctx, x, y, r, hit);
         }
         break;
       }
