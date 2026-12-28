@@ -7,7 +7,7 @@ import type { Mode, Screen, Brick, Ball, PowerUp, Projectile, Fragment, Particle
 import { rollGoodPower } from "./core";
 import { SiegeGrid, timeSpeedMultiplier } from "./balance";
 import { Sfx } from "./audio";
-import { buildLevel, buildChallengeLevel, buildFromCode, buildFromBuilderCells, phaseName, survivalWeights, standardHp, makeSurvivalBrick, SURV_COLS, B } from "./levels";
+import { buildLevel, buildChallengeLevel, buildFromCode, buildFromBuilderCells, phaseName, survivalWeights, standardHp, makeSurvivalBrick, SURV_COLS, B, colX, survivalCellW } from "./levels";
 import { draw } from "./draw";
 import { paddleDef } from "./skins";
 import { loadDDAMetrics, saveDDAMetrics, resetDDAMetrics, computeDDATier, getDDAAdjustments, type DDAMetrics, type DDATier, type DDAAdjustments } from "./dda";
@@ -39,6 +39,10 @@ export class Engine {
   ghostBalls: Ball[] = [];
   /** Doom Spreader - track converted bricks for restoration on expiry. */
   doomConvertedBricks: { brick: Brick; originalKind: BrickKind; originalHp: number }[] = [];
+  /** Vexrift - track summoned bricks that can convert to snipers */
+  vexriftSummonedBricks: Brick[] = [];
+  /** Vexrift - sniper conversion timer (seconds remaining) */
+  vexriftSniperConvertT = 0;
   /** Shields purchased in Loadout, applied at the start of every mode. */
   startingShields = 0;
   /** Skill charges purchased in Loadout — available in all challenge modes. */
@@ -311,6 +315,7 @@ export class Engine {
     this.balls=[this.stuckBall()]; this.powerups=[]; this.projectiles=[]; this.fragments=[]; this.clouds=[]; this.waves=[]; this.lasers=[]; this.particles=[];
     this.magmaChargeT=0; this.heat=0; this.fireball=false; this.fireT=0; this.fx=emptyFx();
     this.shieldCharges=this.startingShields; this.pendingSticky=false; this.lastNegativeEffect=null; this.ghostBalls=[]; this.doomConvertedBricks=[];
+    this.vexriftSummonedBricks=[]; this.vexriftSniperConvertT=0;
     this.questsDone=[]; this.challengeElapsed=0;
     this.questGemsAwarded = false;
     this.chain=0; this.maxChain=0; this.shake=0; this.flash=0; this.lifeFlash=0; this.invuln=0; this.respawnT=0; this.toast=null; this.bossAttackIdx=0; this.bossLaserWarnT=0; this.fx.tilt=0; this.tiltDirection=1;
@@ -685,10 +690,15 @@ export class Engine {
         this.sfx.lock(); break;
       }
       case "golden":{ this.goldenHits += 10; break; }
-      case "shrinkray":{ // halve boss / toughest structure HP
-        const boss=this.bricks.find(b=>b.kind==="boss"&&!b.dead);
-        if(boss){ boss.hp=Math.max(1,Math.floor(boss.hp/2)); boss.flash=0.3; this.toast={text:"BOSS HP HALVED",color:"#58c9ff",t:1.3}; this.shake=Math.max(this.shake,12); }
-        else { for(const b of this.bricks) if(!b.dead&&!b.armor&&b.hp>1) b.hp=1; this.toast={text:"ARMOR WEAKENED",color:"#58c9ff",t:1.2}; }
+      case "armorbreaker":{ // Armor Breaker: strip armor bricks to 1 HP; boss fallback halves boss
+        const armors=this.bricks.filter(b=>!b.dead&&b.armor);
+        if(armors.length){
+          for(const b of armors){ b.hp=1; b.maxHp=1; b.flash=0.3; }
+          this.toast={text:`ARMOR BREAKER: ${armors.length} ARMOR${armors.length>1?"S":""} STRIPPED`,color:"#58c9ff",t:1.3};
+        } else {
+          const boss=this.bricks.find(b=>b.kind==="boss"&&!b.dead);
+          if(boss){ boss.hp=Math.max(1,Math.floor(boss.hp/2)); boss.flash=0.3; this.toast={text:"BOSS HP HALVED",color:"#58c9ff",t:1.3}; this.shake=Math.max(this.shake,12); }
+        }
         this.sfx.explosion(); break;
       }
       case "igniter":{ // instantly max the combo chain and pop a cluster
@@ -883,16 +893,7 @@ export class Engine {
       return; // Summoned boss/helper attacks cannot damage main Colossus
     }
 
-    // Gridbreaker (Vexrift) only takes damage from multiball hits
-    const isGridbreaker = (b as any).bossId === "gridbreaker";
-    if(isGridbreaker && this.balls.length < 2){
-      // Single ball hits deal zero damage to Gridbreaker
-      this.sparks(b.x+b.w/2,b.y+b.h/2,"#00ffff",8);
-      this.sfx.block();
-      this.toast={text:"VEXRIFT DODGES SINGLE BALL!",color:"#00ffff",t:0.8};
-      return;
-    }
-
+    
     if(this.bossVulnerable>0) n*=2;
     const actualDamage = n;
     b.hp-=n; b.flash=0.16;
@@ -969,18 +970,17 @@ export class Engine {
   private respawnBrickWithPowerup(_b:Brick){
     const boss=this.bricks.find(bb=>bb.kind==="boss"&&!bb.dead);
     if(!boss) return;
-    const cols=10; const w=(W-96-6*9)/cols;
-    const colX=(c:number)=>48+c*(w+6);
+    const cols=10; const w=survivalCellW();
     // Spawn a new normal brick at a random position below the boss
     const c=Math.floor(Math.random()*cols);
     const rowY=230+Math.floor(Math.random()*3)*28;
     const hp=Math.random()<0.4?2:1;
-    const nb=B(colX(c),rowY,w,20,"normal",hp,"#ff9d2e","#7a4010");
+    const nb=B(colX(SURV_COLS,c),rowY,w,20,"normal",hp,"#ff9d2e","#7a4010");
     this.bricks.push(nb);
     const roll = Math.random();
     // 20% chance the new brick drops a helpful powerup when broken
     if(roll<0.2){
-      const goodPowers:PowerKind[]=["wide","split","multi","magnet","shield","sticky","thunder","cannon","beam","drill","acid","chain","meteor","tag","golden","shrinkray","igniter","hammer","helper"];
+      const goodPowers:PowerKind[]=["wide","split","multi","magnet","shield","sticky","thunder","cannon","beam","drill","acid","chain","meteor","tag","golden","armorbreaker","igniter","hammer","helper"];
       const kind=goodPowers[Math.floor(Math.random()*goodPowers.length)];
       this.powerups.push({x:nb.x+nb.w/2,y:nb.y+nb.h/2,vy:POWERUP_FALL,kind,dead:false,sway:Math.random()*6});
     } else if(roll<0.5){
@@ -1018,7 +1018,7 @@ export class Engine {
     if(bossId==="eclipse") return ["eclipse","laser","summon","summon"];
     if(bossId==="prism") return ["prismBeams","summon","summon"];
     if(bossId==="glitch") return ["glitchTeleport","glitchBeams","summon","summon"];
-    if(bossId==="gridbreaker") return ["vexriftHelper","vexriftBeams","sniperVolley","suicideSummon","summon","summon"];
+    if(bossId==="gridbreaker") return ["vexriftHelper","vexriftBeams","sniperVolley","suicideSummon","summon","vexriftSniperMode","summon"];
     if(bossId==="berserker") return ["berserkerRain","berserkerLaser","summon","summon","berserkerSummon"];
     return ph===1?["titanBurst","summon","summon"]:ph===2?["titanBurst","closingLasers","sniperRush","summon","summon"]:["titanBurst","closingLasers","sniperRush","suicideSummon","prismBeams","glitchTeleport","summon","summon"];
   }
@@ -1121,7 +1121,7 @@ export class Engine {
         const count=3+(phase-1)*2, cols=[2,4,6,8,1,3,5,7];
         let spawned=0;
         for(let i=0;i<cols.length && spawned<count;i++){
-          const c=cols[i], bx=48+c*86;
+          const c=cols[i], bx=colX(SURV_COLS,c);
           if(this.bricks.some(bb=>!bb.dead&&Math.abs(bb.x-bx)<20&&bb.y>220&&bb.y<300)) continue;
           const nb=makeSurvivalBrick(c,"suicide",1,250);
           nb.y=250; nb.x=bx; (nb as any).bossId=(boss as any).bossId;
@@ -1130,7 +1130,7 @@ export class Engine {
         const snipers=2+(phase-1), snipCols=[0,9,3,6];
         let snipSpawned=0;
         for(let i=0;i<snipCols.length && snipSpawned<snipers;i++){
-          const c=snipCols[i], bx=48+c*86;
+          const c=snipCols[i], bx=colX(SURV_COLS,c);
           if(this.bricks.some(bb=>!bb.dead&&Math.abs(bb.x-bx)<20&&bb.y>290&&bb.y<360)) continue;
           const nb=makeSurvivalBrick(c,"sniper",1,320);
           nb.y=320; nb.x=bx; (nb as any).bossId=(boss as any).bossId;
@@ -1147,7 +1147,7 @@ export class Engine {
         const count=4+(phase-1)*2, cols=[1,3,5,7,9,0,2,4,6,8];
         let spawned=0;
         for(let i=0;i<cols.length && spawned<count;i++){
-          const c=cols[i], bx=48+c*86;
+          const c=cols[i], bx=colX(SURV_COLS,c);
           if(this.bricks.some(bb=>!bb.dead&&Math.abs(bb.x-bx)<20&&bb.y>300&&bb.y<380)) continue;
           const nb=makeSurvivalBrick(c,"sniper",1,340);
           nb.y=340; nb.x=bx; (nb as any).bossId=(boss as any).bossId;
@@ -1202,7 +1202,7 @@ export class Engine {
         // This ensures no overlapping beams: warnTime=0.7, duration=0.6, total cycle=1.3s
         const shotCount = 5 + (phase - 1) * 2; // 5, 7, 9
         const width = 28;
-        const duration = 0.6;
+        const duration = 0.55;
         const warnTime = 0.7; // 0.7 seconds to react before each beam fires
         this.createSequentialLaserAttack(
           boss, phase, shotCount, width, duration, warnTime, cx, cy, cooldownScale,
@@ -1216,7 +1216,7 @@ export class Engine {
         // Each shot: 0.7s warning (to react), 0.6s active. Next warning starts after previous beam ends.
         const shotCount = 5 + (phase - 1) * 2; // 5, 7, 9
         const width = 28;
-        const duration = 0.6;
+        const duration = 0.55;
         const warnTime = 0.7; // 0.7 seconds to react before each beam fires
         this.createSequentialLaserAttack(
           boss, phase, shotCount, width, duration, warnTime, cx, cy, cooldownScale,
@@ -1230,7 +1230,7 @@ export class Engine {
         // Each shot: 0.7s warning (to react), 0.6s active. Next warning starts after previous beam ends.
         const shotCount = 5 + (phase - 1) * 2; // 5, 7, 9
         const width = 28;
-        const duration = 0.6;
+        const duration = 0.55;
         const warnTime = 0.7; // 0.7 seconds to react before each beam fires
         this.createSequentialLaserAttack(
           boss, phase, shotCount, width, duration, warnTime, cx, cy, cooldownScale,
@@ -1244,7 +1244,7 @@ export class Engine {
         // Each shot: 0.7s warning (to react), 0.6s active. Next warning starts after previous beam ends.
         const shotCount = 5 + (phase - 1) * 2; // 5, 7, 9
         const width = 28;
-        const duration = 0.6;
+        const duration = 0.55;
         const warnTime = 0.7; // 0.7 seconds to react before each beam fires
         this.createSequentialLaserAttack(
           boss, phase, shotCount, width, duration, warnTime, cx, cy, cooldownScale,
@@ -1305,7 +1305,7 @@ export class Engine {
       case "sweep":{
         // Titan fires 3 simultaneous beams centered on paddle
         const width = 28;
-        const duration = 0.6;
+        const duration = 0.55;
         const warnTime = 0.6;
         const spread = 100; // 100px apart
         const targetX = this.paddle.x + this.paddle.w/2;
@@ -1333,7 +1333,7 @@ export class Engine {
           const y = 160 + wave * 50;
           const cols=[1,3,5,7,9,2,4,6,0,8];
           for(let i=0;i<count;i++){
-            const c=cols[i%cols.length], bx=48+c*86;
+            const c=cols[i%cols.length], bx=colX(SURV_COLS,c);
             if(this.bricks.some(bb=>!bb.dead&&Math.abs(bb.x-bx)<20&&bb.y>140&&bb.y<360)) continue;
             // Phase progression: more armor/healer/spitter in later phases
             let kind=pick(kinds);
@@ -1352,7 +1352,7 @@ export class Engine {
         }
         // Fire 3 simultaneous laser beams centered on paddle
         const width = 28;
-        const duration = 0.6;
+        const duration = 0.55;
         const warnTime = 0.6;
         const spread = 100; // 100px apart
         const targetX = this.paddle.x + this.paddle.w/2;
@@ -1373,7 +1373,7 @@ export class Engine {
       case "laser":{
         // 3 simultaneous laser beams centered on paddle
         const width = 28;
-        const duration = 0.6;
+        const duration = 0.55;
         const warnTime = 0.6;
         const spread = 100; // 100px apart
         const targetX = this.paddle.x + this.paddle.w/2;
@@ -1396,9 +1396,8 @@ export class Engine {
         // Phase 1: 8 bricks, Phase 2: 12 bricks, Phase 3: 16 bricks
         const count = 8 + (phase-1)*4;
         const cols=[2,4,6,8,1,3,5,7,0,9]; // more columns
-        const laneW=W/cols.length;
         for(let i=0;i<count;i++){
-          const c=cols[i%cols.length], bx=c*laneW+laneW/2;
+          const c=cols[i%cols.length], bx=colX(SURV_COLS,c);
           if(this.bricks.some(bb=>!bb.dead&&Math.abs(bb.x-bx)<20&&bb.y>180&&bb.y<260)) continue;
           const kind=chance(0.5)?"spitter":"sniper";
           const nb=makeSurvivalBrick(c,kind,phase===1?2:3,210);
@@ -1540,7 +1539,7 @@ export class Engine {
         const beamCount = 5 + (phase - 1) * 2.5; // 5, 7.5, 10 -> floor to 5, 7, 10
         const actualBeamCount = Math.floor(beamCount);
         const width = 28;
-        const duration = 1.2;
+        const duration = 0.55;
         const warnTime = 0.6;
         const spread = Math.max(100, W / (actualBeamCount + 1));
         const paddleCenter = clamp(this.paddle.x + this.paddle.w/2, width/2 + spread * (actualBeamCount - 1) / 2, W - width/2 - spread * (actualBeamCount - 1) / 2);
@@ -1596,7 +1595,7 @@ export class Engine {
         // Each shot: 0.7s warning (to react), 0.6s active. Next warning starts after previous beam ends.
         const shotCount = 3 + (phase - 1); // 3, 4, 5
         const width = 28;
-        const duration = 0.6;
+        const duration = 0.55;
         const warnTime = 0.7; // 0.7 seconds to react before each beam fires
         const attackStartTime = this.t;
         for(let i=0; i<shotCount; i++){
@@ -1621,7 +1620,7 @@ export class Engine {
         // Each shot: 0.7s warning (to react), 0.6s active. Next warning starts after previous beam ends.
         const shotCount = 3 + (phase - 1); // 3, 4, 5
         const width = 28;
-        const duration = 0.6;
+        const duration = 0.55;
         const warnTime = 0.7; // 0.7 seconds to react before each beam fires
         const attackStartTime = this.t;
         for(let i=0; i<shotCount; i++){
@@ -1646,7 +1645,7 @@ export class Engine {
         // Each shot: 0.7s warning (to react), 0.6s active. Next warning starts after previous beam ends.
         const shotCount = 3 + (phase - 1); // 3, 4, 5
         const width = 28;
-        const duration = 0.6;
+        const duration = 0.55;
         const warnTime = 0.7; // 0.7 seconds to react before each beam fires
         const attackStartTime = this.t;
         for(let i=0; i<shotCount; i++){
@@ -1671,7 +1670,7 @@ export class Engine {
         // Each shot: 0.7s warning (to react), 0.6s active. Next warning starts after previous beam ends.
         const shotCount = 3 + (phase - 1); // 3, 4, 5
         const width = 28;
-        const duration = 0.6;
+        const duration = 0.55;
         const warnTime = 0.7; // 0.7 seconds to react before each beam fires
         const attackStartTime = this.t;
         for(let i=0; i<shotCount; i++){
@@ -1696,7 +1695,7 @@ export class Engine {
         const cols = [1,3,5,7,9,2,4,6];
         const kinds:BrickKind[] = ["shielder","normal","sniper","suicide"];
         for(let i=0;i<count;i++) {
-          const c = cols[i%cols.length], bx = 48+c*86;
+          const c = cols[i%cols.length], bx = colX(SURV_COLS,c);
           if(this.bricks.some(bb=>!bb.dead&&Math.abs(bb.x-bx)<20&&bb.y>180&&bb.y<260)) continue;
           const kind = pick(kinds);
           const hp = kind==="normal" ? (phase===1?2:3) : (kind==="shielder" ? 4 : 1);
@@ -1770,7 +1769,7 @@ export class Engine {
         const cols = [2,4,6,8,1,3,5,7];
         let spawned = 0;
         for(let i=0;i<cols.length && spawned<count;i++) {
-          const c = cols[i], bx = 48+c*86;
+          const c = cols[i], bx = colX(SURV_COLS,c);
           if(this.bricks.some(bb=>!bb.dead&&Math.abs(bb.x-bx)<20&&bb.y>220&&bb.y<300)) continue;
           const nb = makeSurvivalBrick(c,"suicide",1,250);
           nb.y = 250; nb.x = bx; (nb as any).bossId = summonedBossId;
@@ -1780,16 +1779,31 @@ export class Engine {
         this.sfx.explosion(); this.shake = Math.max(this.shake,4);
         break;
       }
-      case "berserkerRain": {
-        // Bullet rain
-        const count = 6 + (phase-1)*3;
-        const spread = 0.2 + (phase-1)*0.03;
-        const speed = 260 * severity;
-        for(let i=0;i<count;i++) {
-          const a = (i-(count-1)/2)*spread;
-          this.projectiles.push({x:cx+(i-(count-1)/2)*12,y:cy,vx:Math.sin(a)*speed,vy:Math.cos(a)*speed,r:4,kind:"boss",dead:false, fromSummoned: true});
+      case "vexriftSniperMode": {
+        // VEXRIFT: Convert all currently alive summoned bricks to SNIPERS for 10 seconds
+        // Summoned bricks track their origin, so we find all bricks from Vexrift
+        const summonedBricks = this.bricks.filter(b =>
+          !b.dead && !b.armor && b.kind!=="boss" && (b as any).fromSummoned
+        );
+
+        for(const b of summonedBricks){
+          b.kind = "sniper";
+          b.hp = 2;
+          b.maxHp = 2;
+          b.flash = 0.3;
         }
-        this.sfx.shoot();
+
+        // Store for restoration
+        this.vexriftSummonedBricks.push(...summonedBricks);
+        this.vexriftSniperConvertT = 10;
+
+        this.sfx.beam();
+        const boss = this.bricks.find(b => b.kind === "boss" && !b.dead)!;
+        const phase = this.bossPhase;
+        const cooldownScale = phase===1?1:phase===2?0.72:0.48;
+        boss.cool = 6.0 * cooldownScale;
+        const brickCount = summonedBricks.length;
+        this.toast = { text: `VEXRIFT: ALL BRICKS → SNIPERS x${brickCount}!`, color: "#00ffff", t: 1.3 };
         break;
       }
       case "berserkerLaser": {
@@ -1797,7 +1811,7 @@ export class Engine {
         const beamCount = 5 + (phase - 1) * 2.5;
         const actualBeamCount = Math.floor(beamCount);
         const width = 28;
-        const duration = 1.2;
+        const duration = 0.55;
         const warnTime = 0.6;
         const spread = Math.max(100, W / (actualBeamCount + 1));
         const paddleCenter = clamp(this.paddle.x + this.paddle.w/2, width/2 + spread * (actualBeamCount - 1) / 2, W - width/2 - spread * (actualBeamCount - 1) / 2);
@@ -1990,6 +2004,20 @@ export class Engine {
       }
       this.toast = { text: "DOOM SPREADER EXPIRED", color: "#8a2035", t: 0.8 };
       this.doomConvertedBricks = [];
+    }
+
+    // Vexrift sniper conversion expiry: restore all summoned bricks to normal
+    this.vexriftSniperConvertT = Math.max(0, this.vexriftSniperConvertT - dt);
+    if(this.vexriftSniperConvertT <= 0 && this.vexriftSummonedBricks.length > 0){
+      for(const b of this.vexriftSummonedBricks){
+        if(!b.dead && !b.armor && b.kind!=="boss"){
+          b.kind = "normal";
+          b.hp = 2;
+          b.maxHp = 2;
+        }
+      }
+      this.toast = { text: "VEXRIFT SNIPER MODE ENDS", color: "#00ffff", t: 0.9 };
+      this.vexriftSummonedBricks = [];
     }
 
     // Update ghost balls from Echo Hex

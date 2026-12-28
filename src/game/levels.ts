@@ -7,7 +7,7 @@ const GAP = 6;
 const GRIDW = W - M * 2;
 
 const cellW = (cols: number) => (GRIDW - GAP * (cols - 1)) / cols;
-const colX = (cols: number, c: number) => M + c * (cellW(cols) + GAP);
+export const colX = (cols: number, c: number) => M + c * (cellW(cols) + GAP);
 
 const ROWS: [string, string][] = [
   ["#ff4d6d", "#8f1d38"],

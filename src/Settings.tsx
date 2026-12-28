@@ -27,7 +27,7 @@ export const POWER_HELP: Record<PowerKind, string> = {
   bbomb: "Activates explosive fireball power for an extra 5 seconds.",
   tag: "Marks up to five non-armored bricks to detonate after 1.6 seconds.",
   golden: "Doubles the score from the next ten destroyed bricks.",
-  shrinkray: "Halves the living boss's HP, or reduces tough non-armored bricks to one HP if no boss is present.",
+  armorbreaker: "Reduces armor bricks to 1 HP (or halves boss HP if present). Breaks armor vulnerability window after two hits.",
   igniter: "Immediately raises your combo chain and blasts nearby non-armored bricks.",
   hammer: "Instantly destroys up to three of the toughest non-armored bricks.",
   helper: "Adds 12 seconds to a rescue paddle above your main paddle. Repeated pickups extend its time.",

@@ -163,7 +163,7 @@ export type PowerKind =
   | "bbomb"
   | "tag"
   | "golden"
-  | "shrinkray"
+  | "armorbreaker"
   | "igniter"
   | "hammer"
   | "helper"
@@ -311,9 +311,9 @@ export const POWERS: Record<PowerKind, PowerMeta> = {
   sticky: { name: "PRANK BALL", tag: "ST", color: "#9be8ff", good: true, duration: 7 },
   fast: { name: "FAST BALL", tag: "F!", color: "#ff7a2e", good: false, duration: 7 },
   shrink: { name: "SHRINK", tag: "SH", color: "#ff4d4d", good: false, duration: 7 },
-  poison: { name: "POISON", tag: "PO", color: "#4dff7c", good: false, duration: 7 },
+  poison: { name: "POISON PADDLE", tag: "PO", color: "#4dff7c", good: false, duration: 7 },
   gravity: { name: "GRAVITY", tag: "GV", color: "#ffa02e", good: false, duration: 7 },
-  invisible: { name: "INVISIBLE", tag: "IV", color: "#9aa7ff", good: false, duration: 7 },
+  invisible: { name: "INVISIBLE", tag: "INV", color: "#9aa7ff", good: false, duration: 7 },
   teleport: { name: "TELEPORT", tag: "TP", color: "#ff2ea6", good: false, duration: 7 },
   blind: { name: "BLIND SPOT", tag: "BD", color: "#8a93a8", good: false, duration: 7 },
   invert: { name: "INVERTED", tag: "IN", color: "#ff8833", good: false, duration: 7 },
@@ -332,7 +332,7 @@ export const POWERS: Record<PowerKind, PowerMeta> = {
   bbomb: { name: "BOUNCING BOMB", tag: "BB", color: "#ff4d6d", good: true, duration: 7 },
   tag: { name: "TAG & MARK", tag: "TG", color: "#ffd23e", good: true, duration: 7 },
   golden: { name: "GOLDEN TOUCH", tag: "GT", color: "#ffcf4d", good: true, duration: 7 },
-  shrinkray: { name: "SHRINK RAY", tag: "SR", color: "#58c9ff", good: true, duration: 7 },
+  armorbreaker: { name: "ARMOR BREAKER", tag: "AB", color: "#58c9ff", good: true, duration: 7 },
   igniter: { name: "COMBO IGNITER", tag: "CI", color: "#ff9d2e", good: true, duration: 7 },
   hammer: { name: "HAMMER SMASH", tag: "HM", color: "#e8ecff", good: true, duration: 7 },
   helper: { name: "HELPER PADDLE", tag: "HP", color: "#7cff4d", good: true, duration: 7 },
@@ -352,7 +352,7 @@ export const POWERS: Record<PowerKind, PowerMeta> = {
 
 export const RARITY: Partial<Record<PowerKind, Rarity>> = {
   hammer: "common", cannon: "common", drill: "common", tag: "common", golden: "common", helper: "common",
-  beam: "rare", chain: "rare", acid: "rare", bbomb: "rare", igniter: "rare", shrinkray: "rare",
+  beam: "rare", chain: "rare", acid: "rare", bbomb: "rare", igniter: "rare", armorbreaker: "rare",
   meteor: "epic", freeze: "epic", thunder: "epic",
 };
 export const RARITY_COLOR: Record<Rarity, string> = { common: "#8fa3cc", rare: "#3ef2ff", epic: "#ffd23e" };
@@ -360,7 +360,7 @@ export const RARITY_COLOR: Record<Rarity, string> = { common: "#8fa3cc", rare: "
 export const GOOD_POOL: PowerKind[] = [
   "wide","multi","slow","magnet","bomb","split","sticky","shield","thunder","toxic","burst","helper",
   "hammer","cannon","drill","tag","golden",
-  "beam","chain","acid","bbomb","igniter","shrinkray",
+  "beam","chain","acid","bbomb","igniter","armorbreaker",
   "meteor","freeze","thunder",
 ];
 // weighted draw by rarity

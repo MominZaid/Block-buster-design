@@ -716,6 +716,16 @@ function drawPaddle(ctx: CanvasRenderingContext2D, e: Engine) {
         ctx.stroke();
       }
     }
+    // Poison curse: green dots riding on the paddle (same cue as duel)
+    if (e.fx.poison > 0) {
+      ctx.fillStyle = "rgba(77,255,124," + (0.55 + 0.35 * Math.sin(e.t * 5)) + ")";
+      for (let i = 0; i < 5; i++) {
+        const dx = seg.x - seg.w / 2 + 7 + (seg.w - 14) * i / 4;
+        ctx.beginPath();
+        ctx.arc(dx, PADDLE_Y + 2, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   }
 }
 

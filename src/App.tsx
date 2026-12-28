@@ -900,7 +900,7 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,onWatchG
     "Cannon powerup fires an explosive shell from your paddle.",
     "Beam powerup vaporizes a vertical column of bricks.",
     "Drill powerup lets your ball bore through reinforced blocks.",
-    "Shrink ray halves the boss HP instantly!",
+    "Armor Breaker reduces armor bricks to 1 HP (or halves boss HP). Breaks armor vulnerability after 2 hits.",
     "Chain lightning arcs between up to 6 nearest bricks.",
     "Tag marks 5 bricks — they detonate together for massive damage.",
     "Golden hits double your score for the next 10 bricks.",
