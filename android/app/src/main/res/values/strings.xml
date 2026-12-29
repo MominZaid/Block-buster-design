@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Block Buster - Nova</string>
-    <string name="title_activity_main">Block Buster</string>
+    <string name="app_name">Block Buster - Bricks Revenge</string>
+    <string name="title_activity_main">Block Busters</string>
     <string name="package_name">com.mominzaid.blockbuster</string>
     <string name="custom_url_scheme">com.mominzaid.blockbuster</string>
     <string name="admob_app_id">ca-app-pub-7122536896719240~3363519065</string>

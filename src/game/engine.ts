@@ -4,6 +4,39 @@ import {
 } from "./core";
 import { getCurrentUser } from "../firebaseClient";
 import type { Mode, Screen, Brick, Ball, PowerUp, Projectile, Fragment, Particle, Cloud, Wave, Laser, Beam, Arc, Meteor, Mark, Star, PowerKind, FxState, Stats, BrickKind, ChallengeSpec, BossId, MapId } from "./core";
+
+// Campaign progress storage key
+const CAMPAIGN_PROGRESS_KEY = "bb_campaign_progress";
+
+/** Load campaign progress from localStorage. Returns the highest completed level, or null if no progress. */
+export function loadCampaignProgress(): number | null {
+  try {
+    const saved = localStorage.getItem(CAMPAIGN_PROGRESS_KEY);
+    if (!saved) return null;
+    const level = Number(saved);
+    return level >= 1 ? level : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Save campaign progress to localStorage. */
+export function saveCampaignProgress(level: number): void {
+  try {
+    localStorage.setItem(CAMPAIGN_PROGRESS_KEY, String(level));
+  } catch {
+    /* storage optional */
+  }
+}
+
+/** Clear campaign progress (e.g. when starting a new game). */
+export function clearCampaignProgress(): void {
+  try {
+    localStorage.removeItem(CAMPAIGN_PROGRESS_KEY);
+  } catch {
+    /* storage optional */
+  }
+}
 import { rollGoodPower } from "./core";
 import { SiegeGrid, timeSpeedMultiplier } from "./balance";
 import { Sfx } from "./audio";
@@ -16,7 +49,9 @@ const FX_KEYS: (keyof FxState)[] = ["wide","slow","magnet","freeze","trajectory"
 
 export class Engine {
   canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; onScreen: (s: Screen, stats?: Stats) => void; onBP: (amount:number)=>void; onGems: (amount:number)=>void;
-  onUnlockSkin: (skinId: string) => void = () => {}; sfx = new Sfx();
+  onUnlockSkin: (skinId: string) => void = () => {};
+  onSaveCampaignProgress: (level: number) => void = () => {};
+  sfx = new Sfx();
   screen: Screen = "menu"; mode: Mode = "campaign"; level = 1; t=0; runT=0; timeSurvived=0; paused=false; softHold=false;
   bricks: Brick[]=[]; balls: Ball[]=[]; powerups: PowerUp[]=[]; projectiles: Projectile[]=[]; fragments: Fragment[]=[]; particles: Particle[]=[]; clouds: Cloud[]=[]; waves: Wave[]=[]; lasers: Laser[]=[]; stars: Star[]=[];
   paddle = { x: W/2, w: PADDLE_BASE_W, vx: 0 }; segX: number[] = [W/2-70,W/2,W/2+70];
@@ -35,8 +70,6 @@ export class Engine {
   fx: FxState = emptyFx(); shieldCharges=0; pendingSticky=false;
   /** Last negative effect applied - used by Echo Curse to repeat it. */
   lastNegativeEffect: PowerKind | null = null;
-  /** Ghost balls from Echo Hex - cannot damage bricks, paddle, or projectiles. */
-  ghostBalls: Ball[] = [];
   /** Doom Spreader - track converted bricks for restoration on expiry. */
   doomConvertedBricks: { brick: Brick; originalKind: BrickKind; originalHp: number }[] = [];
   /** Vexrift - track summoned bricks that can convert to snipers */
@@ -134,8 +167,8 @@ export class Engine {
   private hTouchMove=(e:TouchEvent)=>{ e.preventDefault(); if(e.touches.length>0) this.onPointer(e.touches[0].clientX); };
   private hTouchStart=(e:TouchEvent)=>{ if(e.touches.length>0) this.onPointer(e.touches[0].clientX); this.tryLaunch(); };
 
-  constructor(canvas:HTMLCanvasElement, onScreen:(s:Screen,stats?:Stats)=>void, onBP:(amount:number)=>void=()=>{}, onGems:(amount:number)=>void=()=>{}, onBuilder:()=>void=()=>{}, onUnlockSkin:(skinId:string)=>void=()=>{}){
-    this.canvas=canvas; this.onScreen=onScreen; this.onBP=onBP; this.onGems=onGems; this.onBuilder=onBuilder; this.onUnlockSkin=onUnlockSkin;
+  constructor(canvas:HTMLCanvasElement, onScreen:(s:Screen,stats?:Stats)=>void, onBP:(amount:number)=>void=()=>{}, onGems:(amount:number)=>void=()=>{}, onBuilder:()=>void=()=>{}, onUnlockSkin:(skinId:string)=>void=()=>{}, onSaveCampaignProgress:(level:number)=>void=()=>{}){
+    this.canvas=canvas; this.onScreen=onScreen; this.onBP=onBP; this.onGems=onGems; this.onBuilder=onBuilder; this.onUnlockSkin=onUnlockSkin; this.onSaveCampaignProgress=onSaveCampaignProgress;
     const ctx=canvas.getContext("2d"); if(!ctx) throw new Error("no 2d"); this.ctx=ctx; this.resize();
     for(let i=0;i<90;i++) this.stars.push({x:Math.random()*W,y:Math.random()*H,s:rand(0.6,2.2),ph:rand(0,7)});
     try{ const fonts=(document as Document & {fonts?:FontFaceSet}).fonts; void fonts?.load('10px "Press Start 2P"'); void fonts?.load('12px "Chakra Petch"'); }catch{}
@@ -203,6 +236,18 @@ export class Engine {
   }
   /** Get the currently signed-in Firebase user. */
   getUser(){ return getCurrentUser(); }
+  /** Paddle vertical offset in pixels — applied in main-game modes only (not Duel). */
+  paddleYOff = 0;
+  /** Paddle horizontal sensitivity multiplier (0.5-2.0). */
+  paddleSens = 1;
+  setPaddleYOff(n: number){ this.paddleYOff = clamp(Math.round(n), -25, 25); }
+  setPaddleSens(n: number){ this.paddleSens = clamp(n, 0.5, 2); }
+  /** Effective paddle row Y (PADDLE_Y + user vertical offset). */
+  py(): number { return PADDLE_Y + this.paddleYOff; }
+  /** Shield barrier line Y (30px above the paddle row, shifts with it). */
+  shieldY(): number { return this.py() - 30; }
+  /** Helper (rescue) paddle row Y (54px above the paddle row, shifts with it). */
+  helperY(): number { return this.py() - 54; }
   togglePause(){ if(this.screen!=="playing") return; this.paused=!this.paused; if(!this.paused) this.sfx.ensure(); this.onScreen(this.paused?"paused":"playing"); }
   /** Soft freeze while a modal (e.g. the BACK exit dialog) is open: suspends update() without leaving the playing screen. */
   setSoftHold(hold:boolean){ if(hold && this.screen==="playing" && !this.paused) this.softHold=true; }
@@ -210,7 +255,7 @@ export class Engine {
   private tryLaunch(){ if(this.screen!=="playing"||this.paused) return; this.sfx.ensure(); let launched=false; const targetX = this.mouseX ?? undefined; for(const b of this.balls) if(b.stuck){this.launchFromPaddle(b, targetX); launched=true;} if(launched) this.sfx.launch(); }
 
   // modes
-  startCampaign(){ this.sfx.ensure(); this.mode="campaign"; this.level=1; this.lives=10; this.livesLostCount=0; this.score=0; this.runT=0; this.bricksDestroyed=0; this.projectilesBlocked=0; this.challenge=undefined; this.customCode=undefined; this.extraLifeUsed=false; this.resetField(); this.loadLevel(); this.screen="playing"; this.paused=false; this.onScreen("playing"); }
+  startCampaign(atLevel?: number){ this.sfx.ensure(); this.mode="campaign"; this.level = atLevel ?? 1; this.lives=10; this.livesLostCount=0; this.score=0; this.runT=0; this.bricksDestroyed=0; this.projectilesBlocked=0; this.challenge=undefined; this.customCode=undefined; this.extraLifeUsed=false; this.resetField(); this.loadLevel(); this.screen="playing"; this.paused=false; this.onScreen("playing"); }
   startSurvival(){ this.sfx.ensure(); this.mode="survival"; this.lives=10; this.livesLostCount=0; this.score=0; this.runT=0; this.timeSurvived=0; this.phase=1; this.phaseT=0; this.spawnT=1.4; this.bricksDestroyed=0; this.projectilesBlocked=0; this.challenge=undefined; this.customCode=undefined; this.extraLifeUsed=false; this.resetField(); this.setBricks([]); this.siegeScale = 0.7; for(let row=0;row<4;row++) this.spawnRow(86+row*28); this.balls=[this.stuckBall()]; this.banner={title:"SIEGE",sub:`PHASE 1 — ${phaseName(1)}`,t:2.4}; this.screen="playing"; this.paused=false; this.onScreen("playing"); }
   startChallenge(spec:ChallengeSpec){ this.sfx.ensure(); this.mode=spec.id.startsWith("daily")?"daily":"weekly"; this.challenge=spec; this.challengeId=spec.id; this.lives=spec.lives; this.livesLostCount=0; this.score=0; this.runT=0; this.challengeTimeLeft=spec.timeLimit; this.bricksDestroyed=0; this.projectilesBlocked=0; this.resetField(); this.questGemsAwarded = false; const def=buildChallengeLevel(spec); this.setBricks(def.bricks); this.balls=[this.stuckBall()]; this.banner={title: spec.title.split("—")[0].trim(), sub: spec.subtitle, t:2.6}; this.screen="playing"; this.paused=false; this.onScreen("playing"); }
   startCustom(code:string){ this.sfx.ensure(); this.mode="custom"; this.customCode=code; this.lives=10; this.livesLostCount=0; this.score=0; this.runT=0; this.bricksDestroyed=0; this.projectilesBlocked=0; this.resetField(); const def=buildFromCode(code); if(!def){ this.setBricks([]); this.banner={title:"INVALID CODE", sub:"COULD NOT DECODE MAP", t:2}; } else { this.setBricks(def.bricks); this.banner={title:"CUSTOM MAP", sub: `${def.bricks.length} BRICKS`, t:2}; } this.balls=[this.stuckBall()]; this.screen="playing"; this.paused=false; this.onScreen("playing"); }
@@ -260,6 +305,11 @@ export class Engine {
       this.sfx.powerGood();
     }
 
+    // Save campaign progress: resume level = next level to play after a clear.
+    if(this.mode==="campaign" && this.level>0 && this.level<100){
+      this.onSaveCampaignProgress(this.level+1);
+    }
+
     // Check for boss defeat (levels 5, 10, 15...100) - reset DDA metrics
     const bossDefeated = this.level % 5 === 0;
 
@@ -293,7 +343,7 @@ export class Engine {
     if (this.mode === "campaign" || this.mode === "survival") {
       this.ddaMetrics = loadDDAMetrics();
     }
-    if(this.mode==="campaign") this.startCampaign();
+    if(this.mode==="campaign") this.startCampaign(this.level);
     else if(this.mode==="survival") this.startSiegeSwarm();
     else if(this.mode==="daily"||this.mode==="weekly"){ if(this.challenge) this.startChallenge(this.challenge); else this.startCampaign(); }
     else if(this.mode==="custom"&&this.customCode) this.startCustom(this.customCode);
@@ -314,7 +364,7 @@ export class Engine {
     this.softHold=false;
     this.balls=[this.stuckBall()]; this.powerups=[]; this.projectiles=[]; this.fragments=[]; this.clouds=[]; this.waves=[]; this.lasers=[]; this.particles=[];
     this.magmaChargeT=0; this.heat=0; this.fireball=false; this.fireT=0; this.fx=emptyFx();
-    this.shieldCharges=this.startingShields; this.pendingSticky=false; this.lastNegativeEffect=null; this.ghostBalls=[]; this.doomConvertedBricks=[];
+    this.shieldCharges=this.startingShields; this.pendingSticky=false; this.lastNegativeEffect=null; this.doomConvertedBricks=[];
     this.vexriftSummonedBricks=[]; this.vexriftSniperConvertT=0;
     this.questsDone=[]; this.challengeElapsed=0;
     this.questGemsAwarded = false;
@@ -377,6 +427,10 @@ export class Engine {
     return result;
   }
   private gameOver(){ if(this.screen==="gameover") return;
+    // Checkpoint at the level the player fell on, so Continue resumes there.
+    if(this.mode==="campaign" && this.level>=1 && this.level<100){
+      this.onSaveCampaignProgress(this.level);
+    }
     // Don't set builderPreview = false here - keep it true so retry() knows to restart this built map
     this.screen="gameover";
     this.sfx.gameOverSound(); // plays random Player_lose_life_laugh WAV
@@ -439,7 +493,7 @@ export class Engine {
     }
   }
 
-  private stuckBall(): Ball { return { x:this.paddle.x, y:PADDLE_Y-BALL_R-1, vx:0,vy:0, stuck:true, stickyT:0, dead:false, trail:[] }; }
+  private stuckBall(): Ball { return { x:this.paddle.x, y:this.py()-BALL_R-1, vx:0,vy:0, stuck:true, stickyT:0, dead:false, trail:[] }; }
   ballSpeed(): number {
     const baseLevel=this.mode==="campaign"?this.level:(this.challenge?.baseLevel??1);
     let sp=this.mode==="survival"?340+(this.phase-1)*14:330+(baseLevel-1)*12;
@@ -620,23 +674,15 @@ export class Engine {
         this.sfx.powerGood();
         break;
       }
-      case "echohex":{ // ECHO HEX: ghost ball launches from the paddle when the curse tag is caught
-        const ang = -Math.PI/2 + rand(-0.7, 0.7); // launch upward at a random angle like a real ball
+      case "echohex":{ // ECHO HEX: spawn 5 copies of the current ball that phase through bricks for 10s
         const sp = this.ballSpeed();
-        const ghostBall: Ball = {
-          x: this.paddle.x,
-          y: PADDLE_Y - BALL_R - 2,
-          vx: Math.cos(ang) * sp * 0.8,
-          vy: Math.sin(ang) * sp * 0.8,
-          stuck: false,
-          stickyT: 0,
-          dead: false,
-          trail: [],
-          ghost: true
-        } as Ball & { ghost: boolean };
-        this.ghostBalls.push(ghostBall);
-        this.fx.echohex = Math.max(this.fx.echohex, dur);
-        this.toast = { text: "ECHO HEX: GHOST BALL ACTIVE", color: "#c44dff", t: 1.2 };
+        for(let i=0;i<5;i++){
+          const ang = -Math.PI/2 + rand(-0.9, 0.9); // fan out upward
+          const nb: Ball={x:this.paddle.x + rand(-40,40), y:PADDLE_Y-BALL_R-2-rand(5,15), vx:Math.cos(ang)*sp*0.9, vy:Math.sin(ang)*sp*0.9, stuck:false,stickyT:0,dead:false,trail:[], phasesThroughBricks:true};
+          this.balls.push(nb);
+        }
+        this.fx.echohex = 10;
+        this.toast = { text: "ECHO HEX: 5 PHASE BALLS ACTIVE", color: "#c44dff", t: 1.2 };
         this.sfx.launch();
         break;
       }
@@ -2020,24 +2066,12 @@ export class Engine {
       this.vexriftSummonedBricks = [];
     }
 
-    // Update ghost balls from Echo Hex
-    if(this.ghostBalls.length > 0){
-      for(let i = this.ghostBalls.length - 1; i >= 0; i--){
-        const ghost = this.ghostBalls[i];
-        if(ghost.dead || ghost.y > H + 50 || ghost.y < -50){
-          ghost.dead = true;
-          this.ghostBalls.splice(i, 1);
-          continue;
-        }
-        // Ghost balls always drift (not stuck)
-        ghost.y += ghost.vy * dt;
-        ghost.x += ghost.vx * dt;
-        // Ghost ball drifts randomly, slightly affected by gravity
-        if(Math.random() < 0.3) ghost.vx += rand(-30, 30) * dt;
-        ghost.vy += 80 * dt; // gentle downward drift
+    // Echo Hex phase balls: expire the 10s lifetime and drop them from the ball pool
+    if(this.fx.echohex <= 0){
+      for(let i=this.balls.length-1;i>=0;i--){
+        const b=this.balls[i];
+        if(b.phasesThroughBricks){ b.dead=true; this.balls.splice(i,1); }
       }
-      // Clear ghost balls after duration (tracked via fx.echohex timer)
-      if(this.fx.echohex <= 0) this.ghostBalls = [];
     }
 
     // challenge timer
@@ -2073,7 +2107,7 @@ export class Engine {
       this.paddle.vx += (tvx-this.paddle.vx)*(1-Math.exp(-10*dt));
       this.paddle.vx *= Math.pow(0.55,dt);
       this.paddle.x += this.paddle.vx*dt;
-    } else if(this.lastInput==="keys"){ const dir=(this.keys.right?1:0)-(this.keys.left?1:0); this.paddle.x+=dir*PADDLE_SPEED*invert*dt; this.paddle.vx=dir*PADDLE_SPEED*invert; }
+    } else if(this.lastInput==="keys"){ const dir=(this.keys.right?1:0)-(this.keys.left?1:0); this.paddle.x+=dir*PADDLE_SPEED*this.paddleSens*invert*dt; this.paddle.vx=dir*PADDLE_SPEED*this.paddleSens*invert; }
     else if(this.mouseX!=null){ const target=invert<0?W-this.mouseX:this.mouseX; this.paddle.x+=(target-this.paddle.x)*(1-Math.exp(-16*dt)); this.paddle.vx=dt>0?(this.paddle.x-prevX)/dt:0; }
     this.paddleFlash = Math.max(0, this.paddleFlash - dt*3.2);
     // Trail skins leave particles behind as they move.
@@ -2440,7 +2474,7 @@ export class Engine {
         if(fx.gravity>0 || fx.heavy>0) ball.vy=Math.min(ball.vy+(fx.heavy>0?460:320)*h, spNow*1.75);
         ball.x+=ball.vx*h*ballScale; ball.y+=ball.vy*h*ballScale;
 
-        if(ball.y - BALL_R > H+10){ ball.dead=true; fellThisBall=true; this.sparks(ball.x,H-4,"#ff3d5a",10); break; }
+        if(ball.y - BALL_R > H+10){ ball.dead=true; if(!ball.phasesThroughBricks) fellThisBall=true; this.sparks(ball.x,H-4,"#ff3d5a",10); break; }
         // Teleport curse: ball randomly teleports instead of bouncing off walls
         if(fx.teleport>0){
           const shouldTeleport = Math.random() < 0.35; // 35% chance to teleport on wall hit
@@ -2505,7 +2539,7 @@ for(const g of this.bossGuards){
         if(ball.vy>0 && ball.y+BALL_R >= PADDLE_Y && ball.y-BALL_R <= PADDLE_Y+PADDLE_H+4){
           for(const seg of this.getSegs()){
             const hx=seg.w/2+BALL_R; if(Math.abs(ball.x-seg.x)<=hx){
-              if(fx.poison>0){ ball.dead=true; this.burst(ball.x,PADDLE_Y,"#4dff7c",20,false); this.loseLife("ball"); break; }
+              if(fx.poison>0){ ball.dead=true; this.burst(ball.x,PADDLE_Y,"#4dff7c",20,false); if(!ball.phasesThroughBricks) this.loseLife("ball"); break; }
               if(this.pendingSticky){
                 const bad = false;
                 this.pendingSticky=false; ball.stuck=true; ball.stickyT=0.85; ball.vx=0; ball.vy=0;
@@ -2519,6 +2553,8 @@ for(const g of this.bossGuards){
         }
         for(const b of this.bricks){
           if(b.dead) continue; const rr=BALL_R + (b.kind==="shielder"?6:0); const cx=clamp(ball.x,b.x,b.x+b.w); const cy=clamp(ball.y,b.y,b.y+b.h); const dx=ball.x-cx, dy=ball.y-cy; if(dx*dx+dy*dy> rr*rr) continue;
+          // Echo Hex phase balls pass through bricks (magma/drill/shooters excluded too)
+          if(ball.phasesThroughBricks) continue;
           // MAGMA BALL — burns through every brick it touches (normal, tough,
           // armor, and shooter bricks). Bosses are stunned instead of destroyed.
           // The effect ends ONLY when the 10s timer expires — never on contact.
@@ -2697,7 +2733,7 @@ for(const g of this.bossGuards){
           }
         } }
         // Push ball out of any brick it might have clipped through this step
-        for(const b of this.bricks){
+        if(!ball.phasesThroughBricks) for(const b of this.bricks){
           if(b.dead) continue;
           const cx=clamp(ball.x,b.x,b.x+b.w); const cy=clamp(ball.y,b.y,b.y+b.h);
           const dx=ball.x-cx, dy=ball.y-cy;

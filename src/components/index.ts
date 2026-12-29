@@ -13,3 +13,6 @@ export type { CannotAffordDialogProps } from "./ui/CannotAffordDialog";
 
 export { BuyConfirmDialog } from "./ui/BuyConfirmDialog";
 export type { BuyConfirmDialogProps } from "./ui/BuyConfirmDialog";
+
+export { CampaignButton } from "./CampaignButton";
+export type { CampaignButtonProps } from "./CampaignButton";

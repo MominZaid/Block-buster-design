@@ -97,12 +97,16 @@ const LayoutCard: React.FC<LayoutCardProps> = ({ layout, onSelect, currentLayout
   );
 };
 
-export function Settings({ muted, onMute, onClose, layout, onLayoutChange }: {
+export function Settings({ muted, onMute, onClose, layout, onLayoutChange, paddleSens, onPaddleSensChange, paddleYOff, onPaddleYOffChange }: {
   muted: boolean;
   onMute: () => void;
   onClose: () => void;
   layout?: LayoutPreference;
   onLayoutChange?: (layout: LayoutPreference) => void;
+  paddleSens?: number;
+  onPaddleSensChange?: (v: number) => void;
+  paddleYOff?: number;
+  onPaddleYOffChange?: (v: number) => void;
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "good" | "bad">("all");
@@ -168,8 +172,50 @@ export function Settings({ muted, onMute, onClose, layout, onLayoutChange }: {
         <p className="text-[10px] text-dim italic">Your choice is saved and applies across all devices.</p>
       </section>
 
+      {onPaddleSensChange && (
       <section className="panel-arcade p-4 text-[13px] leading-relaxed space-y-2">
-        <h3 className="font-pixel text-[10px] text-flame">KNOW BEFORE YOU PLAY</h3>
+        <h3 className="font-pixel text-[10px] text-flame mb-2">PADDLE SENSITIVITY</h3>
+        <p className="text-[12px] text-dim mb-3">Adjust how fast the paddle follows your input:</p>
+        <div className="flex items-center gap-3 mb-2">
+          <span className="font-pixel text-[8px] text-dim">0.5×</span>
+          <input
+            type="range"
+            min="0.5"
+            max="2"
+            step="0.05"
+            value={paddleSens ?? 1}
+            onChange={(e) => onPaddleSensChange(parseFloat(e.target.value))}
+            className="flex-1"
+          />
+          <span className="font-pixel text-[8px] text-dim">2×</span>
+        </div>
+        <p className="text-[10px] text-dim">Current: <span className="text-neon">{(paddleSens ?? 1).toFixed(2)}×</span></p>
+      </section>
+      )}
+
+      {onPaddleYOffChange && (
+      <section className="panel-arcade p-4 text-[13px] leading-relaxed space-y-2">
+        <h3 className="font-pixel text-[10px] text-flame mb-2">PADDLE VERTICAL OFFSET</h3>
+        <p className="text-[12px] text-dim mb-3">Move the paddle up or down (-25 to +25 pixels):</p>
+        <div className="flex items-center gap-3 mb-2">
+          <span className="font-pixel text-[8px] text-dim">-25px</span>
+          <input
+            type="range"
+            min="-25"
+            max="25"
+            step="1"
+            value={paddleYOff ?? 0}
+            onChange={(e) => onPaddleYOffChange(parseInt(e.target.value))}
+            className="flex-1"
+          />
+          <span className="font-pixel text-[8px] text-dim">+25px</span>
+        </div>
+        <p className="text-[10px] text-dim">Current: <span className="text-neon">{(paddleYOff ?? 0)}{(paddleYOff ?? 0) === 0 ? " (default)" : (paddleYOff ?? 0 > 0 ? " (lower)" : " (higher)")}</span></p>
+      </section>
+      )}
+
+      <section className="panel-arcade p-4 text-[13px] leading-relaxed space-y-2">
+        <h3 className="font-pixel text-[10px] text-flame mb-2">KNOW BEFORE YOU PLAY</h3>
         <p><strong>Siege:</strong> starts with four stationary rows. Finish an occupied row to move the remaining formation down one row and add a new top row. Simultaneous line clears cause one advance, not multiple drops. Time alone never lowers bricks.</p>
         <p><strong>Speed:</strong> all modes get a smooth +10% ball-speed increase per 30 seconds of active play, up to 2.2× the starting multiplier. Pausing stops the clock. A lost ball does not reset it; a new run does. Campaign/Siege level or phase scaling and temporary effects also apply. Non-Duel speed is capped at 860.</p>
         <p><strong>More balls:</strong> regular bricks have a 34% direct Split/Multi-Ball drop chance while only one ball remains (16% with several balls), plus the usual random rewards. After twelve eligible solo brick breaks without such a drop, a Split Ball pickup is guaranteed. You still need to catch it! Cursed/poison bricks remain dangerous. Duel retains its one-ball competitive rules.</p>

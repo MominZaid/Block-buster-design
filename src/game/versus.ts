@@ -61,6 +61,10 @@ export interface LoadoutState {
   noAds?: boolean;
   /** Player-selected layout preference for interface arrangement */
   layout?: LayoutPreference;
+  /** Paddle horizontal sensitivity multiplier (0.5-2.0). Affects mouse interpolation and keyboard speed. */
+  paddleSens?: number;
+  /** Paddle vertical offset in pixels (-25 to +25). Only in main-game modes. */
+  paddleYOff?: number;
 }
 export const MAX_SHIELDS = 10;
 export const SHIELD_PRICE = 150;
@@ -83,6 +87,8 @@ export const loadLoadout = (): LoadoutState => {
         duelDifficulty: parsed.duelDifficulty ?? "noob",
         noAds: parsed.noAds ?? false,
         layout: parsed.layout ?? "desktop",
+        paddleSens: parsed.paddleSens ?? 1,
+        paddleYOff: parsed.paddleYOff ?? 0,
       };
     }
   } catch { /* Storage is optional. */ }
@@ -90,7 +96,7 @@ export const loadLoadout = (): LoadoutState => {
   return {
     bp: 0, unlockedPaddles: ["classic"], unlockedBalls: ["classic"], paddle: "classic", ball: "classic",
     gems: 0, shields: 0, skillCharges: {}, duelDifficulty: "noob",
-    layout: "desktop",
+    layout: "desktop", paddleSens: 1, paddleYOff: 0,
   };
 };
 export const saveLoadout = (state: LoadoutState) => {
@@ -455,22 +461,24 @@ function applyCurse(arena: DuelArena, kind: PowerKind, state: DuelState) {
       break;
     }
     case "echohex": {
-      // ECHO HEX: create ghost ball decoy — drifts INTO the arena, away from the paddle
-      // Player (bottom, y grows downward): ghost drifts up. CPU (top): ghost drifts down.
+      // ECHO HEX: spawn 5 ghost ball decoys — drift INTO the arena, away from the paddle
+      // Player (bottom, y grows downward): ghosts drift up. CPU (top): ghosts drift down.
       const dirY = arena.side === "P" ? -1 : 1;
-      const ghostBall: Ball = {
-        x: arena.paddle.x + rand(-40, 40),
-        y: arena.paddleY + dirY * rand(30, 80),
-        vx: rand(-80, 80),
-        vy: dirY * rand(20, 60),
-        stuck: false,
-        stickyT: 5, // stickyT holds the ghost's remaining life (5s)
-        dead: false,
-        trail: [],
-      };
-      state.ghostBalls.push(ghostBall);
-      arena.fx.echohex = 5;
-      state.toast = { text: `ECHO HEX: GHOST BALL ACTIVE`, color: "#c44dff", t: 1.0, side: arena.side };
+      for(let i=0;i<5;i++){
+        const ghostBall: Ball = {
+          x: arena.paddle.x + rand(-60, 60),
+          y: arena.paddleY + dirY * rand(30, 80),
+          vx: rand(-100, 100),
+          vy: dirY * rand(20, 60),
+          stuck: false,
+          stickyT: 10, // stickyT holds the ghost's remaining life (10s)
+          dead: false,
+          trail: [],
+        };
+        state.ghostBalls.push(ghostBall);
+      }
+      arena.fx.echohex = 10;
+      state.toast = { text: `ECHO HEX: 5 GHOST BALLS ACTIVE`, color: "#c44dff", t: 1.0, side: arena.side };
       state.sfx.powerGood();
       break;
     }

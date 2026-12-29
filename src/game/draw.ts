@@ -457,19 +457,6 @@ function drawBalls(ctx: CanvasRenderingContext2D, e: Engine) {
       thunder: e.fx.thunder > 0,
     });
   }
-
-  // Draw ghost balls from Echo Hex (semi-transparent, no trail)
-  if(e.ghostBalls.length > 0){
-    const ghostAlpha = 0.35;
-    const ghostR = r * 0.85;
-    ctx.globalAlpha = ghostAlpha;
-    ctx.fillStyle = "#c44dff";
-    for(const ghost of e.ghostBalls){
-      if(ghost.dead) continue;
-      ctx.beginPath(); ctx.arc(ghost.x, ghost.y, ghostR, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-  }
 }
 
 
@@ -691,14 +678,15 @@ function drawBlackHole(ctx: CanvasRenderingContext2D, e: Engine) {
 }
 
 function drawPaddle(ctx: CanvasRenderingContext2D, e: Engine) {
+  const py = e.py(); // effective paddle Y with user adjustment
   const mult = 1 + e.chain * 0.1;
   for (const seg of e.getSegs()) {
     const px = seg.x - seg.w / 2;
     // Premium ambient aura (drawn first, behind paddle)
     if (isPremiumPaddle(e.paddleSkinId)) {
-      drawPremiumAuraPaddle(ctx, px, PADDLE_Y, seg.w, PADDLE_H, e.t);
+      drawPremiumAuraPaddle(ctx, px, py, seg.w, PADDLE_H, e.t);
     }
-    drawPaddleSkin(ctx, e.paddleSkinId, px, PADDLE_Y, seg.w, PADDLE_H, {
+    drawPaddleSkin(ctx, e.paddleSkinId, px, py, seg.w, PADDLE_H, {
       t: e.t,
       hit: e.paddleFlash,
       combo: e.chain,
@@ -712,17 +700,36 @@ function drawPaddle(ctx: CanvasRenderingContext2D, e: Engine) {
       ctx.lineWidth = 1.5;
       for (const r of [18, 30]) {
         ctx.beginPath();
-        ctx.arc(seg.x, PADDLE_Y + 4, r, Math.PI, Math.PI * 2);
+        ctx.arc(seg.x, py + 4, r, Math.PI, Math.PI * 2);
         ctx.stroke();
       }
     }
-    // Poison curse: green dots riding on the paddle (same cue as duel)
+    // Poison curse: green dots on the paddle + pulsing cyan poison marks
     if (e.fx.poison > 0) {
-      ctx.fillStyle = "rgba(77,255,124," + (0.55 + 0.35 * Math.sin(e.t * 5)) + ")";
+      const pulse = 0.5 + 0.5 * Math.sin(e.t * 5);
+      ctx.fillStyle = "rgba(77,255,124," + (0.55 + 0.35 * pulse) + ")";
       for (let i = 0; i < 5; i++) {
         const dx = seg.x - seg.w / 2 + 7 + (seg.w - 14) * i / 4;
         ctx.beginPath();
-        ctx.arc(dx, PADDLE_Y + 2, 3, 0, Math.PI * 2);
+        ctx.arc(dx, py + 2, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Pulsing cyan marks: small ticks that flicker across the paddle top
+      ctx.strokeStyle = "rgba(62,242,255," + (0.25 + 0.5 * pulse) + ")";
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 4; i++) {
+        const dx = seg.x - seg.w / 2 + 5 + (seg.w - 10) * i / 3;
+        const hgt = 3 + pulse * 3;
+        ctx.beginPath();
+        ctx.moveTo(dx, py - hgt);
+        ctx.lineTo(dx, py - 1);
+        ctx.stroke();
+      }
+      // Blinking cyan glow dot at paddle center
+      if (pulse > 0.7) {
+        ctx.fillStyle = "rgba(62,242,255,0.85)";
+        ctx.beginPath();
+        ctx.arc(seg.x, py - 4, 2, 0, Math.PI * 2);
         ctx.fill();
       }
     }

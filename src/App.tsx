@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Engine } from "./game/engine";
+import { Engine, loadCampaignProgress, saveCampaignProgress, clearCampaignProgress } from "./game/engine";
 import { Settings } from "./Settings";
 import { fmtTime, W, H, MOBILE, MAX_SKILL_CHARGES } from "./game/core";
 import type { Mode, Screen, Stats, BuilderCell, BossId, BrickKind, PowerKind } from "./game/core";
@@ -878,8 +878,9 @@ function DuelPrompt({
 }
 
 // ------------------------------------------------------------------ screens
-function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,onWatchGemsAd,onWatchBPAd,onOpenSettings,onOpenAccount,layout}:{hs:Hs,muted:boolean,onStart:(m:Mode)=>void,onMute:()=>void,onBuilder:()=>void,onLoadout:()=>void,onDuelPrompt:()=>void,onWatchGemsAd:()=>void,onWatchBPAd:()=>void,onOpenSettings:()=>void,onOpenAccount:()=>void,layout?:LayoutPreference}){
+function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,onWatchGemsAd,onWatchBPAd,onOpenSettings,onOpenAccount,layout,campaignSavedLevel,campaignBp,campaignGems,onStartNewCampaign,onContinueCampaign}:{hs:Hs,muted:boolean,onStart:(m:Mode)=>void,onMute:()=>void,onBuilder:()=>void,onLoadout:()=>void,onDuelPrompt:()=>void,onWatchGemsAd:()=>void,onWatchBPAd:()=>void,onOpenSettings:()=>void,onOpenAccount:()=>void,layout?:LayoutPreference,campaignSavedLevel:number|null,campaignBp:number,campaignGems:number,onStartNewCampaign:()=>void,onContinueCampaign:(paidWith:"bp"|"gems")=>void}){
   const isAndroid = /Android/i.test(navigator.userAgent || "");
+  const [showCampaignDialog, setShowCampaignDialog] = useState(false);
   const daily=getChallenge("daily"); const weekly=getChallenge("weekly");
   const dailyBest= Number(localStorage.getItem(`bb_best_${daily.id}`)??0);
   const weeklyBest= Number(localStorage.getItem(`bb_best_${weekly.id}`)??0);
@@ -918,7 +919,7 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,onWatchG
         <div className="flex items-center gap-2 mb-1">
           {["#ff4d6d","#ff9d2e","#ffd23e","#58ff9b","#3ef2ff"].map((c,i)=>(<div key={i} className="w-8 h-2.5 anim-float" style={{background:c, animationDelay:`${i*0.15}s`, boxShadow:`0 0 10px ${c}`}}/>))}
         </div>
-        <h1 className="font-pixel text-[36px] leading-none tracking-tight"><span className="text-neon text-glow-neon">BLOCK</span> <span className="text-fire text-glow-fire">BUSTER - NOVA</span></h1>
+        <h1 className="font-pixel text-[36px] leading-none tracking-tight"><span className="text-neon text-glow-neon">BLOCK</span> <span className="text-fire text-glow-fire">BUSTER</span> <span className="text-flame text-glow-fire">BRICKS REVENGE</span></h1>
         <div className="font-pixel text-[8px] text-dim tracking-[0.35em] mb-1">ARCADE BRICK SIEGE</div>
 
         {/* Tip Section above Campaign/Survival with Settings/Guide & Account/Sync buttons */}
@@ -936,11 +937,11 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,onWatchG
 
         {/* Layout preference controls grid: mobile=1 col, desktop=2 cols */}
         <div className={`grid gap-3 mt-1 w-full ${layout === "desktop" ? "grid-cols-2" : "grid-cols-1"}`}>
-          <button onClick={()=>onStart("campaign")} className="group w-full panel-arcade p-3.5 text-left transition-all hover:-translate-y-1 hover:border-fire hover:shadow-[0_0_34px_rgba(255,122,31,0.35)] cursor-pointer">
+          <button onClick={()=>setShowCampaignDialog(true)} className="group w-full panel-arcade p-3.5 text-left transition-all hover:-translate-y-1 hover:border-fire hover:shadow-[0_0_34px_rgba(255,122,31,0.35)] cursor-pointer">
             <div className="text-fire flex items-center gap-2.5 mb-2.5"><IconBricks/><span className="font-pixel text-[12px]">CAMPAIGN</span><span className="ml-auto font-pixel text-[6px] bg-fire text-white px-1.5 py-0.5">100 LVLS</span></div>
             <p className="text-[12px] leading-snug text-dim font-medium">100 levels. Bosses every 5 levels. Burst, Laser, Meteor &amp; Chain drops.</p>
             <div className="mt-2 font-pixel text-[7px] text-neon">✦ 650 Gems total: 10/20/30...100 per milestone + 5 per boss</div>
-            <div className="mt-1 font-pixel text-[7px] text-ember">BEST <span className="text-flame">{hs.c.toLocaleString()}</span></div>
+            <div className="mt-1 font-pixel text-[7px] text-ember">BEST <span className="text-flame">{hs.c.toLocaleString()}</span>{campaignSavedLevel ? <span className="text-cyan ml-1">· SAVED LV {campaignSavedLevel}</span> : null}</div>
           </button>
           <button onClick={()=>onStart("survival")} className="group w-full panel-arcade p-3.5 text-left transition-all hover:-translate-y-1 hover:border-mag hover:shadow-[0_0_34px_rgba(255,46,166,0.35)] cursor-pointer">
             <div className="text-mag flex items-center gap-2.5 mb-2.5"><IconSiege/><span className="font-pixel text-[12px]">SIEGE SWARM</span><span className="ml-auto font-pixel text-[6px] bg-mag text-white px-1.5 py-0.5">SWARM</span></div>
@@ -1033,6 +1034,37 @@ function Menu({hs,muted,onStart,onMute,onBuilder,onLoadout,onDuelPrompt,onWatchG
         {isAndroid ? null : <div className="flex items-center gap-2 text-[10px] text-dim font-semibold">
           <span className="keycap">A</span><span className="keycap">D</span><span className="mr-1">or</span><span className="keycap">MOUSE</span><span className="mr-2">MOVE</span><span className="keycap">SPACE</span><span className="mr-2">LAUNCH</span><span className="keycap">M</span><span className="mr-1">MUTE</span>
         </div>}
+
+        {showCampaignDialog && (
+          <Backdrop>
+            <div className="panel-arcade anim-pop p-7 w-[440px] flex flex-col items-center gap-4">
+              <h2 className="font-pixel text-[18px] text-fire text-glow-fire">CAMPAIGN</h2>
+              {campaignSavedLevel ? (
+                <p className="font-pixel text-[8px] text-dim text-center leading-relaxed">
+                  SAVED PROGRESS: LEVEL {campaignSavedLevel}<br/>
+                  CONTINUE COSTS 1500 BP OR 5 GEMS
+                </p>
+              ) : (
+                <p className="font-pixel text-[8px] text-dim text-center leading-relaxed">
+                  NO SAVED PROGRESS YET<br/>
+                  START THE CAMPAIGN FROM LEVEL 1
+                </p>
+              )}
+              <div className="flex flex-col gap-2.5 w-full">
+                <ABtn color="fire" onClick={()=>{ setShowCampaignDialog(false); onStartNewCampaign(); }}><IconPlay/> START NEW GAME</ABtn>
+                <ABtn color="cyan" disabled={!campaignSavedLevel || campaignBp<1500} onClick={()=>{ setShowCampaignDialog(false); onContinueCampaign("bp"); }}><IconPlay/> CONTINUE · 1500 BP</ABtn>
+                <ABtn color="ghost" disabled={!campaignSavedLevel || campaignGems<5} onClick={()=>{ setShowCampaignDialog(false); onContinueCampaign("gems"); }}><IconPlay/> CONTINUE · 5 GEMS</ABtn>
+              </div>
+              {campaignSavedLevel && (
+                <div className="font-pixel text-[6px] text-dim text-center leading-relaxed">
+                  WALLET: {campaignBp.toLocaleString()} BP · {campaignGems} GEMS<br/>
+                  {campaignBp<1500 && campaignGems<5 ? "INSUFFICIENT CURRENCY — EARN MORE IN CAMPAIGN/SIEGE" : ""}
+                </div>
+              )}
+              <button onClick={()=>setShowCampaignDialog(false)} className="font-pixel text-[7px] text-dim hover:text-ink cursor-pointer">CANCEL</button>
+            </div>
+          </Backdrop>
+        )}
       </div>
     </div>
   );
@@ -1257,6 +1289,7 @@ export default function App(){
   const [accountOpen,setAccountOpen]=useState(false);
   const [loadout,setLoadoutState]=useState<LoadoutState>(loadLoadout);
   const [importBanner,setImportBanner]=useState<string|null>(null);
+  const [campaignSavedLevel, setCampaignSavedLevel] = useState<number | null>(null);
   const [duelPrompt,setDuelPrompt]=useState(false);
   const [confirmExit,setConfirmExit]=useState(false);
   // Versus state lives in a ref to avoid re-renders 60×/s
@@ -1311,6 +1344,32 @@ export default function App(){
     });
   },[]);
 
+  // Continue campaign from saved progress with payment validation.
+  // Deducts BP/Gems, then resumes the campaign from the saved level.
+  const continueCampaign=useCallback((paidWith:"bp"|"gems")=>{
+    const savedLevel = campaignSavedLevel;
+    if (!savedLevel) return; // nothing to continue from
+    if (paidWith==="bp") {
+      if (loadout.bp < 1500) return;
+      setLoadoutState((prev)=>{ const next={...prev, bp:prev.bp-1500}; saveLoadout(next); return next; });
+    } else {
+      if (loadout.gems < 5) return;
+      setLoadoutState((prev)=>{ const next={...prev, gems:prev.gems-5}; saveLoadout(next); return next; });
+    }
+    // Resuming a saved level: keep the checkpoint — it persists so the player
+    // can continue again later if they fall.
+    startCampaignRun(savedLevel);
+  },[campaignSavedLevel, loadout.bp, loadout.gems]);
+
+  // Start a campaign run from a specific level (1 for new game, saved level for continue).
+  const startCampaignRun=(atLevel:number)=>{
+    ui();
+    eng()?.setShields(loadout.shields ?? 0);
+    eng()?.applyLayout(loadout.layout);
+    if (!loadout.noAds) showInterstitial().catch(console.error);
+    eng()?.startCampaign(atLevel);
+  };
+
   useEffect(()=>{
     const canvas=canvasRef.current; if(!canvas) return; const eng=new Engine(canvas, handleScreen, handleBP, handleGems, () => {
       const previewData = engineRef.current?.checkBuilderWin();
@@ -1340,6 +1399,10 @@ export default function App(){
           ball: isBallSkin ? skinId : l.ball,
         };
       });
+    }, (level:number) => {
+      // Checkpoint reached on every cleared campaign level.
+      saveCampaignProgress(level);
+      setCampaignSavedLevel(level);
     }); engineRef.current=eng;
     initAds().catch(console.error);
     // Show banner on menu (will show when menu is active)
@@ -1347,8 +1410,15 @@ export default function App(){
     // Initial screen_view for the menu (subsequent transitions are logged in handleScreen).
     trackEvent("screen_view", { screen_name: "menu" });
     const hash=window.location.hash.slice(1); if(hash && hash.length>20){ setImportBanner(hash); }
+    // Load saved campaign progress
+    const savedLevel = loadCampaignProgress();
+    setCampaignSavedLevel(savedLevel);
     return()=>{ eng.destroy(); engineRef.current=null; };
   },[handleScreen,handleBP]);
+
+  // Apply loadout paddle settings to engine whenever they change
+  useEffect(()=>{ engineRef.current?.setPaddleSens(loadout.paddleSens ?? 1); },[loadout.paddleSens]);
+  useEffect(()=>{ engineRef.current?.setPaddleYOff(loadout.paddleYOff ?? 0); },[loadout.paddleYOff]);
 
   const eng=()=>engineRef.current; const ui=()=>eng()?.sfx.ui();
   // Back button: soft-freeze the active sim while the EXIT dialog is open.
@@ -1730,7 +1800,7 @@ export default function App(){
         /> :
          loadoutOpen ? <Loadout loadout={loadout} onChange={(l)=>{ setLoadoutState(l); saveLoadout(l); }} onClose={()=>setLoadoutOpen(false)} handleWatchGemsAd={handleWatchGemsAd} handleWatchBPAd={handleWatchBPAd} layout={loadout.layout}/> :
           <>
-            {screen==="menu" && <Menu hs={hs} muted={muted} onStart={start} onMute={toggleMute} onBuilder={()=>{ setBuilderCells(null); setBuilderOpen(true); }} onLoadout={()=>setLoadoutOpen(true)} onDuelPrompt={()=>setDuelPrompt(true)} onWatchGemsAd={handleWatchGemsAd} onWatchBPAd={handleWatchBPAd} onOpenSettings={()=>setSettingsOpen(true)} onOpenAccount={()=>setAccountOpen(true)} layout={loadout.layout}/>}
+            {screen==="menu" && <Menu hs={hs} muted={muted} onStart={start} onMute={toggleMute} onBuilder={()=>{ setBuilderCells(null); setBuilderOpen(true); }} onLoadout={()=>setLoadoutOpen(true)} onDuelPrompt={()=>setDuelPrompt(true)} onWatchGemsAd={handleWatchGemsAd} onWatchBPAd={handleWatchBPAd} onOpenSettings={()=>setSettingsOpen(true)} onOpenAccount={()=>setAccountOpen(true)} layout={loadout.layout} campaignSavedLevel={campaignSavedLevel} campaignBp={loadout.bp} campaignGems={loadout.gems} onStartNewCampaign={()=>{ clearCampaignProgress(); setCampaignSavedLevel(null); startCampaignRun(1); }} onContinueCampaign={continueCampaign}/>}
             {screen==="paused" && <Paused muted={muted} onResume={()=>{ui(); eng()?.togglePause();}} onRetry={()=>{ui(); eng()?.retry();}} onMenu={()=>{ui(); eng()?.toMenu();}} onMute={toggleMute}/>}
             {screen==="levelclear" && stats && (
           <LevelClear
@@ -1757,7 +1827,7 @@ export default function App(){
           <>
           </>
         )}
-        {settingsOpen && <Settings muted={muted} onMute={toggleMute} onClose={()=>setSettingsOpen(false)} layout={loadout.layout} onLayoutChange={(newLayout) => { const next = {...loadout, layout: newLayout}; setLoadoutState(next); saveLoadout(next); }}/>}
+        {settingsOpen && <Settings muted={muted} onMute={toggleMute} onClose={()=>setSettingsOpen(false)} layout={loadout.layout} onLayoutChange={(newLayout) => { const next = {...loadout, layout: newLayout}; setLoadoutState(next); saveLoadout(next); }} paddleSens={loadout.paddleSens} onPaddleSensChange={(v)=>{ const next={...loadout, paddleSens: v}; setLoadoutState(next); saveLoadout(next); }} paddleYOff={loadout.paddleYOff} onPaddleYOffChange={(v)=>{ const next={...loadout, paddleYOff: v}; setLoadoutState(next); saveLoadout(next); }}/>}
         {accountOpen && <CloudAccountPanel
           getLocalSnapshot={() => ({schemaVersion:1, loadout:{...loadout}, highScores:{...hs}})}
           applyCloudSnapshot={(cloud:CloudSnapshot)=>{

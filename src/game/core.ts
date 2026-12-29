@@ -127,6 +127,8 @@ export interface Ball {
   ghost?: boolean; // ghost ball from Echo Hex - cannot damage bricks, paddle, or projectiles
   /** Track which brick was last hit to prevent multi-damage from enlarged collision on shielders */
   lastHitBrick?: Brick;
+  /** Echo Hex phase balls pass through bricks (but still hit paddle) */
+  phasesThroughBricks?: boolean;
 }
 
 export type PowerKind =
@@ -346,7 +348,7 @@ export const POWERS: Record<PowerKind, PowerMeta> = {
   jinx: { name: "JINX BRICK", tag: "JX", color: "#ff2ea6", good: false, duration: 5 },
   doomspreader: { name: "DOOM SPREADER", tag: "DS", color: "#8a2035", good: false, duration: 10 },
   echo: { name: "ECHO CURSE", tag: "EC", color: "#c44dff", good: false, duration: 5 },
-  echohex: { name: "ECHO HEX", tag: "EH", color: "#c44dff", good: false, duration: 5 },
+  echohex: { name: "ECHO HEX", tag: "EH", color: "#c44dff", good: false, duration: 10 },
   shifter: { name: "SHIFTER", tag: "SF", color: "#ff2ea6", good: false, duration: 7 },
 };
 
