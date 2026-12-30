@@ -1,5 +1,5 @@
 import {
-  W, H, PADDLE_Y, SHIELD_Y, HELPER_Y, PADDLE_H, PADDLE_BASE_W, PADDLE_SPEED, BALL_R, MAX_HEAT, MAGMA_CHARGE_TIME, MAGMA_DURATION, MAX_BALLS, MAX_PARTICLES, BOSS_MOCK_DURATION,
+  W, H, PADDLE_Y, SHIELD_Y, PADDLE_H, PADDLE_BASE_W, PADDLE_SPEED, BALL_R, MAX_HEAT, MAGMA_CHARGE_TIME, MAGMA_DURATION, MAX_BALLS, MAX_PARTICLES, BOSS_MOCK_DURATION,
   POWERUP_FALL, clamp, rand, pick, chance, emptyFx, BAD_POOL, POWERS, BOSSES, PHASE_3_BOSSES,
 } from "./core";
 import { getCurrentUser } from "../firebaseClient";
@@ -616,7 +616,7 @@ export class Engine {
       case "toxic":{
         // Spawn toxic cloud at a random position BETWEEN active bricks
         const alive = this.bricks.filter(b=>!b.dead && !b.armor);
-        let x = this.paddle.x, y = PADDLE_Y - 90;
+        let x = this.paddle.x, y = this.py() - 90;
         if(alive.length >= 2){
           const b1 = pick(alive);
           const b2 = pick(alive.filter(b=>b!==b1));
@@ -630,7 +630,7 @@ export class Engine {
         this.clouds.push({x,y,r:130,t:10,dead:false});
         this.toast = {text:"TOXIC CLOUD SPAWNED!", color:"#8dff4d", t:1.2};
         break; }
-      case "burst":{ this.waves.push({x:this.paddle.x,y:PADDLE_Y+2,r:0,maxR:360,t:0.65,maxT:0.65,dead:false} as any); (this.waves[this.waves.length-1] as any).hit=new Set<Brick>(); this.shake=Math.max(this.shake,9); this.flash=Math.max(this.flash,0.2); this.sfx.burstWave(); break; }
+      case "burst":{ this.waves.push({x:this.paddle.x,y:this.py()+2,r:0,maxR:360,t:0.65,maxT:0.65,dead:false} as any); (this.waves[this.waves.length-1] as any).hit=new Set<Brick>(); this.shake=Math.max(this.shake,9); this.flash=Math.max(this.flash,0.2); this.sfx.burstWave(); break; }
       case "helper":{
         this.helper.active = true;
         this.helper.life += 12;
@@ -678,7 +678,7 @@ export class Engine {
         const sp = this.ballSpeed();
         for(let i=0;i<5;i++){
           const ang = -Math.PI/2 + rand(-0.9, 0.9); // fan out upward
-          const nb: Ball={x:this.paddle.x + rand(-40,40), y:PADDLE_Y-BALL_R-2-rand(5,15), vx:Math.cos(ang)*sp*0.9, vy:Math.sin(ang)*sp*0.9, stuck:false,stickyT:0,dead:false,trail:[], phasesThroughBricks:true};
+          const nb: Ball={x:this.paddle.x + rand(-40,40), y:this.py()-BALL_R-2-rand(5,15), vx:Math.cos(ang)*sp*0.9, vy:Math.sin(ang)*sp*0.9, stuck:false,stickyT:0,dead:false,trail:[], phasesThroughBricks:true};
           this.balls.push(nb);
         }
         this.fx.echohex = 10;
@@ -698,7 +698,7 @@ export class Engine {
         this.shake=Math.max(this.shake,8); this.sfx.explosion(); break;
       }
       case "cannon":{ // explosive shell from the paddle
-        this.projectiles.push({x:this.paddle.x,y:PADDLE_Y-10,vx:0,vy:-460,r:7,kind:"boss",player:true,explosive:true,dead:false});
+        this.projectiles.push({x:this.paddle.x,y:this.py()-10,vx:0,vy:-460,r:7,kind:"boss",player:true,explosive:true,dead:false});
         this.sfx.shoot(); this.shake=Math.max(this.shake,4); break;
       }
       case "beam":{ // vertical laser column from the paddle
@@ -707,7 +707,7 @@ export class Engine {
         this.flash=Math.max(this.flash,0.3); this.shake=Math.max(this.shake,9); this.sfx.laserFire(); break;
       }
       case "drill":{ this.drillCharges += 6; break; }
-      case "acid":{ const bb=this.balls.find(b=>!b.stuck); this.clouds.push({x:bb?bb.x:this.paddle.x, y:bb?bb.y:PADDLE_Y-120, r:95, t:6, acid:true, dead:false}); this.sfx.powerGood(); break; }
+      case "acid":{ const bb=this.balls.find(b=>!b.stuck); this.clouds.push({x:bb?bb.x:this.paddle.x, y:bb?bb.y:this.py()-120, r:95, t:6, acid:true, dead:false}); this.sfx.powerGood(); break; }
       case "chain":{ // arc between up to 6 nearest bricks
         const alive=this.bricks.filter(b=>!b.dead&&!b.armor);
         if(alive.length){
@@ -749,7 +749,7 @@ export class Engine {
       }
       case "igniter":{ // instantly max the combo chain and pop a cluster
         this.chain=Math.max(this.chain,40); if(this.chain>this.maxChain) this.maxChain=this.chain;
-        const bb=this.balls.find(b=>!b.stuck); const ox=bb?bb.x:this.paddle.x; const oy=bb?bb.y:PADDLE_Y-100;
+        const bb=this.balls.find(b=>!b.stuck); const ox=bb?bb.x:this.paddle.x; const oy=bb?bb.y:this.py()-100;
         for(const b of [...this.bricks]){ if(b.dead||b.armor) continue; if(Math.hypot(b.x+b.w/2-ox,b.y+b.h/2-oy)<150){ if(b.kind==="boss") this.damageBoss(b,4); else this.damageOrKill(b,3); } }
         this.flash=Math.max(this.flash,0.4); this.sfx.explosion(); break;
       }
@@ -2108,15 +2108,15 @@ export class Engine {
       this.paddle.vx *= Math.pow(0.55,dt);
       this.paddle.x += this.paddle.vx*dt;
     } else if(this.lastInput==="keys"){ const dir=(this.keys.right?1:0)-(this.keys.left?1:0); this.paddle.x+=dir*PADDLE_SPEED*this.paddleSens*invert*dt; this.paddle.vx=dir*PADDLE_SPEED*this.paddleSens*invert; }
-    else if(this.mouseX!=null){ const target=invert<0?W-this.mouseX:this.mouseX; this.paddle.x+=(target-this.paddle.x)*(1-Math.exp(-16*dt)); this.paddle.vx=dt>0?(this.paddle.x-prevX)/dt:0; }
+    else if(this.mouseX!=null){ const target=invert<0?W-this.mouseX:this.mouseX; this.paddle.x+=(target-this.paddle.x)*(1-Math.exp(-16*dt)); this.paddle.vx=dt>0?(this.paddle.x-prevX)/dt:0; this.paddle.vx *= this.paddleSens; }
     this.paddleFlash = Math.max(0, this.paddleFlash - dt*3.2);
     // Trail skins leave particles behind as they move.
     const trail = paddleDef(this.paddleSkinId).trail;
     if(trail && Math.abs(this.paddle.vx) > 190 && Math.random() < 0.7){
       const px=this.paddle.x - Math.sign(this.paddle.vx)*this.paddle.w/2;
-      if(trail==="lava") this.pushP({x:px+rand(-8,8),y:PADDLE_Y+PADDLE_H,vx:-this.paddle.vx*0.12,vy:rand(20,70),life:rand(0.3,0.6),max:0.6,size:rand(2,4),color:pick(["#ff6a2e","#ffb02e","#8a4a20"]),grav:-40,kind:"dot",dead:false});
-      else if(trail==="spark") this.pushP({x:px+rand(-6,6),y:PADDLE_Y+rand(0,PADDLE_H),vx:-this.paddle.vx*0.2,vy:rand(-40,40),life:rand(0.12,0.3),max:0.3,size:rand(1.5,3),color:pick(["#ffe95c","#b4f0ff","#ffffff"]),grav:60,kind:"dot",dead:false});
-      else this.pushP({x:px+rand(-10,10),y:PADDLE_Y+rand(0,PADDLE_H),vx:-this.paddle.vx*0.08,vy:rand(-15,15),life:rand(0.3,0.6),max:0.6,size:rand(2,5),color:"rgba(220,232,255,0.7)",grav:-10,kind:"dot",dead:false});
+      if(trail==="lava") this.pushP({x:px+rand(-8,8),y:this.py()+PADDLE_H,vx:-this.paddle.vx*0.12,vy:rand(20,70),life:rand(0.3,0.6),max:0.6,size:rand(2,4),color:pick(["#ff6a2e","#ffb02e","#8a4a20"]),grav:-40,kind:"dot",dead:false});
+      else if(trail==="spark") this.pushP({x:px+rand(-6,6),y:this.py()+rand(0,PADDLE_H),vx:-this.paddle.vx*0.2,vy:rand(-40,40),life:rand(0.12,0.3),max:0.3,size:rand(1.5,3),color:pick(["#ffe95c","#b4f0ff","#ffffff"]),grav:60,kind:"dot",dead:false});
+      else this.pushP({x:px+rand(-10,10),y:this.py()+rand(0,PADDLE_H),vx:-this.paddle.vx*0.08,vy:rand(-15,15),life:rand(0.3,0.6),max:0.6,size:rand(2,5),color:"rgba(220,232,255,0.7)",grav:-10,kind:"dot",dead:false});
     }
     const wideBonus = fx.wide>0 ? 1.5 + Math.min(0.6, Math.max(0, fx.wide-15)*0.02) : 1;
     const targetW=PADDLE_BASE_W*wideBonus*(fx.tiny>0?0.4:1)*(fx.shrink>0?0.55:1);
@@ -2458,7 +2458,7 @@ export class Engine {
     for(const ball of this.balls){
       ball.lastHitBrick = undefined; // reset per-frame contact guard
       if(ball.dead) continue;
-      if(ball.stuck){ ball.x=this.paddle.x; ball.y=PADDLE_Y-BALL_R-1; if(ball.trail.length) ball.trail.length=0; if(ball.stickyT>0){ ball.stickyT-=dt; if(ball.stickyT<=0){
+      if(ball.stuck){ ball.x=this.paddle.x; ball.y=this.py()-BALL_R-1; if(ball.trail.length) ball.trail.length=0; if(ball.stickyT>0){ ball.stickyT-=dt; if(ball.stickyT<=0){
         if((ball as unknown as {randomRelease?:boolean}).randomRelease){
           (ball as unknown as {randomRelease?:boolean}).randomRelease=false;
           ball.stuck=false; const a=-Math.PI/2+rand(-1.25,1.25); const sp=this.ballSpeed();
@@ -2468,7 +2468,7 @@ export class Engine {
       let fellThisBall=false;
       for(let s=0;s<steps;s++){
         if(ball.dead) break;
-        if(fx.magnet>0 && ball.vy>0 && ball.y>PADDLE_Y-175 && ball.y<PADDLE_Y+10) ball.vx+=(this.paddle.x-ball.x)*3.2*h;
+        if(fx.magnet>0 && ball.vy>0 && ball.y>this.py()-175 && ball.y<this.py()+10) ball.vx+=(this.paddle.x-ball.x)*3.2*h;
         const spNow=this.ballSpeed(); const mag=Math.hypot(ball.vx,ball.vy)||1; const k=spNow/mag; ball.vx*=k; ball.vy*=k;
         const minVy=spNow*0.16; if(Math.abs(ball.vy)<minVy){ ball.vy=(ball.vy===0?-1:Math.sign(ball.vy))*minVy; const rest=Math.sqrt(Math.max(0,spNow*spNow - minVy*minVy)); ball.vx=(ball.vx===0?1:Math.sign(ball.vx))*rest; }
         if(fx.gravity>0 || fx.heavy>0) ball.vy=Math.min(ball.vy+(fx.heavy>0?460:320)*h, spNow*1.75);
@@ -2498,7 +2498,7 @@ export class Engine {
         if(ball.x>W-BALL_R){ ball.x=W-BALL_R; ball.vx=-Math.abs(ball.vx); this.chain=0; this.sfx.wall(); this.sparks(W-2,ball.y,"#3ef2ff",3); }
         if(ball.y<BALL_R){ ball.y=BALL_R; ball.vy=Math.abs(ball.vy); this.chain=0; this.sfx.wall(); this.sparks(ball.x,2,"#3ef2ff",3); }
         // Helper paddle intercepts first (it sits above the main paddle)
-        if(this.helper.active && ball.vy>0 && ball.y+BALL_R >= HELPER_Y-6 && ball.y-BALL_R <= HELPER_Y+PADDLE_H+4){
+        if(this.helper.active && ball.vy>0 && ball.y+BALL_R >= this.helperY()-6 && ball.y-BALL_R <= this.helperY()+PADDLE_H+4){
           const hw=this.helper.w/2;
           if(Math.abs(ball.x-this.helper.x)<=hw+BALL_R){
             const rel=clamp((ball.x-this.helper.x)/(hw||1),-1,1);
@@ -2506,9 +2506,9 @@ export class Engine {
             const sp=this.ballSpeed();
             ball.vx=Math.sin(ang)*sp;
             ball.vy=-Math.cos(ang)*sp;
-            ball.y=HELPER_Y-BALL_R-0.5;
+            ball.y=this.helperY()-BALL_R-0.5;
             this.sfx.paddle(this.heat);
-            this.sparks(ball.x,HELPER_Y,"#7cff4d",6);
+            this.sparks(ball.x,this.helperY(),"#7cff4d",6);
             continue;
           }
         }
@@ -2536,10 +2536,10 @@ for(const g of this.bossGuards){
     }
   }
 }
-        if(ball.vy>0 && ball.y+BALL_R >= PADDLE_Y && ball.y-BALL_R <= PADDLE_Y+PADDLE_H+4){
+        if(ball.vy>0 && ball.y+BALL_R >= this.py() && ball.y-BALL_R <= this.py()+PADDLE_H+4){
           for(const seg of this.getSegs()){
             const hx=seg.w/2+BALL_R; if(Math.abs(ball.x-seg.x)<=hx){
-              if(fx.poison>0){ ball.dead=true; this.burst(ball.x,PADDLE_Y,"#4dff7c",20,false); if(!ball.phasesThroughBricks) this.loseLife("ball"); break; }
+              if(fx.poison>0){ ball.dead=true; this.burst(ball.x,this.py(),"#4dff7c",20,false); if(!ball.phasesThroughBricks) this.loseLife("ball"); break; }
               if(this.pendingSticky){
                 const bad = false;
                 this.pendingSticky=false; ball.stuck=true; ball.stickyT=0.85; ball.vx=0; ball.vy=0;
@@ -2547,7 +2547,7 @@ for(const g of this.bossGuards){
                 this.toast={text:bad?"PRANK BALL CURSE!":"PRANK BALL",color:bad?"#c44dff":"#9be8ff",t:0.9};
                 break;
               }
-              const rel=clamp((ball.x-seg.x)/seg.w+0.5,0,1); const ang=(rel-0.5)*2*1.31; const sp=this.ballSpeed(); ball.vx=Math.sin(ang)*sp; ball.vy=-Math.cos(ang)*sp; ball.y=PADDLE_Y-BALL_R-0.5; this.chain=0; this.sfx.paddle(this.heat); this.sparks(ball.x,PADDLE_Y,"#3ef2ff",5); this.paddleFlash=1; /* 7-hit fireball removed; Magma Ball charges automatically over 30s of survival */ break;
+              const rel=clamp((ball.x-seg.x)/seg.w+0.5,0,1); const ang=(rel-0.5)*2*1.31; const sp=this.ballSpeed(); ball.vx=Math.sin(ang)*sp; ball.vy=-Math.cos(ang)*sp; ball.y=this.py()-BALL_R-0.5; this.chain=0; this.sfx.paddle(this.heat); this.sparks(ball.x,this.py(),"#3ef2ff",5); this.paddleFlash=1; /* 7-hit fireball removed; Magma Ball charges automatically over 30s of survival */ break;
             }
           }
         }
@@ -2764,7 +2764,7 @@ for(const g of this.bossGuards){
     if(this.respawnT>0){ this.respawnT-=dt; if(this.respawnT<=0 && this.lives>0 && this.balls.length===0 && this.screen==="playing"){ this.balls.push(this.stuckBall()); this.invuln=0.4; } }
 
     // powerups
-    for(const p of this.powerups){ p.y+=p.vy*dt; p.vy=Math.min(p.vy+60*dt,240); p.x+=Math.sin(this.t*3+p.sway)*12*dt; if(p.y>H+24){ p.dead=true; continue; } for(const seg of this.getSegs()){ if(p.y>PADDLE_Y-12 && p.y<PADDLE_Y+PADDLE_H+16 && Math.abs(p.x-seg.x)<seg.w/2+18){ p.dead=true; this.applyPower(p.kind); break; } } }
+    for(const p of this.powerups){ p.y+=p.vy*dt; p.vy=Math.min(p.vy+60*dt,240); p.x+=Math.sin(this.t*3+p.sway)*12*dt; if(p.y>H+24){ p.dead=true; continue; } for(const seg of this.getSegs()){ if(p.y>this.py()-12 && p.y<this.py()+PADDLE_H+16 && Math.abs(p.x-seg.x)<seg.w/2+18){ p.dead=true; this.applyPower(p.kind); break; } } }
     this.powerups=this.powerups.filter(p=>!p.dead);
 
     // projectiles vs paddle - RICOCHET, not life loss
@@ -2849,7 +2849,7 @@ for(const g of this.bossGuards){
       }
 
       // SHIELD BARRIER — real wall under the dotted line, blocks only enemy fire
-      const crossedShield = p.vy>0 && prevY+p.r < SHIELD_Y+8 && p.y+p.r >= SHIELD_Y-4;
+      const crossedShield = p.vy>0 && prevY+p.r < this.shieldY()+8 && p.y+p.r >= this.shieldY()-4;
       if(this.shieldCharges>0 && !p.reflected && crossedShield){
         // SHIELD RICOCHET: bounce the shot back up toward the nearest brick!
         p.reflected = true;
@@ -2871,7 +2871,7 @@ for(const g of this.bossGuards){
       if(p.vy>0 && !p.reflected){
         let hit=false;
         for(const seg of this.getSegs()){
-          if(p.y + p.r > PADDLE_Y && p.y < PADDLE_Y+PADDLE_H && Math.abs(p.x-seg.x)<seg.w/2 + p.r){ hit=true; break; }
+          if(p.y + p.r > this.py() && p.y < this.py()+PADDLE_H && Math.abs(p.x-seg.x)<seg.w/2 + p.r){ hit=true; break; }
         }
         if(hit){
           p.dead=true;

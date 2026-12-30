@@ -741,7 +741,7 @@ function drawHeatBar(ctx: CanvasRenderingContext2D, e: Engine) {
   const bw = 132;
   const bh = 8;
   const x = Math.min(Math.max(e.paddle.x - bw / 2, 8), W - bw - 8);
-  const y = PADDLE_Y + PADDLE_H + 4;
+  const y = e.py() + PADDLE_H + 4;
   ctx.font = `7px ${PX}`;
   ctx.textBaseline = "alphabetic";
   const left = e.paddle.x < W / 2;
