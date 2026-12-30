@@ -707,7 +707,7 @@ export class Engine {
         this.flash=Math.max(this.flash,0.3); this.shake=Math.max(this.shake,9); this.sfx.laserFire(); break;
       }
       case "drill":{ this.drillCharges += 6; break; }
-      case "acid":{ const bb=this.balls.find(b=>!b.stuck); this.clouds.push({x:bb?bb.x:this.paddle.x, y:bb?bb.y:this.py()-120, r:95, t:6, acid:true, dead:false}); this.sfx.powerGood(); break; }
+      case "acid":{ const bb=this.balls.find(b=>!b.stuck); const xPos = Math.random() < 0.5 ? 80 : W - 80; this.clouds.push({x:bb?bb.x:xPos, y:bb?bb.y:this.py()-120, r:95, t:6, acid:true, dead:false}); this.sfx.powerGood(); break; }
       case "chain":{ // arc between up to 6 nearest bricks
         const alive=this.bricks.filter(b=>!b.dead&&!b.armor);
         if(alive.length){
@@ -826,13 +826,36 @@ export class Engine {
   }
   private activateBlackHole(){
     if(this.blackHole.active) return; // already active
-    this.blackHole = {
-      x: W/2,
-      y: H/2,
-      r: 0,
-      active: true,
-      t: 0,
-    };
+    // Black Hole randomly on top, left, or middle of field
+    const pos = Math.random();
+    if(pos < 0.33) {
+      // Top third
+      this.blackHole = {
+        x: W/2,
+        y: 80,
+        r: 0,
+        active: true,
+        t: 0,
+      };
+    } else if(pos < 0.66) {
+      // Bottom third (above paddle)
+      this.blackHole = {
+        x: W/2,
+        y: H - 80,
+        r: 0,
+        active: true,
+        t: 0,
+      };
+    } else {
+      // Middle
+      this.blackHole = {
+        x: W/2,
+        y: H/2,
+        r: 0,
+        active: true,
+        t: 0,
+      };
+    }
     this.toast = { text: "BLACK HOLE DEPLOYED!", color: "#9b4dff", t: 1.5 };
     this.sfx.burstWave();
   }
