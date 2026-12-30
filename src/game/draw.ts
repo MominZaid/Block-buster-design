@@ -977,7 +977,8 @@ function drawToast(ctx: CanvasRenderingContext2D, e: Engine) {
   const rawXPos = e.layout === "desktop"
     ? (isCurseMessage() ? W * 0.77 : W / 2)  // Desktop: curse at 77% from left, helpful at center
     : (isCurseMessage() ? W * 0.75 : W / 2);  // Mobile: curse at 75% from left, helpful at center
-  const yPos = 168;
+  // Lower toast to 200px from top so it doesn't appear in the middle of bricks formation on mobile
+  const yPos = e.layout === "mobile" ? 200 : 168;
 
   // Measure text width to clamp within canvas
   ctx.save();
